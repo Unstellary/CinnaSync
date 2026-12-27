@@ -198,9 +198,12 @@ fn suivre(dossier: &std::path::Path, faible: &Weak<Mutex<Partage>>, touches: &Se
             for l in &liste {
                 let (a, s) = (&l.appareil, &l.suivi);
                 let sons: Vec<_> = s.sons.iter().map(|x| format!("{:?} {}{}", x.son, x.valeur, if x.reglable { "" } else { " (lecture seule)" })).collect();
+                // Numéros des LED par groupe du SDK, pour vérifier le dessin du clavier.
+                let numeros: Vec<_> = s.ids.iter().map(|i| format!("{}:{}", i >> 16, i & 0xffff)).collect();
+                journal.noter(&format!("{} (numéros)", s.nom), numeros.join(" "));
                 journal.noter(
                     &format!("{} (fiche)", s.nom),
-                    format!("{}, {} LED annoncées, {} placées, numéros {:?} à {:?}, sons : {}", crate::icue::nom_genre(a.genre), a.nb_led, s.ids.len(), s.ids.first(), s.ids.last(), sons.join(", ")),
+                    format!("{}, {} LED annoncées, {} placées, sons : {}", crate::icue::nom_genre(a.genre), a.nb_led, s.ids.len(), sons.join(", ")),
                 );
             }
             liste_le = Some(Instant::now());

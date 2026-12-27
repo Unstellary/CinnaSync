@@ -104,10 +104,17 @@ dialog section .bouton { margin-top: 10px; }
 .editeur > select, .editeur > .champ { width: 100%; margin-top: 10px; }
 .capture { display: block; width: 100%; margin-top: 10px; padding: 16px 10px; border: 1px dashed #51467a; border-radius: 10px; background: var(--carte-2); text-align: center; }
 .capture.ecoute { border: 1px solid var(--accent); background: #2a2144; }
-.clavier { position: relative; margin-top: 4px; border-radius: 10px; background: #0b0910 center top / 100% auto no-repeat; touch-action: none; cursor: crosshair; border: 1px solid var(--trait); overflow: hidden; }
-.clavier i { position: absolute; width: 3.1%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 26%; border: 1px solid rgba(255,255,255,.28); opacity: .78; }
-.clavier i.peinte { border: 2px solid #fff; opacity: .95; } .clavier i:hover { border-color: #fff; opacity: 1; }
-.clavier.rang { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px; } .clavier.rang i { position: static; transform: none; width: 34px; }
+.clavier { margin-top: 4px; border-radius: 14px; background: #0b0910; touch-action: none; cursor: crosshair; border: 1px solid var(--trait); padding: 10px; }
+.clavier [data-id] { --c: #000; background: color-mix(in srgb, var(--c) 82%, #1c1826); }
+.clavier [data-id]:hover { filter: brightness(1.35); }
+.clavier span { pointer-events: none; } .clavier .long { font-size: 9px; }
+.cadre { display: grid; grid-template: 8px auto / 8px 1fr 8px; gap: 8px; }
+.barre { display: flex; gap: 2px; } .barre.debout { flex-direction: column; } .barre i { flex: 1; border-radius: 3px; min-width: 0; min-height: 0; } .barre i.peinte { box-shadow: 0 0 0 1.5px #fff; z-index: 1; }
+.dessus { display: flex; justify-content: space-between; gap: 14px; margin: 0 2px 10px; min-height: 0; }
+.dessus div { display: flex; align-items: center; gap: 8px; color: var(--doux); font-size: 11.5px; } .dessus i { width: 15px; height: 15px; border-radius: 50%; margin-right: -4px; } .dessus i.peinte { box-shadow: 0 0 0 1.5px #fff; z-index: 1; }
+.touches { position: relative; } .touches i { position: absolute; border-radius: 5px; display: grid; place-items: center; font: 600 10.5px "Segoe UI", sans-serif; box-shadow: inset 0 0 0 1px rgba(255,255,255,.13); overflow: hidden; white-space: nowrap; }
+.touches i.peinte { box-shadow: inset 0 0 0 2px #fff; }
+.clavier.rang { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px; } .clavier.rang i { width: 34px; aspect-ratio: 1; border-radius: 26%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); } .clavier.rang i.peinte { box-shadow: inset 0 0 0 2px #fff; }
 #autres { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } #autres:empty { display: none; }
 #autres button { display: flex; align-items: center; gap: 10px; background: var(--carte); border: 1px solid var(--trait); border-radius: 10px; padding: 7px 14px; font-size: 13.5px; } #autres button:hover { border-color: var(--accent); }
 #autres i { width: 34px; height: 8px; border-radius: 99px; }
@@ -452,7 +459,7 @@ function remplirPanneau(a, onglets) {
   // Le bouton pressé sur la souris s'allume dans la liste ; les LED peintes montrent le direct.
   if (onglet === "boutons") for (const b of document.querySelectorAll(".liste button")) b.classList.toggle("touche", !!(a.boutons & (1 << b.dataset.i)));
   const r = reglagesDe(a), cle = JSON.stringify([a.id, onglet, boutonChoisi, r, a.id === "souris" && etat.reglages.palier_dpi, a.sons]);
-  if (!pinceau.trait) document.querySelectorAll(".clavier i").forEach((e, i) => { e.style.background = a.leds[i]; });
+  if (!pinceau.trait) document.querySelectorAll(".clavier [data-i]").forEach((e) => teinter(e, a.leds[e.dataset.i]));
   if (cle === vuPanneau || enSaisie || capture || pinceau.trait) return;
   vuPanneau = cle;
   $("onglets").replaceChildren(...onglets.map(([id, nom]) => el("button", { role: "tab", "aria-selected": id === onglet, onclick: () => { onglet = id; brouillon = null; remplirFiche(); } }, nom)));
@@ -674,26 +681,92 @@ function panneauAppareil(r, a) {
   ];
 }
 function prendre(p) { Object.assign(pinceau, p); vuPanneau = ""; remplirFiche(); }
-/** Les LED à leur place : sur la photo du K100, sinon sur un fond uni, sinon en rang. */
-function planche(r, a) {
-  const place = a.genre === "clavier" && a.positions.length > 0, photo = place && /k100/i.test(a.nom);
-  const boite = el("div", { className: "clavier" + (place ? "" : " rang") });
-  if (place) boite.style.aspectRatio = photo ? "1500 / 600" : "1500 / 520";
-  if (photo) boite.style.backgroundImage = "url(/photos/k100.webp)";
+/** Les touches d'un clavier français : numéro de LED du SDK d'iCUE → [x, y, largeur, hauteur, nom],
+    en largeurs de touche. `iso` : grande touche Entrée et touche « < », comme en Europe. */
+function plan(iso) {
+  const t = {}, suite = (n, x, y, noms) => noms.forEach((nom, i) => { t[n + i] = [x + i, y, 1, 1, nom]; });
+  const [M, N, P] = [1.4, 16.7, 20]; // bloc principal, flèches, pavé numérique
+  suite(1, M, 0, ["Éch"]); suite(2, M + 2, 0, ["F1", "F2", "F3", "F4"]); suite(6, M + 6.5, 0, ["F5", "F6", "F7", "F8"]); suite(10, M + 11, 0, ["F9", "F10", "F11", "F12"]);
+  suite(14, M, 1.25, ["²", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", ")", "="]); t[27] = [M + 13, 1.25, 2, 1, "←"];
+  t[28] = [M, 2.25, 1.5, 1, "Tab"]; suite(29, M + 1.5, 2.25, [..."AZERTYUIOP^$"]);
+  t[41] = [M, 3.25, 1.75, 1, "Verr."]; suite(42, M + 1.75, 3.25, [..."QSDFGHJKLMù"]);
+  if (iso) { t[97] = t[53] = [M + 12.75, 3.25, 1, 1, "*"]; t[54] = [M + 13.75, 2.25, 1.25, 2, "↵"]; t[55] = [M, 4.25, 1.25, 1, "Maj"]; t[56] = [M + 1.25, 4.25, 1, 1, "<"]; }
+  else { t[53] = [M + 13.5, 2.25, 1.5, 1, "*"]; t[54] = [M + 12.75, 3.25, 2.25, 1, "↵"]; t[55] = [M, 4.25, 2.25, 1, "Maj"]; }
+  suite(57, M + 2.25, 4.25, [..."WXCVBN,;:!"]); t[67] = [M + 12.25, 4.25, 2.75, 1, "Maj"];
+  [[68, "Ctrl"], [69, "Win"], [70, "Alt"]].forEach(([n, nom], i) => { t[n] = [M + i * 1.25, 5.25, 1.25, 1, nom]; });
+  t[71] = [M + 3.75, 5.25, 6.25, 1, "Espace"];
+  [[72, "AltGr"], [129, "Fn"], [74, "Menu"], [75, "Ctrl"]].forEach(([n, nom], i) => { t[n] = [M + 10 + i * 1.25, 5.25, 1.25, 1, nom]; }); t[73] = [M + 11.25, 5.25, 1.25, 1, "Win"];
+  suite(84, N, 0, ["Impr", "Arrêt", "Pause"]); suite(87, N, 1.25, ["Ins", "↖", "Pg↑"]); suite(90, N, 2.25, ["Sup", "Fin", "Pg↓"]);
+  suite(93, N + 1, 4.25, ["↑"]); suite(94, N, 5.25, ["←", "↓", "→"]);
+  suite(101, P, 0, ["■", "⏮", "⏯", "⏭"]); suite(105, P, 1.25, ["Num", "/", "×", "−"]); suite(109, P, 2.25, ["7", "8", "9"]); t[112] = [P + 3, 2.25, 1, 2, "+"];
+  suite(113, P, 3.25, ["4", "5", "6"]); suite(116, P, 4.25, ["1", "2", "3"]); t[120] = [P + 3, 4.25, 1, 2, "↵"]; t[121] = [P, 5.25, 2, 1, "0"]; t[122] = [P + 2, 5.25, 1, 1, "."];
+  for (let g = 1; g <= 6; g++) t["G" + g] = [0, [0, 1.25, 2.25, 3.25, 4.25, 5.25][g - 1], 1, 1, "G" + g];
+  return t;
+}
+/** Une case à peindre. `leds` : une ou plusieurs places dans la liste de l'appareil. */
+function caseLed(r, a, leds, nom = "") {
+  const e = el("i", { className: leds.some((i) => r.leds[a.ids[i]]) ? "peinte" : "" }, nom ? el("span", { className: nom.length > 3 ? "long" : "" }, nom) : null);
+  e.dataset.id = leds.map((i) => a.ids[i]).join(","); e.dataset.i = leds[0];
+  teinter(e, a.leds[leds[0]]);
+  return e;
+}
+function teinter(e, c) {
+  if (e.dataset.c === c) return;
+  const v = parseInt(c.slice(1), 16);
+  e.dataset.c = c; e.style.setProperty("--c", c);
+  e.style.color = (v >> 16) * 0.3 + ((v >> 8) & 255) * 0.59 + (v & 255) * 0.11 > 140 ? "#14101c" : "#e9e4f5";
+}
+/** Le clavier dessiné, ou `null` si iCUE ne dit pas quelle LED est quelle touche. */
+function dessinClavier(r, a) {
+  // Un numéro de LED du SDK : son groupe (0 touches, 1 touches G, 2 bord), puis son rang.
+  const t = plan(a.ids.includes(56) || a.ids.includes(97)), touches = new Map(), bord = [], reste = [];
+  // Les touches G se comptent de haut en bas.
+  const g = a.ids.map((_, i) => i).filter((i) => a.ids[i] >>> 16 === 1).sort((i, j) => a.positions[i][1] - a.positions[j][1]);
   a.ids.forEach((id, i) => {
-    const e = el("i", { className: r.leds[id] ? "peinte" : "" });
-    e.dataset.id = id; e.style.background = a.leds[i];
-    if (place) { const [x, y] = a.positions[i]; e.style.left = 1.5 + x * 97 + "%"; e.style.top = photo ? (88 + y * 487) / 6 + "%" : 6 + y * 88 + "%"; }
-    boite.append(e);
+    const groupe = id >>> 16, n = id & 0xffff, nom = groupe === 0 ? n : groupe === 1 ? "G" + (g.indexOf(i) + 1) : null;
+    if (t[nom]) { const cle = t[nom].join(); touches.set(cle, { place: t[nom], leds: [...(touches.get(cle)?.leds || []), i] }); }
+    else (groupe === 2 ? bord : reste).push(i);
   });
-  const passer = (ev) => {
-    const e = document.elementFromPoint(ev.clientX, ev.clientY);
-    if (!pinceau.trait || !e || !e.dataset.id || e.parentNode !== boite) return;
-    pinceau.trait.add(e.dataset.id);
+  if (touches.size < 20) return null;
+  const p = a.positions, liste = [...touches.values()], coins = [];
+  // iCUE annonce aussi des touches d'autres pays, au même endroit qu'une vraie : elles suivent celle-ci.
+  for (const i of reste) {
+    const pres = a.ids[i] >>> 16 === 0 && ![98, 99, 100, 123, 124, 125, 126, 127, 128].includes(a.ids[i]) && liste.map((x) => [Math.hypot(p[x.leds[0]][0] - p[i][0], (p[x.leds[0]][1] - p[i][1]) / 3), x]).sort((x, y) => x[0] - y[0])[0];
+    if (pres) pres[1].leds.push(i); else coins.push(i);
+  }
+  const x0 = Math.min(...liste.map((x) => x.place[0])), l = Math.max(...liste.map((x) => x.place[0] + x.place[2])) - x0, h = 6.25;
+  const zone = el("div", { className: "touches", style: `aspect-ratio:${l}/${h}` });
+  for (const { place: [x, y, w, k, nom], leds } of liste) {
+    const e = caseLed(r, a, leds, nom);
+    e.style.cssText += `left:calc(${(x - x0) / l * 100}% + 1px);top:calc(${y / h * 100}% + 1px);width:calc(${w / l * 100}% - 2px);height:calc(${k / h * 100}% - 2px)`;
+    zone.append(e);
+  }
+  const ligne = (leds, axe, classe) => el("div", { className: "barre" + classe }, ...leds.sort((i, j) => p[i][axe] - p[j][axe]).map((i) => caseLed(r, a, [i])));
+  const gauche = bord.filter((i) => p[i][0] < 0.025), droite = bord.filter((i) => p[i][0] > 0.975), haut = bord.filter((i) => p[i][0] >= 0.025 && p[i][0] <= 0.975);
+  const morceau = (nom, de, a_) => { const q = coins.filter((i) => p[i][0] >= de && p[i][0] < a_).sort((i, j) => p[i][0] - p[j][0]); return q.length ? el("div", {}, nom, ...q.map((i) => caseLed(r, a, [i]))) : el("div", {}); };
+  const dedans = el("div", {}, coins.length ? el("div", { className: "dessus" }, morceau("Molette", -1, 0.3), morceau("Logo", 0.3, 0.7), morceau("Son", 0.7, 2)) : null, zone);
+  return bord.length ? el("div", { className: "cadre" }, el("div"), ligne(haut, 0, ""), el("div"), ligne(gauche, 1, " debout"), dedans, ligne(droite, 1, " debout")) : dedans;
+}
+/** De quoi peindre : le clavier dessiné, ou une rangée de lumières. */
+function planche(r, a) {
+  const dessin = a.genre === "clavier" && a.positions.length ? dessinClavier(r, a) : null;
+  const boite = dessin ? el("div", { className: "clavier" }, dessin) : el("div", { className: "clavier rang" }, ...a.ids.map((_, i) => caseLed(r, a, [i])));
+  let avant = null;
+  const toucher = (x, y) => {
+    const e = document.elementFromPoint(x, y);
+    if (!e || !e.dataset.id || !boite.contains(e)) return;
+    e.dataset.id.split(",").forEach((id) => pinceau.trait.add(id));
     e.classList.toggle("peinte", !pinceau.gomme);
-    if (!pinceau.gomme) e.style.background = pinceau.couleur;
+    if (!pinceau.gomme) teinter(e, pinceau.couleur);
   };
-  boite.onpointerdown = (ev) => { pinceau.trait = new Set(); boite.setPointerCapture(ev.pointerId); passer(ev); };
+  const passer = (ev) => {
+    if (!pinceau.trait) return;
+    // Un geste rapide saute des touches : on passe aussi entre les deux points.
+    const [x, y] = avant || [ev.clientX, ev.clientY], n = Math.ceil(Math.hypot(ev.clientX - x, ev.clientY - y) / 6) || 1;
+    for (let i = 1; i <= n; i++) toucher(x + (ev.clientX - x) * i / n, y + (ev.clientY - y) * i / n);
+    avant = [ev.clientX, ev.clientY];
+  };
+  boite.onpointerdown = (ev) => { avant = null; pinceau.trait = new Set(); boite.setPointerCapture(ev.pointerId); passer(ev); };
   boite.onpointermove = passer;
   boite.onpointerup = boite.onpointercancel = () => {
     const ids = pinceau.trait; pinceau.trait = null;

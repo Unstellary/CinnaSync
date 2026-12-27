@@ -3,7 +3,7 @@ members = ["core", "diag"]
 
 [package]
 name = "cinnasync"
-version = "0.5.1"
+version = "0.5.2"
 edition = "2021"
 description = "Tout le matériel Corsair de Luc dans une seule appli"
 license = "GPL-3.0-or-later"

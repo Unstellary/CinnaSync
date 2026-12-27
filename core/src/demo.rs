@@ -61,32 +61,32 @@ const MATERIEL: [(&str, &str, Genre, usize); 6] = [
     ("pompe", "TITAN 360 RX RGB", Genre::Pompe, 20),
 ];
 
-/// Place approchée des LED du K100 français, relevée sur la photo du produit. Le vrai
-/// clavier donne les siennes par iCUE.
-fn touches_k100() -> Vec<[f32; 2]> {
+/// Numéro (celui du SDK d'iCUE) et place approchée des LED du K100 français, relevée sur la
+/// photo du produit. Le vrai clavier donne les siens par iCUE.
+fn touches_k100() -> Vec<(u32, [f32; 2])> {
+    const G: u32 = 1 << 16;
+    const BORD: u32 = 2 << 16;
+    const DIVERS: u32 = 3 << 16;
     let mut p = Vec::new();
-    let mut rangee = |y: f32, debut: f32, n: usize| p.extend((0..n).map(|i| [debut + 61.0 * i as f32, y]));
-    for i in 0..6 {
-        rangee(225.0 + 61.0 * i as f32, 54.0, 1); // touches G
-    }
-    for (debut, n) in [(137.0, 1), (240.0, 4), (524.0, 4), (808.0, 4), (1067.0, 3), (1267.0, 4)] {
-        rangee(225.0, debut, n);
-    }
-    for (y, debut, n) in [
-        (285.0, 137.0, 13), (285.0, 960.0, 1), (285.0, 1067.0, 3), (285.0, 1267.0, 4),
-        (346.0, 152.0, 1), (346.0, 229.0, 12), (375.0, 980.0, 1), (346.0, 1067.0, 3), (346.0, 1267.0, 3), (380.0, 1450.0, 1),
-        (407.0, 160.0, 1), (407.0, 244.0, 12), (407.0, 1267.0, 3),
-        (468.0, 146.0, 1), (468.0, 213.0, 11), (468.0, 937.0, 1), (468.0, 1128.0, 1), (468.0, 1267.0, 3), (500.0, 1450.0, 1),
-        (530.0, 146.0, 1), (530.0, 221.0, 1), (530.0, 297.0, 1), (530.0, 526.0, 1), (530.0, 754.0, 1), (530.0, 831.0, 1), (530.0, 906.0, 1), (530.0, 984.0, 1),
-        (530.0, 1067.0, 3), (530.0, 1297.0, 1), (530.0, 1389.0, 1),
-        (125.0, 112.0, 1), (125.0, 190.0, 1), (125.0, 268.0, 1), (125.0, 750.0, 1), (125.0, 1266.0, 1),
+    for (premier, y, debut, n) in [
+        (1, 225.0, 137.0, 1), (2, 225.0, 240.0, 4), (6, 225.0, 524.0, 4), (10, 225.0, 808.0, 4), (84, 225.0, 1067.0, 3), (101, 225.0, 1267.0, 4),
+        (14, 285.0, 137.0, 13), (27, 285.0, 960.0, 1), (87, 285.0, 1067.0, 3), (105, 285.0, 1267.0, 4),
+        (28, 346.0, 152.0, 1), (29, 346.0, 229.0, 12), (54, 375.0, 980.0, 1), (90, 346.0, 1067.0, 3), (109, 346.0, 1267.0, 3), (112, 380.0, 1450.0, 1),
+        (41, 407.0, 160.0, 1), (42, 407.0, 244.0, 11), (97, 407.0, 915.0, 1), (113, 407.0, 1267.0, 3),
+        (55, 468.0, 146.0, 1), (56, 468.0, 213.0, 11), (67, 468.0, 937.0, 1), (93, 468.0, 1128.0, 1), (116, 468.0, 1267.0, 3), (120, 500.0, 1450.0, 1),
+        (68, 530.0, 146.0, 3), (71, 530.0, 526.0, 1), (72, 530.0, 754.0, 1), (129, 530.0, 831.0, 1), (74, 530.0, 906.0, 2),
+        (94, 530.0, 1067.0, 3), (121, 530.0, 1297.0, 1), (122, 530.0, 1389.0, 1),
+        (99, 125.0, 268.0, 1), (100, 125.0, 1266.0, 1), (DIVERS + 1, 125.0, 690.0, 3),
     ] {
-        rangee(y, debut, n);
+        p.extend((0..n).map(|i| (premier + i, [debut + 61.0 * i as f32, y])));
     }
+    p.extend((0..6).map(|i| (G + 1 + i, [54.0, 225.0 + 61.0 * i as f32])));
+    // L'anneau de la molette.
+    p.extend((0..8).map(|i| (DIVERS + 4 + i, [190.0 + 30.0 * (i as f32 * 0.785).cos(), 125.0 + 30.0 * (i as f32 * 0.785).sin()])));
     // Le bord lumineux : 22 LED en haut, 11 de chaque côté.
-    p.extend((0..22).map(|i| [1500.0 * i as f32 / 21.0, 88.0]));
-    p.extend((0..11).flat_map(|i| [0.0, 1500.0].map(|x| [x, 104.0 + 471.0 * i as f32 / 10.0])));
-    p.iter().map(|[x, y]| [x / 1500.0, (y - 88.0) / 487.0]).collect()
+    p.extend((0..22).map(|i| (BORD + 1 + i, [60.0 + 1380.0 * i as f32 / 21.0, 88.0])));
+    p.extend((0..22).map(|i| (BORD + 23 + i, [if i < 11 { 0.0 } else { 1500.0 }, 104.0 + 471.0 * (i % 11) as f32 / 10.0])));
+    p.into_iter().map(|(id, [x, y])| (id, [x / 1500.0, (y - 88.0) / 487.0])).collect()
 }
 
 /// Un faux iCUE, dont chaque appareil fait tourner doucement ses couleurs.
@@ -101,7 +101,7 @@ impl FauxIcue {
             .iter()
             .map(|&(id, nom, genre, n)| {
                 let clavier = genre == Genre::Clavier;
-                let positions = if clavier { touches_k100() } else { Vec::new() };
+                let (ids, positions): (Vec<u32>, Vec<_>) = if clavier { touches_k100() } else { Vec::new() }.into_iter().unzip();
                 let n = n.max(positions.len());
                 let son = |son, valeur| VueSon { son, valeur, reglable: true };
                 let casque = genre == Genre::Casque;
@@ -111,7 +111,7 @@ impl FauxIcue {
                     genre,
                     positions,
                     leds: vec![Rgb::NOIR; n],
-                    ids: (1..=n as u32).collect(),
+                    ids: if clavier { ids } else { (1..=n as u32).collect() },
                     batterie: casque.then_some(71),
                     sons: if casque { vec![son(Son::Micro, 1), son(Son::RetourVoix, 0), son(Son::Surround, 0), son(Son::Egaliseur, 1)] } else { Vec::new() },
                     touches_g: if clavier { (1..=6).collect() } else { Vec::new() },
@@ -166,6 +166,8 @@ mod tests {
     fn toutes_les_touches_sont_sur_le_clavier() {
         let p = touches_k100();
         assert!((150..=190).contains(&p.len()), "{} LED", p.len());
-        assert!(p.iter().flatten().all(|v| (0.0..=1.0).contains(v)));
+        assert!(p.iter().flat_map(|(_, p)| p).all(|v| (0.0..=1.0).contains(v)));
+        let numeros: std::collections::HashSet<_> = p.iter().map(|(id, _)| id).collect();
+        assert_eq!(numeros.len(), p.len(), "un numéro par LED");
     }
 }

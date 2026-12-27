@@ -14,6 +14,7 @@ Mis à jour le 27/12/2026. Étape 1 livrée. Étapes 2 (souris) et 3 (Stream Dec
 - **Pilote de la souris** (`core/src/pilote.rs`) : rien n'est ouvert ni envoyé avant un clic sur « Connecter ma souris ». Il lit la liste de la clé et s'arrête si la 2B1C n'y est pas. Souris rendue à la fermeture, à l'arrêt de Windows, à la veille et après un plantage du programme (`panic`).
 - **Clavier, RAM, casque et tout appareil connu d'iCUE** (0.4.0) : suivent l'ambiance, ont leur propre couleur, ou se peignent touche par touche ; touches G programmables ; micro, retour de voix, surround et égaliseur du casque. Passe par le SDK d'iCUE en mode partagé. Rien n'est envoyé aux ventilos ni à la pompe, pas même une couleur.
 - **Plugin Stream Deck** (0.5.0) : ambiance, ma couleur, suivre iCUE, éteindre ou rallumer, luminosité et vitesse (touche ou molette), batterie de la souris. Les touches montrent l'état réel, ou « CinnaSync fermé ». Il s'installe depuis la fenêtre (bouton « Stream Deck ») et passe par un canal nommé réservé à l'utilisateur courant. Une touche ne peut ni connecter la souris ni changer ses réglages.
+- **Clavier dessiné** (0.5.2) : touches AZERTY nommées à leur vraie taille, placées par leur numéro du SDK ; bord, molette et logo à part. Remplace les carrés sur la photo (« c'est le bordel », Luc).
 - **Relecture** (0.5.1) : CinnaSync relit les couleurs toutes les 2 s après les avoir envoyées. Si iCUE montre autre chose, c'est écrit sous l'appareil et dans `%APPDATA%\CinnaSync\icue.log`.
 - `outils/faux-icue` : un faux iCUE compilé avec le vrai `iCUESDK.h`, pour essayer tout ça sur la S30.
 - Échanges avec la clé notés dans `%APPDATA%\CinnaSync\souris.log`, sur le PC seulement.
@@ -51,6 +52,7 @@ Mis à jour le 27/12/2026. Étape 1 livrée. Étapes 2 (souris) et 3 (Stream Dec
 - Les autres appareils Corsair et le Stream Deck aussi (27/12/2026).
 
 ## À décider avec Luc
+- **Stream Deck en natif** (question de Luc du 27/12/2026) : possible par le protocole HID publié par Elgato, mais il faut fermer l'appli Elgato et refaire toutes les touches dans CinnaSync. Le plugin reste conseillé si d'autres plugins servent.
 - Le dépôt reste privé, donc chaque PC a besoin d'un code GitHub en lecture seule. Le passer en public demanderait d'abord de retirer les photos de Corsair de l'exe.
 - Les couleurs des ventilos et de la pompe, à travers iCUE : CinnaSync sait faire, mais c'est bloqué (`Genre::laisse_a_icue`) tant que Luc n'a pas dit oui.
 - Le nom définitif (« CinnaSync » est provisoire).
