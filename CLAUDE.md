@@ -25,7 +25,7 @@ Le détail (étapes, protocole, interface, Stream Deck) est dans **CAHIER-DES-CH
 - Tout essai réel est fait par Luc. Lui donner un exe prêt et des étapes courtes, à l'écran.
 
 ## Architecture
-- `core/` (cinnasync-core) : tout sauf l'interface. `commandes.rs` est **la seule entrée** (`Coeur::executer`) pour la page, l'icône et plus tard le Stream Deck ; ne pas la contourner. Une famille d'appareils = un module qui respecte `appareil.rs`.
+- `core/` (cinnasync-core) : tout sauf l'interface. `commandes.rs` est **la seule entrée** (`Coeur::executer`) pour la page, l'icône et plus tard le Stream Deck ; ne pas la contourner. Ambiances : `ambiances.rs` ; celles de l'utilisateur : `presets.rs`. Une famille d'appareils = un module qui respecte `appareil.rs`.
 - Souris : `pilote.rs` (connexion, réglages), `lien.rs` (**seul** accès en écriture, limité aux appareils de `PERMIS`), `souris.rs` (trames), `actions.rs` et `touches.rs` (boutons). Rien ne part sans `souris.pilotee`, que seul le bouton « Connecter ma souris » active.
 - Sans iCUE : `natif.rs` (un fil par appareil), `k100.rs` et `casque.rs` (trames). Rien ne part sans `sans_icue`, que seul l'utilisateur active, ni tant qu'iCUE.exe tourne. Mêmes noms et numéros de LED qu'iCUE, pour garder les réglages.
 - RAM sans iCUE : `core/src/ram.rs` (barrettes vues par Windows, recherche, trames), `core/src/pawnio.rs` (pilote PawnIO ; n'écrit que les registres 0x31 et 0x32 des lumières), `src/ram.rs` (copie `--ram` avec les droits, qui ne reçoit que des couleurs par un canal nommé ; `/api/ram`), fichiers signés dans `outils/pawnio/`. Ne pas installer le pilote sur la S30.

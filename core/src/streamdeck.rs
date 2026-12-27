@@ -35,15 +35,19 @@ pub struct Modele {
     /// Côté de l'image d'une touche, en pixels.
     pub image: u16,
     pub rotation: Rotation,
+    /// Le Neo a deux capteurs tactiles, annoncés après les touches.
+    pub capteurs: u8,
+    /// Le petit écran du Neo : largeur, hauteur.
+    pub ecran: Option<(u16, u16)>,
 }
 
 /// Le Mini et le tout premier modèle parlent autrement : pas gérés.
 pub static MODELES: [Modele; 5] = [
-    Modele { pids: &[0x006d, 0x0080, 0x00a5, 0x00b9], nom: "Stream Deck", colonnes: 5, lignes: 3, image: 72, rotation: Rotation::DemiTour },
-    Modele { pids: &[0x006c, 0x008f, 0x00ba], nom: "Stream Deck XL", colonnes: 8, lignes: 4, image: 96, rotation: Rotation::DemiTour },
-    Modele { pids: &[0x009a], nom: "Stream Deck Neo", colonnes: 4, lignes: 2, image: 96, rotation: Rotation::DemiTour },
-    Modele { pids: &[0x0084], nom: "Stream Deck +", colonnes: 4, lignes: 2, image: 120, rotation: Rotation::Aucune },
-    Modele { pids: &[0x00c6], nom: "Stream Deck + XL", colonnes: 9, lignes: 4, image: 112, rotation: Rotation::Gauche },
+    Modele { pids: &[0x006d, 0x0080, 0x00a5, 0x00b9], nom: "Stream Deck", colonnes: 5, lignes: 3, image: 72, rotation: Rotation::DemiTour, capteurs: 0, ecran: None },
+    Modele { pids: &[0x006c, 0x008f, 0x00ba], nom: "Stream Deck XL", colonnes: 8, lignes: 4, image: 96, rotation: Rotation::DemiTour, capteurs: 0, ecran: None },
+    Modele { pids: &[0x009a], nom: "Stream Deck Neo", colonnes: 4, lignes: 2, image: 96, rotation: Rotation::DemiTour, capteurs: 2, ecran: Some((248, 58)) },
+    Modele { pids: &[0x0084], nom: "Stream Deck +", colonnes: 4, lignes: 2, image: 120, rotation: Rotation::Aucune, capteurs: 0, ecran: None },
+    Modele { pids: &[0x00c6], nom: "Stream Deck + XL", colonnes: 9, lignes: 4, image: 112, rotation: Rotation::Gauche, capteurs: 0, ecran: None },
 ];
 
 impl Modele {
@@ -60,12 +64,21 @@ pub fn modele(vid: u16, pid: u16) -> Option<&'static Modele> {
 
 /// L'image d'une touche, en morceaux prêts à envoyer.
 pub fn image(touche: u8, jpeg: &[u8]) -> Vec<Vec<u8>> {
+    morceaux(0x07, touche, jpeg)
+}
+
+/// Le petit écran du Neo, en entier.
+pub fn image_ecran(jpeg: &[u8]) -> Vec<Vec<u8>> {
+    morceaux(0x0b, 0, jpeg)
+}
+
+fn morceaux(commande: u8, touche: u8, jpeg: &[u8]) -> Vec<Vec<u8>> {
     let morceaux: Vec<&[u8]> = jpeg.chunks(SORTIE - EN_TETE).collect();
     (0u16..)
         .zip(&morceaux)
         .map(|(n, m)| {
             let mut t = vec![0u8; SORTIE];
-            t[..4].copy_from_slice(&[0x02, 0x07, touche, (n as usize + 1 == morceaux.len()) as u8]);
+            t[..4].copy_from_slice(&[0x02, commande, touche, (n as usize + 1 == morceaux.len()) as u8]);
             t[4..6].copy_from_slice(&(m.len() as u16).to_le_bytes());
             t[6..8].copy_from_slice(&n.to_le_bytes());
             t[EN_TETE..EN_TETE + m.len()].copy_from_slice(m);
@@ -181,6 +194,22 @@ pub struct ReglagesDeck {
     pub dossiers: Vec<Page>,
     /// Présentes partout où la page n'a rien mis à leur place.
     pub epinglees: Touches,
+    /// Le petit écran du Neo : à gauche, à droite.
+    pub ecran: [Contenu; 2],
+}
+
+/// Ce que montre une moitié du petit écran. « Rien » laisse toute la place à l'autre.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(tag = "type", rename_all = "kebab-case")]
+pub enum Contenu {
+    Rien,
+    Heure,
+    Date,
+    Page,
+    /// La batterie de la souris.
+    Batterie,
+    Ambiance,
+    Texte { texte: String },
 }
 
 /// Les réglages du fichier. Avant la 0.9.0, il n'y avait qu'une page, dans `touches`.
@@ -197,6 +226,7 @@ struct Lus {
     dossiers: Vec<Page>,
     #[serde(default, deserialize_with = "par_numero")]
     epinglees: Touches,
+    ecran: Option<[Contenu; 2]>,
 }
 
 fn peut_etre<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Touches>, D::Error> {
@@ -209,9 +239,9 @@ impl From<Lus> for ReglagesDeck {
         let pages = match (l.pages.is_empty(), l.touches) {
             (false, _) => l.pages,
             (true, Some(touches)) => vec![Page { touches, ..Default::default() }],
-            (true, None) => depart.pages,
+            (true, None) => depart.pages.clone(),
         };
-        ReglagesDeck { pilote: l.pilote, luminosite: l.luminosite.unwrap_or(depart.luminosite), pages, dossiers: l.dossiers, epinglees: l.epinglees }
+        ReglagesDeck { pilote: l.pilote, luminosite: l.luminosite.unwrap_or(depart.luminosite), pages, dossiers: l.dossiers, epinglees: l.epinglees, ecran: l.ecran.unwrap_or(depart.ecran) }
     }
 }
 
@@ -225,7 +255,7 @@ impl Default for ReglagesDeck {
             media(self::Media::VolumeMoins), media(self::Media::VolumePlus), media(self::Media::Muet),
         ];
         let touches = (0..).zip(depart.map(|action| Touche { action, titre: String::new() })).collect();
-        ReglagesDeck { pilote: false, luminosite: 70, pages: vec![Page { touches, ..Default::default() }], dossiers: Vec::new(), epinglees: BTreeMap::new() }
+        ReglagesDeck { pilote: false, luminosite: 70, pages: vec![Page { touches, ..Default::default() }], dossiers: Vec::new(), epinglees: BTreeMap::new(), ecran: [Contenu::Page, Contenu::Heure] }
     }
 }
 
@@ -240,6 +270,9 @@ impl ReglagesDeck {
         let ids: BTreeSet<u32> = self.dossiers.iter().map(|d| d.id).collect();
         if self.dossiers.len() > MAX_DOSSIERS || ids.len() != self.dossiers.len() || ids.contains(&0) {
             return Err(format!("Il y a trop de dossiers ({MAX_DOSSIERS} au plus), ou deux avec le même numéro."));
+        }
+        if self.ecran.iter().any(|c| matches!(c, Contenu::Texte { texte } if texte.chars().count() > MAX_TITRE)) {
+            return Err(format!("Un texte du petit écran fait {MAX_TITRE} lettres au plus."));
         }
         let toutes = || self.pages.iter().chain(&self.dossiers);
         if toutes().any(|p| p.nom.chars().count() > MAX_TITRE) {
@@ -290,7 +323,7 @@ impl ReglagesDeck {
     }
 
     pub fn memes_touches(&self, autre: &ReglagesDeck) -> bool {
-        (&self.pages, &self.dossiers, &self.epinglees) == (&autre.pages, &autre.dossiers, &autre.epinglees)
+        (&self.pages, &self.dossiers, &self.epinglees, &self.ecran) == (&autre.pages, &autre.dossiers, &autre.epinglees, &autre.ecran)
     }
 }
 
@@ -374,6 +407,12 @@ mod tests {
         assert_eq!(t[2][..8], [2, 7, 4, 1, 0xd4, 0x01, 2, 0]); // les 468 derniers
         let recolle: Vec<u8> = t.iter().flat_map(|m| m[8..8 + u16::from_le_bytes([m[4], m[5]]) as usize].to_vec()).collect();
         assert_eq!(recolle, jpeg);
+    }
+
+    #[test]
+    fn le_petit_ecran_a_sa_propre_commande() {
+        let t = image_ecran(&[9; 1100]);
+        assert_eq!((t.len(), &t[0][..9], &t[1][..8]), (2, &[2, 0x0b, 0, 0, 0xf8, 3, 0, 0, 9][..], &[2, 0x0b, 0, 1, 84, 0, 1, 0][..]));
     }
 
     #[test]

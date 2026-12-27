@@ -7,7 +7,7 @@
 use crate::couleur::Rgb;
 
 /// Bleu profond, violet, magenta, rose, bleu ciel : du plus froid au plus chaud, puis retour.
-const GAZ: [[f64; 3]; 6] = [[0.02, 0.10, 1.0], [0.28, 0.02, 1.0], [0.75, 0.0, 0.85], [1.0, 0.04, 0.38], [0.45, 0.02, 1.0], [0.0, 0.55, 0.95]];
+pub const GAZ: [[f64; 3]; 6] = [[0.02, 0.10, 1.0], [0.28, 0.02, 1.0], [0.75, 0.0, 0.85], [1.0, 0.04, 0.38], [0.45, 0.02, 1.0], [0.0, 0.55, 0.95]];
 /// Vitesse du vent et de la transformation des nuages, par seconde.
 const VENT: f64 = 0.17;
 const VIE: f64 = 0.15;
@@ -44,19 +44,19 @@ fn marche(de: f64, a: f64, v: f64) -> f64 {
 }
 
 /// La couleur du ciel en un point, à un instant en secondes.
-fn ciel(x: f64, y: f64, t: f64) -> Rgb {
+fn ciel(x: f64, y: f64, t: f64, gazs: &[[f64; 3]]) -> Rgb {
     // Le courant : il tord les nuages au lieu de les faire glisser d'un bloc.
     let (cx, cy) = (bruit(x * 0.8, y * 0.8, t * VIE * 0.8), bruit(x * 0.8 + 41.0, y * 0.8 + 17.0, t * VIE * 0.8));
     let (px, py) = (x + 0.9 * cx + t * VENT, y + 0.9 * cy + t * VENT * 0.35);
     let gaz = bruit(px, py, t * VIE) + 0.35 * bruit(px * 2.1 + 9.0, py * 2.1, t * VIE * 1.7);
     let densite = marche(-0.85, 0.45, gaz);
-    let teinte = (bruit(px * 0.45 + 73.0, py * 0.45 + 5.0, t * VIE * 0.9) * 0.9 + 0.5 + t * 0.013).rem_euclid(1.0) * GAZ.len() as f64;
-    let (i, f) = (teinte as usize % GAZ.len(), marche(0.0, 1.0, teinte.fract()));
+    let teinte = (bruit(px * 0.45 + 73.0, py * 0.45 + 5.0, t * VIE * 0.9) * 0.9 + 0.5 + t * 0.013).rem_euclid(1.0) * gazs.len() as f64;
+    let (i, f) = (teinte as usize % gazs.len(), marche(0.0, 1.0, teinte.fract()));
     // Un fond jamais tout à fait noir, des volutes vives, et un cœur plus clair.
     // Une LED à 10 % paraît déjà claire à l'œil : le creux des nuages descend donc bien plus bas.
     let (force, coeur) = (0.045 + 0.955 * densite.powf(1.7), 0.22 * marche(0.80, 1.0, densite));
     let c = |k: usize| {
-        let g = GAZ[i][k] + (GAZ[(i + 1) % GAZ.len()][k] - GAZ[i][k]) * f;
+        let g = gazs[i][k] + (gazs[(i + 1) % gazs.len()][k] - gazs[i][k]) * f;
         (((g + (1.0 - g) * coeur) * force).clamp(0.0, 1.0) * 255.0).round() as u8
     };
     Rgb(c(0), c(1), c(2))
@@ -64,12 +64,12 @@ fn ciel(x: f64, y: f64, t: f64) -> Rgb {
 
 /// Une couleur par lumière. Sans positions, l'appareil est une ligne. `rang` décale chaque appareil
 /// dans le même ciel : ils se ressemblent sans se copier.
-pub fn image(positions: &[[f32; 2]], n: usize, rang: usize, t: f64) -> Vec<Rgb> {
+pub fn image(positions: &[[f32; 2]], n: usize, rang: usize, t: f64, gazs: &[[f64; 3]]) -> Vec<Rgb> {
     let decalage = rang as f64 * 1.7;
     let debout = !positions.is_empty() && positions.iter().all(|p| p[0] == positions[0][0]);
     if positions.is_empty() {
         let pas = 1.6 / n.max(2) as f64;
-        return (0..n).map(|i| ciel(i as f64 * pas, decalage, t)).collect();
+        return (0..n).map(|i| ciel(i as f64 * pas, decalage, t, gazs)).collect();
     }
     let mut colonne = 0.0;
     positions
@@ -81,7 +81,7 @@ pub fn image(positions: &[[f32; 2]], n: usize, rang: usize, t: f64) -> Vec<Rgb> 
                 colonne += 0.6;
             }
             let (large, haut) = if debout { (0.0, 1.6) } else { (3.4, 1.15) };
-            ciel(p[0] as f64 * large + colonne, p[1] as f64 * haut + decalage, t)
+            ciel(p[0] as f64 * large + colonne, p[1] as f64 * haut + decalage, t, gazs)
         })
         .collect()
 }
@@ -103,7 +103,7 @@ mod tests {
         let p = clavier();
         for s in 0..200 {
             let t = s as f64 * 3.0;
-            let (a, b) = (image(&p, p.len(), 0, t), image(&p, p.len(), 0, t + 0.05));
+            let (a, b) = (image(&p, p.len(), 0, t, &GAZ), image(&p, p.len(), 0, t + 0.05, &GAZ));
             let pire = a.iter().zip(&b).map(|(a, b)| ecart(*a, *b)).max().unwrap();
             assert!(pire <= 24, "à {t} s, une touche change de {pire}");
         }
@@ -116,7 +116,7 @@ mod tests {
         let (mut bouge, mut relief) = (0.0, 0.0);
         for s in 0..60 {
             let t = s as f64 * 7.0;
-            let (a, b) = (image(&p, p.len(), 0, t), image(&p, p.len(), 0, t + 2.0));
+            let (a, b) = (image(&p, p.len(), 0, t, &GAZ), image(&p, p.len(), 0, t + 2.0, &GAZ));
             bouge += a.iter().zip(&b).map(|(a, b)| ecart(*a, *b) as f64).sum::<f64>() / p.len() as f64 / 60.0;
             let forces: Vec<u8> = a.iter().map(|c| c.0.max(c.1).max(c.2)).collect();
             relief += (*forces.iter().max().unwrap() - *forces.iter().min().unwrap()) as f64 / 60.0;
@@ -127,10 +127,10 @@ mod tests {
 
     #[test]
     fn chaque_appareil_a_son_image() {
-        assert_eq!(image(&[], 3, 1, 5.0).len(), 3);
+        assert_eq!(image(&[], 3, 1, 5.0, &GAZ).len(), 3);
         let ram: Vec<[f32; 2]> = (0..24).map(|i| [0.5, (i % 12) as f32 / 11.0]).collect();
-        let v = image(&ram, 24, 0, 5.0);
+        let v = image(&ram, 24, 0, 5.0, &GAZ);
         assert_ne!(v[..12], v[12..]);
-        assert!(image(&[], 0, 0, 0.0).is_empty());
+        assert!(image(&[], 0, 0, 0.0, &GAZ).is_empty());
     }
 }

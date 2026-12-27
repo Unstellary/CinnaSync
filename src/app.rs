@@ -173,8 +173,9 @@ fn ouvrir(target: &EventLoopWindowTarget<UserEvent>, context: &mut WebContext, c
 
 struct Icone {
     tray: Option<TrayIcon>,
+    menu: Menu,
     ouvrir: MenuItem,
-    ambiances: Vec<(&'static str, CheckMenuItem)>,
+    ambiances: Vec<(String, CheckMenuItem)>,
     eteindre: CheckMenuItem,
     batterie: MenuItem,
     quitter: MenuItem,
@@ -183,31 +184,39 @@ struct Icone {
 impl Icone {
     fn nouvelle(etat: &Etat) -> Icone {
         let ouvrir = MenuItem::new("Ouvrir CinnaSync", true, None);
-        let ambiances: Vec<_> = etat.ambiances.iter().map(|a| (a.id, CheckMenuItem::new(a.nom, true, false, None))).collect();
         let eteindre = CheckMenuItem::new("Tout éteindre", true, false, None);
         let batterie = MenuItem::new("", false, None);
         let quitter = MenuItem::new("Quitter", true, None);
         let menu = Menu::new();
         let _ = menu.append_items(&[&ouvrir, &PredefinedMenuItem::separator()]);
-        for (_, a) in &ambiances {
-            let _ = menu.append(a);
-        }
         let _ = menu.append_items(&[&PredefinedMenuItem::separator(), &eteindre, &batterie, &PredefinedMenuItem::separator(), &quitter]);
         let (rgba, size) = icon::rgba(32);
         let tray = TrayIconBuilder::new()
-            .with_menu(Box::new(menu))
+            .with_menu(Box::new(menu.clone()))
             .with_menu_on_left_click(false)
             .with_icon(tray_icon::Icon::from_rgba(rgba, size, size).expect("valid icon"))
             .build()
             .map_err(|e| log::warn!("Icône près de l'horloge indisponible : {e}"))
             .ok();
-        let i = Icone { tray, ouvrir, ambiances, eteindre, batterie, quitter };
+        let mut i = Icone { tray, menu, ouvrir, ambiances: Vec::new(), eteindre, batterie, quitter };
         i.synchroniser(etat);
         i
     }
 
     /// Le menu montre toujours l'état réel.
-    fn synchroniser(&self, etat: &Etat) {
+    fn synchroniser(&mut self, etat: &Etat) {
+        // Un preset créé, renommé ou supprimé : la liste se refait, juste après « Ouvrir » et son trait.
+        if !self.ambiances.iter().map(|(id, a)| (id.clone(), a.text())).eq(etat.ambiances.iter().map(|a| (a.id.clone(), a.nom.replace('&', "&&")))) {
+            for (_, a) in self.ambiances.drain(..) {
+                let _ = self.menu.remove(&a);
+            }
+            for (i, a) in etat.ambiances.iter().enumerate() {
+                // « & » seul soulignerait la lettre suivante.
+                let choix = CheckMenuItem::new(a.nom.replace('&', "&&"), true, false, None);
+                let _ = self.menu.insert(&choix, 2 + i);
+                self.ambiances.push((a.id.clone(), choix));
+            }
+        }
         for (id, a) in &self.ambiances {
             a.set_checked(*id == etat.reglages.ambiance);
         }
@@ -307,7 +316,7 @@ pub fn run(instance: Instance, montrer: bool) -> ! {
             }
             // Le survol précède tout clic droit : le menu s'ouvre à jour.
             Event::UserEvent(UserEvent::Etat) | Event::UserEvent(UserEvent::Tray(TrayIconEvent::Enter { .. })) => {
-                if let (Some(i), Ok(e)) = (&icone, serveur::commander(Commande::Etat)) {
+                if let (Some(i), Ok(e)) = (&mut icone, serveur::commander(Commande::Etat)) {
                     i.synchroniser(&e);
                     if let Some(f) = &fenetre {
                         f.window.set_theme(Some(theme(e.reglages.clair)));

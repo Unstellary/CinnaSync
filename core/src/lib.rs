@@ -40,6 +40,7 @@ pub mod micro;
 pub mod natif;
 pub mod nebuleuse;
 pub mod pilote;
+pub mod presets;
 pub mod pawnio;
 pub mod ram;
 pub mod reglages_appareil;

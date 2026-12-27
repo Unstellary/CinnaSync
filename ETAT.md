@@ -1,6 +1,6 @@
 # État de CinnaSync
 
-Mis à jour le 27/12/2026. Étape 1 livrée. La souris se connecte chez Luc (0.5.2). Le pilotage sans iCUE (0.6.0) et le plugin Stream Deck ne sont **pas encore essayés sur le vrai matériel**.
+Mis à jour le 28/12/2026. Étape 1 livrée. La souris se connecte chez Luc (0.5.2). Le pilotage sans iCUE (0.6.0) et le plugin Stream Deck ne sont **pas encore essayés sur le vrai matériel**.
 
 ## Fait
 - Base OpenLinkHubWindows reprise (commit ff8c391b), licences et auteurs dans AUTEURS.md. Dépôt privé Unstellary/CinnaSync.
@@ -18,13 +18,15 @@ Mis à jour le 27/12/2026. Étape 1 livrée. La souris se connecte chez Luc (0.5
 - **Relecture** (0.5.1) : CinnaSync relit les couleurs toutes les 2 s après les avoir envoyées. Si iCUE montre autre chose, c'est écrit sous l'appareil et dans `%APPDATA%\CinnaSync\icue.log`.
 - `outils/faux-icue` : un faux iCUE compilé avec le vrai `iCUESDK.h`, pour essayer tout ça sur la S30.
 - Échanges avec la clé notés dans `%APPDATA%\CinnaSync\souris.log`, sur le PC seulement.
-- 123 tests automatiques (110 pour le cœur, 13 pour l'appli), dont le pilote contre une fausse clé. Les frappes simulées sont vérifiées pour de vrai (test `vraie_touche`, à lancer à la main).
+- 130 tests automatiques (117 pour le cœur, 13 pour l'appli), dont le pilote contre une fausse clé. Les frappes simulées sont vérifiées pour de vrai (test `vraie_touche`, à lancer à la main).
 
 - **Souris réelle** (journal de Luc, 0.5.2) : la clé donne bien la 2B1C, mode logiciel accepté, batterie lue (91 %), main rendue à la fermeture. Reste à savoir si couleurs, boutons et vitesses font ce qu'il faut.
 - **Sans iCUE** (0.6.0) : le K100 (1B7C) et le VIRTUOSO MAX (2A02) pilotés directement, trames d'OpenLinkHub (`core/src/k100.rs`, `casque.rs`, fil dans `natif.rs`). Lumières touche par touche, touches G, molette = volume, cadenas = touche Windows coupée, réduction de bruit, retour de voix, veille, batterie. Rien ne part sans le bouton « Me passer d'iCUE », ni tant qu'iCUE.exe tourne. Échanges dans `%APPDATA%\CinnaSync\sans-icue.log`.
 - **Nouvelle interface** (0.6.0) : catégories à gauche, une page par catégorie, thème sombre ou clair, plus violet et plus sobre.
 - **Couleur du produit** (0.6.0) : K100 doré (Midnight Gold, proposé d'office) ou noir, VIRTUOSO MAX carbone ou argent. Elle se choisit dans l'onglet Lumières : ni le protocole d'OpenLinkHub ni le SDK d'iCUE ne la donnent.
 - **Stream Deck, pages et dossiers** (0.9.0) : voir `docs/streamdeck-parite.md`. L'endroit affiché (`Lieu`) vit dans `core/src/deck.rs` et n'est pas enregistré ; une touche de navigation agit sans attendre le cœur. Les anciens réglages deviennent la première page. Dans un dossier, la touche 1 est toujours « Retour ».
+- **Presets** (0.10.0, `core/src/presets.rs`) : bouton « Créer un preset » ; nom, 1 à 8 couleurs, mouvement (immobile, défile, respire, fondu, nuages), vitesse, aperçus animés. Un preset est une ambiance comme les autres : menu de l'icône, touches, plugin. 40 au plus. Supprimé, il laisse ses touches sans effet.
+- **Stream Deck Neo** (0.10.0) : le modèle de Luc. Petit écran (heure, date, page, batterie de la souris, lumières, texte ; une ou deux moitiés) et capteurs = page précédente / suivante, ou sortir du dossier. La démo montre un Neo.
 - **Rendu réaliste** (0.8.3, clavier refait en 0.9.0) : Luc trouvait que l'écran ne montrait pas le vrai rendu. Chaque appareil est en photo éclairée dans sa page (`vitrine`). Son verdict : souris et casque « impec », ne plus y toucher ; le clavier dessiné était « atroce ». Le K100 est donc sa vraie photo, avec les touches françaises de la photo du noir posées sur le châssis doré (`greffe` dans `outils/photos.py`). Le dessin ne sert plus qu'aux autres claviers. Les couleurs passent par `vu()` : une LED faible paraît plus claire à l'œil que le même nombre à l'écran.
 - **Nébuleuse** (refaite en 0.8.2, `core/src/nebuleuse.rs`) : Luc trouvait l'ancienne fixe et sans intérêt. De vrais nuages, d'après la place de chaque lumière, qui dérivent, se déforment et ne se répètent pas ; un test vérifie qu'aucune touche ne saute. Aperçu en images : exemple `nebuleuse`.
 - **RAM sans iCUE** (0.6.2 puis 0.7.0) : la page RAM montre les barrettes vues par Windows. « Allumer ma RAM » installe le pilote signé PawnIO (accord de Windows demandé), cherche les barrettes, puis leur envoie les couleurs. Elles suivent l'ambiance, ont leur propre couleur ou se peignent LED par LED. À refaire à chaque démarrage de CinnaSync. Résultat de la recherche dans `%APPDATA%\CinnaSync\ram.json`. **Chez Luc, la 0.6.2 a installé le pilote et trouvé ses 2 barrettes sur 2** : DOMINATOR PLATINUM RGB, DDR4, CMT16GX4M2C3600C18 (un seul modèle, pas deux kits).
@@ -38,6 +40,7 @@ Mis à jour le 27/12/2026. Étape 1 livrée. La souris se connecte chez Luc (0.5
 - **Tout le « sans iCUE » sur le vrai clavier et le vrai casque.** Testé contre un faux lien seulement. À vérifier en premier : le clavier tape normalement, la molette règle le volume, le bouton micro du casque coupe bien le micro (CinnaSync coupe celui de Windows, comme OpenLinkHub sous Linux).
 - Le plugin dans la **vraie appli Stream Deck** : installation, aspect sur l'appareil, molettes. Essayé seulement avec un faux Stream Deck (`streamdeck/essai.mjs`) et validé par l'outil d'Elgato.
 - Le bouton Stream Deck de la Nightsword v2 : CinnaSync n'y touche pas tant que la souris n'est pas connectée ; à vérifier ensuite.
+- **Neo** (0.10.0) : l'image du petit écran à l'endroit, et quel capteur est à gauche (la doc d'Elgato ne le dit pas : supposé le premier).
 - Peindre, régler le son et suivre les touches G avec un **vrai** iCUE : seulement chez Luc. Les changements de son dépendent de ce qu'iCUE autorise pour chaque casque.
 - Les couleurs en direct avec un vrai iCUE : seulement chez Luc. La S30 dit bien « iCUE ne répond pas ». À vérifier : la place des LED du K100, l'ordre des LED de la RAM et du casque.
 - Le menu de l'icône près de l'horloge, à la main.
@@ -45,6 +48,12 @@ Mis à jour le 27/12/2026. Étape 1 livrée. La souris se connecte chez Luc (0.5
 - **Souris réelle** : couleurs, vitesses, boutons, changement de fréquence, réveil, veille du PC. Les tests comparent à une recopie de `transfer()` lue dans le code Go, pas au programme Go exécuté.
 
 ## Reste à faire
+Demandes de Luc du 27/12/2026, dans cet ordre :
+1. **Stream Deck virtuel sur la souris** : « que tout fonctionne avec la souris avec son module Elgato ». La Nightsword v2 Wireless SD a un bouton qui ouvre un Stream Deck à l'écran dans l'appli Elgato, et ses autres boutons y servent de touches. À refaire : le bouton Stream Deck ouvre les pages de CinnaSync près du curseur ; pages et dossiers aussi sur les boutons de la souris.
+2. **« Que tout soit bien visuel »** : cliquer sur la photo de la souris pour choisir un bouton ; icônes plutôt que listes.
+3. **Nos propres intégrations** (« on fait nous mêmes ») : Spotify, volume par appli, Discord. Tout ce qui demande le réseau, un compte ou un port local : accord de Luc avant.
+
+Avant ça :
 1. Luc essaie « Me passer d'iCUE ». En cas de souci : lire son `sans-icue.log`.
 1. **Stream Deck natif, la suite**, après l'essai de Luc : pages et dossiers de touches, images à soi, icône du programme à ouvrir, molettes et écran du +, capteurs du Neo, touches qui montrent la batterie ou l'heure. Mini et tout premier modèle : la doc d'Elgato ne suffit pas.
 1. **RAM, la suite** : deux modèles mélangés sont refusés. OpenRGB sait les distinguer, mais il écrit aux registres 0x61 et 0x21, hors d'OpenLinkHub : accord de Luc avant. FACEIT refuse PawnIO selon des utilisateurs de FanControl (tickets 4114 et 3548) ; rien trouvé pour Vanguard.

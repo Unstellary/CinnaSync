@@ -8,6 +8,7 @@ use crate::ambiances::{self, etaler, Ambiance, Animation, COULEUR_FIXE, SUIVRE_I
 use crate::appareil::{Appareil, Genre, Pilotage, Source, Suivi};
 use crate::couleur::{moyenne, repartir, Rgb};
 use crate::deck::{Deck, VueDeck};
+use crate::presets::{self, Preset, MAX_PRESETS};
 use crate::reglages_appareil::{Lumiere, ReglagesAppareil, Son, VueSon};
 use crate::reglages_souris::{Aller, Palier, ReglagesSouris, Zone, NOMS_BOUTONS};
 use crate::streamdeck::ReglagesDeck;
@@ -63,6 +64,9 @@ pub enum Commande {
     PiloterStreamDeck { actif: bool },
     /// Toutes ses touches d'un coup. `pilote` n'est pas pris en compte ici.
     ReglerStreamDeck { reglages: Box<ReglagesDeck> },
+    /// Crée un preset (sans numéro) ou change celui qui porte ce numéro, et le met en place.
+    EnregistrerPreset { preset: Preset },
+    SupprimerPreset { id: String },
     /// Change la page ou le dossier affiché. Rien n'est enregistré.
     NaviguerStreamDeck { aller: Aller },
     /// Thème clair ou sombre. « Annuler » n'y touche pas.
@@ -88,6 +92,7 @@ pub struct Reglages {
     /// Par modèle : iCUE peut changer l'identifiant d'un appareil.
     pub appareils: BTreeMap<String, ReglagesAppareil>,
     pub stream_deck: ReglagesDeck,
+    pub presets: Vec<Preset>,
 }
 
 impl Default for Reglages {
@@ -105,6 +110,7 @@ impl Default for Reglages {
             clair: false,
             appareils: BTreeMap::new(),
             stream_deck: ReglagesDeck::default(),
+            presets: Vec::new(),
         }
     }
 }
@@ -147,7 +153,7 @@ pub struct VueSource {
 #[derive(Debug, Serialize)]
 pub struct Resume {
     pub ambiance: String,
-    pub ambiances: &'static [Ambiance],
+    pub ambiances: Vec<Ambiance>,
     pub couleur: Rgb,
     pub luminosite: u8,
     pub allumees: bool,
@@ -164,7 +170,7 @@ pub struct Etat {
     pub demo: bool,
     pub reglages: Reglages,
     pub peut_annuler: bool,
-    pub ambiances: &'static [Ambiance],
+    pub ambiances: Vec<Ambiance>,
     pub sources: Vec<VueSource>,
     pub noms_boutons: &'static [&'static str],
     pub appareils: Vec<VueAppareil>,
@@ -233,7 +239,8 @@ impl Coeur {
         let glissement = (matches!(
             commande,
             Commande::Luminosite { .. } | Commande::LuminositeEcart { .. } | Commande::CouleurFixe { .. } | Commande::ReglerSouris { .. } | Commande::ReglerAppareil { .. }
-        ) || matches!(&commande, Commande::ReglerStreamDeck { reglages } if reglages.memes_touches(&r.stream_deck)))
+        ) || matches!(&commande, Commande::EnregistrerPreset { preset } if !preset.id.is_empty())
+            || matches!(&commande, Commande::ReglerStreamDeck { reglages } if reglages.memes_touches(&r.stream_deck)))
         .then(|| discriminant(&commande));
         match commande {
             Commande::Etat => return Ok(self.etat()),
@@ -269,9 +276,35 @@ impl Coeur {
             Commande::SuivreIcue { actif: true } if r.sans_icue => return Err(SANS_ICUE.into()),
             Commande::Ambiance { id } => choisir(&mut r, &id)?,
             Commande::AmbianceSuivante => {
-                let toutes: Vec<_> = ambiances::toutes().iter().filter(|a| !r.sans_icue || a.id != SUIVRE_ICUE).collect();
+                let toutes: Vec<_> = ambiances::toutes(&r.presets).into_iter().filter(|a| !r.sans_icue || a.id != SUIVRE_ICUE).collect();
                 let i = toutes.iter().position(|a| a.id == r.ambiance).map_or(0, |i| (i + 1) % toutes.len());
-                choisir(&mut r, toutes[i].id)?;
+                choisir(&mut r, &toutes[i].id)?;
+            }
+            Commande::EnregistrerPreset { mut preset } => {
+                let place = r.presets.iter().position(|p| p.id == preset.id);
+                if preset.id.is_empty() {
+                    preset.id = presets::nouvel_id(&r.presets);
+                } else if place.is_none() {
+                    return Err("Ce preset n'existe plus.".into());
+                }
+                preset.verifier()?;
+                let id = preset.id.clone();
+                match place {
+                    Some(i) => r.presets[i] = preset,
+                    None if r.presets.len() >= MAX_PRESETS => return Err(format!("Il y a déjà {MAX_PRESETS} presets : supprimes-en un d'abord.")),
+                    None => r.presets.push(preset),
+                }
+                choisir(&mut r, &id)?;
+            }
+            Commande::SupprimerPreset { id } => {
+                r.presets.retain(|p| p.id != id);
+                let depart = Reglages::default().ambiance_perso;
+                if r.ambiance_perso == id {
+                    r.ambiance_perso = depart.clone();
+                }
+                if r.ambiance == id {
+                    choisir(&mut r, &depart)?;
+                }
             }
             Commande::CouleurFixe { couleur } => {
                 r.couleur = couleur;
@@ -417,8 +450,8 @@ impl Coeur {
             Lumiere::Eteinte => vec![Some(Rgb::NOIR); n],
             Lumiere::Ambiance if r.ambiance == SUIVRE_ICUE => vec![None; n],
             Lumiere::Ambiance | Lumiere::Icue => {
-                let ambiance = ambiances::trouver(&r.ambiance).unwrap_or(&ambiances::toutes()[0]);
-                self.animation.image(ambiance, r.couleur, rang, n, &s.positions).unwrap_or_default().into_iter().map(Some).collect()
+                let ambiance = ambiances::trouver(&r.ambiance, &r.presets).unwrap_or_else(|| ambiances::toutes(&[]).remove(0));
+                self.animation.image(&ambiance, r.couleur, rang, n, &s.positions).unwrap_or_default().into_iter().map(Some).collect()
             }
         };
         if let Some(p) = propre.filter(|p| !p.leds.is_empty()) {
@@ -441,9 +474,9 @@ impl Coeur {
     fn image(&mut self, i: usize, suivis: &[Suivi]) -> Vec<Rgb> {
         let (a, r) = (&self.appareils[i], &self.reglages);
         let positions = a.positions();
-        let ambiance = ambiances::trouver(&r.ambiance).unwrap_or(&ambiances::toutes()[0]);
+        let ambiance = ambiances::trouver(&r.ambiance, &r.presets).unwrap_or_else(|| ambiances::toutes(&[]).remove(0));
         let suivie = || suivis.iter().find(|s| s.id == r.source).or(suivis.first()).map(|s| s.leds.as_slice()).unwrap_or_default();
-        let mut leds = self.animation.image(ambiance, r.couleur, i, a.nb_led(), positions).unwrap_or_else(|| {
+        let mut leds = self.animation.image(&ambiance, r.couleur, i, a.nb_led(), positions).unwrap_or_else(|| {
             let n = if positions.is_empty() { a.nb_led() } else { TRANCHES };
             etaler(&repartir(suivie(), n), positions)
         });
@@ -471,7 +504,7 @@ impl Coeur {
         let souris = self.appareils.iter().find(|a| a.genre() == Genre::Souris);
         Resume {
             ambiance: r.ambiance.clone(),
-            ambiances: ambiances::toutes(),
+            ambiances: ambiances::toutes(&r.presets),
             couleur: r.couleur,
             luminosite: r.luminosite,
             allumees: r.allumees,
@@ -523,7 +556,7 @@ impl Coeur {
         Etat {
             demo: self.demo,
             peut_annuler: !self.avant.is_empty(),
-            ambiances: ambiances::toutes(),
+            ambiances: ambiances::toutes(&self.reglages.presets),
             sources,
             noms_boutons: &NOMS_BOUTONS,
             appareils,
@@ -624,10 +657,10 @@ impl Drop for Coeur {
 }
 
 fn choisir(r: &mut Reglages, id: &str) -> Result<(), String> {
-    let a = ambiances::trouver(id).ok_or_else(|| format!("L'ambiance « {id} » n'existe pas."))?;
-    r.ambiance = a.id.into();
+    let a = ambiances::trouver(id, &r.presets).ok_or_else(|| format!("L'ambiance « {id} » n'existe pas."))?;
+    r.ambiance = a.id.clone();
     if a.id != SUIVRE_ICUE {
-        r.ambiance_perso = a.id.into();
+        r.ambiance_perso = a.id;
     }
     Ok(())
 }
@@ -635,10 +668,13 @@ fn choisir(r: &mut Reglages, id: &str) -> Result<(), String> {
 /// Un fichier de réglages abîmé ou d'une autre version ne doit jamais bloquer l'appli.
 fn assainir(mut r: Reglages) -> Reglages {
     let defaut = Reglages::default();
-    if ambiances::trouver(&r.ambiance).is_none() {
+    let mut vus = std::collections::BTreeSet::new();
+    r.presets.retain(|p| p.verifier().is_ok() && vus.insert(p.id.clone()));
+    r.presets.truncate(MAX_PRESETS);
+    if ambiances::trouver(&r.ambiance, &r.presets).is_none() {
         r.ambiance = defaut.ambiance;
     }
-    if ambiances::trouver(&r.ambiance_perso).is_none() || r.ambiance_perso == SUIVRE_ICUE {
+    if ambiances::trouver(&r.ambiance_perso, &r.presets).is_none() || r.ambiance_perso == SUIVRE_ICUE {
         r.ambiance_perso = defaut.ambiance_perso;
     }
     r.luminosite = r.luminosite.min(100);
@@ -678,6 +714,8 @@ mod tests {
             r#"{"commande":"source-icue","id":"clavier"}"#,
             r#"{"commande":"lumieres","allumees":false}"#,
             r#"{"commande":"piloter-stream-deck","actif":true}"#,
+            r##"{"commande":"enregistrer-preset","preset":{"nom":"Nuit","mouvement":"defile","couleurs":["#ff0000","#0000ff"],"vitesse":5}}"##,
+            r#"{"commande":"supprimer-preset","id":"preset-1"}"#,
             r#"{"commande":"naviguer-stream-deck","aller":{"vers":"page","numero":2}}"#,
             r#"{"commande":"regler-stream-deck","reglages":{"pages":[{"nom":"Jeux","touches":{"3":{"action":{"type":"deck","aller":{"vers":"dossier","id":7}}}}}],"dossiers":[{"id":7,"nom":"","touches":{}}],"epinglees":{"0":{"action":{"type":"lumieres"}}}}}"#,
             r#"{"commande":"regler-stream-deck","reglages":{"luminosite":40,"touches":{"3":{"action":{"type":"ambiance","id":"violet"},"titre":"Nuit"}}}}"#,
@@ -900,10 +938,25 @@ mod tests {
         assert_ne!(e.reglages.ambiance, SUIVRE_ICUE);
         assert!(e.appareils.iter().filter(|a| a.id != "souris").all(|a| a.natif && a.reglable));
         assert!(c.executer(Commande::SuivreIcue { actif: true }).is_err());
-        for _ in 0..ambiances::toutes().len() {
+        for _ in 0..ambiances::toutes(&[]).len() {
             assert_ne!(c.executer(Commande::AmbianceSuivante).unwrap().reglages.ambiance, SUIVRE_ICUE);
         }
         let e = c.executer(Commande::SansIcue { actif: false }).unwrap();
         assert!(e.appareils.iter().all(|a| !a.natif));
+    }
+
+    #[test]
+    fn un_preset_se_cree_se_change_et_se_supprime() {
+        let mut c = Coeur::demo(Reglages::default());
+        let preset = |id: &str, nom: &str| Commande::EnregistrerPreset { preset: Preset { id: id.into(), nom: nom.into(), mouvement: presets::Mouvement::Fixe, couleurs: vec![Rgb(255, 0, 0)], vitesse: 5 } };
+        let e = c.executer(preset("", "Rouge")).unwrap();
+        assert_eq!((e.reglages.ambiance.as_str(), e.ambiances.last().unwrap().nom.as_str()), ("preset-1", "Rouge"));
+        assert_eq!(c.executer(preset("preset-1", "Sang")).unwrap().reglages.presets.len(), 1);
+        assert!(c.executer(preset("preset-9", "x")).is_err() && c.executer(preset("", "")).is_err());
+        let garde: Reglages = serde_json::from_str(&serde_json::to_string(c.reglages()).unwrap()).unwrap();
+        assert_eq!(Coeur::demo(garde).reglages().ambiance, "preset-1");
+        let e = c.executer(Commande::SupprimerPreset { id: "preset-1".into() }).unwrap();
+        assert_eq!((e.reglages.ambiance.as_str(), e.reglages.ambiance_perso.as_str(), e.reglages.presets.len()), ("violet", "violet", 0));
+        assert_eq!(c.executer(Commande::Annuler).unwrap().reglages.ambiance, "preset-1");
     }
 }

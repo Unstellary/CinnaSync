@@ -74,6 +74,17 @@ h2 { font-size: 16px; font-weight: 600; margin: 0; }
 .vignette i { display: block; height: 14px; margin-bottom: 6px; flex: none; }
 .vignette b { display: block; padding: 0 13px; font-weight: 600; }
 .vignette span { display: block; padding: 0 13px; color: var(--doux); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; }
+#preset { background: var(--carte); border: 1px solid var(--accent); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
+#preset h3 { margin: 14px 0 8px; } #preset .haut { display: flex; gap: 10px; align-items: center; } #preset .haut .champ { flex: 1; max-width: 280px; } #preset .haut .bouton { margin: 0 0 0 auto; }
+.gouttes { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; } .goutte { position: relative; }
+#preset .goutte input { width: 42px; height: 42px; border-radius: 50%; padding: 0; border: 2px solid var(--trait); overflow: hidden; cursor: pointer; background: none; display: block; appearance: none; }
+.goutte input::-webkit-color-swatch-wrapper { padding: 0; } .goutte input::-webkit-color-swatch { border: 0; }
+.goutte button { position: absolute; top: -6px; right: -8px; width: 20px; height: 20px; border-radius: 50%; padding: 0; line-height: 1; font-size: 13px; background: var(--carte-2); border: 1px solid var(--trait); }
+.goutte.plus button { position: static; width: 42px; height: 42px; font-size: 20px; border-style: dashed; }
+.mouvements { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; } @media (max-width: 1000px) { .mouvements { grid-template-columns: repeat(3, 1fr); } }
+.mouvements button { padding: 0 0 7px; border: 1px solid var(--trait); border-radius: 10px; background: var(--carte-2); overflow: hidden; text-align: center; }
+.mouvements button[aria-pressed=true] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.mouvements i { display: block; height: 40px; margin-bottom: 6px; background: #0a090f; overflow: hidden; } .mouvements i > b { display: block; height: 100%; }
 .titre > label { display: none; align-items: center; gap: 12px; }
 .titre > label.vu { display: flex; }
 select { background: var(--carte-2); border: 1px solid var(--trait); border-radius: 9px; padding: 7px 10px; }
@@ -112,7 +123,11 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
 .liste button.touche { background: var(--accent); color: #fff; transition: none; }
 .liste small { display: block; color: var(--doux); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .liste .touche small { color: #fff; }
 .editeur { position: sticky; top: 0; border: 1px solid var(--trait); border-radius: 12px; padding: 14px 16px; background: var(--carte); }
-#sd-grille { display: grid; gap: 10px; background: #0a090f; border: 1px solid var(--trait); border-radius: 18px; padding: 16px; margin: 12px 0; width: fit-content; max-width: 100%; }
+#sd-boitier { background: #0a090f; border: 1px solid var(--trait); border-radius: 18px; padding: 16px; margin: 12px 0; width: fit-content; max-width: 100%; }
+#sd-grille { display: grid; gap: 10px; }
+#sd-bas { display: grid; grid-template-columns: 1fr 248px 1fr; gap: 12px; align-items: center; margin-top: 14px; } #sd-bas[hidden] { display: none; }
+#sd-bas .capteur { height: 26px; padding: 0; border: 0; border-radius: 13px; background: #1d1a29; color: #ab9fc9; font-size: 17px; line-height: 1; } #sd-bas .capteur:hover { background: #7c3aed; color: #fff; }
+#sd-ecran { padding: 0; border: 2px solid transparent; border-radius: 10px; overflow: hidden; background: none; height: 62px; } #sd-ecran svg { display: block; width: 100%; } #sd-ecran[aria-pressed=true] { border-color: var(--accent); }
 #sd-grille button { padding: 0; border: 2px solid transparent; border-radius: 14px; background: none; overflow: hidden; aspect-ratio: 1; max-width: 92px; } #sd-grille svg { display: block; width: 100%; height: auto; }
 #sd-grille button[aria-pressed=true] { border-color: var(--accent); } #sd-grille button.appuyee { transform: scale(.93); } #sd-grille button.dessus-de { border-color: var(--texte); }
 #sd-cote { display: flex; flex-wrap: wrap; gap: 0 14px; align-items: flex-start; } #sd-cote .editeur { flex: 1 1 290px; margin-top: 12px; }
@@ -180,7 +195,9 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
       <h2>Couleurs</h2>
       <label id="opt-source">Appareil iCUE à suivre <select id="source"></select></label>
       <label id="opt-couleur">Choisis ta couleur <input type="color" id="couleur"></label>
+      <button class="bouton fort" id="preset-nouveau" style="margin:0">Créer un preset</button>
     </div>
+    <div id="preset" hidden></div>
     <div id="ambiances"></div>
   </div>
   <div class="page" id="p-appareil" hidden>
@@ -209,7 +226,7 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
     <div id="sd-natif" style="margin-top:12px" hidden>
       <div class="rangee"><div class="large">Luminosité des touches</div><input type="range" id="sd-lum" min="5" max="100" step="5" style="width:180px" aria-label="Luminosité des touches"><span id="sd-lum-valeur" style="width:46px;text-align:right"></span></div>
       <div class="serre" id="sd-pages" style="margin-top:14px"></div>
-      <div id="sd-cote"><div id="sd-grille"></div><div class="editeur" id="sd-editeur"></div></div>
+      <div id="sd-cote"><div id="sd-boitier"><div id="sd-grille"></div><div id="sd-bas" hidden><button class="capteur" id="sd-gauche" aria-label="Capteur de gauche : page précédente">‹</button><button id="sd-ecran" aria-label="Petit écran"></button><button class="capteur" id="sd-droite" aria-label="Capteur de droite : page suivante">›</button></div></div><div class="editeur" id="sd-editeur"></div></div>
     </div>
     <details id="sd-elgato">
       <summary>Je préfère garder l'appli d'Elgato</summary>
@@ -485,6 +502,77 @@ function construireAmbiances(e) {
   $("source").replaceChildren(...e.sources.map((s) => new Option(s.nom, s.id)));
 }
 
+// ---------------------------------------------------------------- presets
+const MOUVEMENTS = [["fixe", "Immobile"], ["defile", "Défile"], ["respire", "Respire"], ["fondu", "Fondu"], ["nuages", "Nuages"]];
+let ambiancesVues = "", presetVu = "", presetLocal = null, presetPart = false, presetEncore = false;
+/** Montre le changement tout de suite, et n'envoie que le dernier si la main va trop vite. */
+async function reglerPreset(f) {
+  const enCours = presetPart;
+  presetPart = true; f(presetLocal); remplirPreset(etat);
+  if (enCours) { presetEncore = true; return; }
+  do { presetEncore = false; await commander({ commande: "enregistrer-preset", preset: structuredClone(presetLocal) }); } while (presetEncore);
+  presetPart = false;
+  remplirPreset(etat);
+}
+/** Un petit aperçu qui bouge comme le vrai. */
+function apercuMouvement(boite, { couleurs: c, vitesse }, mouvement) {
+  const b = document.createElement("b"), k = 5 / vitesse, sans = { iterations: Infinity };
+  boite.replaceChildren(b);
+  const deux = c.length > 1 ? c : [c[0], c[0]];
+  if (mouvement === "fixe") b.style.background = `linear-gradient(90deg, ${deux.join(", ")})`;
+  else if (mouvement === "defile") {
+    const s = c.length > 1 ? c : [c[0], `color-mix(in srgb, ${c[0]} 8%, #000)`];
+    b.style.cssText = `width:200%;background:linear-gradient(90deg, ${[...s, ...s, s[0]].join(", ")})`;
+    b.animate({ transform: ["translateX(-50%)", "translateX(0)"] }, { duration: 9000 * k, ...sans });
+  } else if (mouvement === "respire") {
+    b.animate(c.flatMap((x, i) => [{ background: x, opacity: 0, offset: i / c.length }, { background: x, opacity: 1, offset: (i + .5) / c.length }, { background: x, opacity: 0, offset: (i + 1) / c.length }]), { duration: 5000 * k * c.length, ...sans });
+  } else if (mouvement === "fondu") b.animate({ background: [...deux, deux[0]] }, { duration: 4000 * k * deux.length, ...sans });
+  else {
+    b.style.cssText = `width:300%;background:${[0, 1, 2, 3, 4, 5].map((i) => `radial-gradient(ellipse 13% 85% at ${8 + i * 17}% ${i % 2 ? 72 : 26}%, ${c[i % c.length]}, transparent)`).join(", ")}`;
+    b.animate({ transform: ["translateX(0)", "translateX(-60%)"] }, { duration: 26000 * k, direction: "alternate", easing: "ease-in-out", ...sans });
+  }
+}
+function remplirPreset(e) {
+  const p = e.reglages.presets.find((p) => p.id === e.reglages.ambiance);
+  $("preset").hidden = !p;
+  if (!p) { presetVu = ""; return; }
+  if (!presetPart || presetLocal.id !== p.id) presetLocal = structuredClone(p);
+  const m = presetLocal, forme = [m.id, m.couleurs.length].join();
+  // La case de couleur ouverte ne doit pas disparaître sous la souris : on ne refait que si la forme change.
+  if (forme !== presetVu) {
+    presetVu = forme;
+    const max = m.couleurs.length >= 8;
+    $("preset").replaceChildren(
+      el("div", { className: "haut" }, el("input", { id: "preset-nom", className: "champ", maxLength: 24, "aria-label": "Nom du preset", spellcheck: false, onchange: (ev) => { const v = ev.target.value.trim(); if (v) reglerPreset((p) => { p.nom = v; }); else ev.target.value = presetLocal.nom; } }),
+        el("button", { className: "bouton petit", onclick: () => commander({ commande: "supprimer-preset", id: m.id }) }, "Supprimer")),
+      el("h3", {}, "Couleurs"),
+      el("div", { className: "gouttes" }, ...m.couleurs.map((_, i) => el("div", { className: "goutte" },
+        el("input", { type: "color", "aria-label": "Couleur " + (i + 1), oninput: (ev) => { const v = ev.target.value; reglerPreset((p) => { p.couleurs[i] = v; }); } }),
+        m.couleurs.length > 1 ? el("button", { "aria-label": "Enlever la couleur " + (i + 1), title: "Enlever", onclick: () => reglerPreset((p) => { p.couleurs.splice(i, 1); }) }, "×") : null)),
+        ...(max ? [] : [el("div", { className: "goutte plus" }, el("button", { "aria-label": "Ajouter une couleur", title: "Ajouter une couleur", onclick: () => reglerPreset((p) => { p.couleurs.push(["#22d3ee", "#ec4899", "#7c3aed", "#f59e0b", "#22c55e", "#3b82f6", "#ef4444", "#ffffff"].find((c) => !p.couleurs.includes(c))); }) }, "+"))])),
+      el("h3", {}, "Mouvement"),
+      el("div", { className: "mouvements" }, ...MOUVEMENTS.map(([v, n]) => el("button", { onclick: () => reglerPreset((p) => { p.mouvement = v; }) }, el("i"), n))),
+      el("label", { className: "rangee", id: "preset-vitesse", style: "margin:14px 0 0" }, "Vitesse", el("input", { type: "range", min: 1, max: 10, oninput: (ev) => { const v = +ev.target.value; reglerPreset((p) => { p.vitesse = v; }); } }), el("output")));
+  }
+  const boite = $("preset"), nom = $("preset-nom");
+  if (document.activeElement !== nom) nom.value = m.nom;
+  boite.querySelectorAll(".goutte input").forEach((c, i) => { if (c.value !== m.couleurs[i]) c.value = m.couleurs[i]; });
+  const cle = m.couleurs.join() + m.vitesse;
+  boite.querySelectorAll(".mouvements button").forEach((b, i) => {
+    b.setAttribute("aria-pressed", MOUVEMENTS[i][0] === m.mouvement);
+    if (b.vu !== cle) { b.vu = cle; apercuMouvement(b.firstChild, m, MOUVEMENTS[i][0]); }
+  });
+  const v = $("preset-vitesse");
+  v.hidden = m.mouvement === "fixe"; v.style.display = v.hidden ? "none" : "";
+  v.querySelector("input").value = m.vitesse; v.querySelector("input").style.setProperty("--v", (m.vitesse - 1) / 9 * 100 + "%"); v.querySelector("output").textContent = m.vitesse;
+}
+$("preset-nouveau").onclick = async () => {
+  const pris = new Set(etat.reglages.presets.map((p) => p.nom));
+  let n = 1; while (pris.has("Mon preset " + n)) n++;
+  await commander({ commande: "enregistrer-preset", preset: { nom: "Mon preset " + n, mouvement: "defile", couleurs: ["#7c3aed", "#ec4899"], vitesse: 5 } });
+  $("preset").scrollIntoView({ block: "nearest", behavior: "smooth" });
+};
+
 // ---------------------------------------------------------------- catégories
 const GENRES = { souris: "Souris", clavier: "Clavier", casque: "Casque", ram: "RAM", refroidissement: "Refroidissement", autre: "Autres" };
 const categorie = (a) => (a.genre === "ventilos" || a.genre === "pompe" ? "refroidissement" : a.genre);
@@ -536,7 +624,9 @@ function remplirCategorie(e) {
 function afficher(e) {
   // Un appareil branché ou débranché change la scène ; une source, le menu.
   const liste = e.appareils.map((a) => a.id + a.leds.length).join() + "|" + e.sources.map((s) => s.id).join() + e.reglages.sans_icue + e.appareils.map((a) => finitionDe(a, e)).join();
-  if (liste !== listeVue) { listeVue = liste; construireScene(e); construireAmbiances(e); }
+  if (liste !== listeVue) { listeVue = liste; construireScene(e); }
+  const lesAmbiances = JSON.stringify([e.ambiances, e.sources, e.reglages.sans_icue]);
+  if (lesAmbiances !== ambiancesVues) { ambiancesVues = lesAmbiances; construireAmbiances(e); }
   etat = e;
   const r = e.reglages;
   document.documentElement.classList.toggle("clair", r.clair);
@@ -559,7 +649,7 @@ function afficher(e) {
   $("opt-couleur").classList.toggle("vu", r.ambiance === "couleur-fixe");
   if (document.activeElement !== $("source")) $("source").value = r.source;
   if (!glisse) $("couleur").value = r.couleur;
-  if (page === "ambiances") for (const v of vues) peindre(v, e);
+  if (page === "ambiances") { remplirPreset(e); for (const v of vues) peindre(v, e); }
   for (const a of e.appareils) {
     const app = $("app-" + a.id), autre = $("autre-" + a.id);
     if (autre) autre.firstChild.style.background = a.couleur;
@@ -1208,7 +1298,7 @@ function remplirDeck(e) {
   $("sd-lum").style.setProperty("--v", $("sd-lum").value + "%");
   const g = $("sd-grille"), forme = d.colonnes + "x" + d.lignes;
   if (grilleVue !== forme) {
-    grilleVue = forme; toucheChoisie = Math.min(toucheChoisie, d.dessins.length - 1);
+    grilleVue = forme; toucheChoisie = Math.min(+toucheChoisie || 0, d.dessins.length - 1);
     g.style.gridTemplateColumns = `repeat(${d.colonnes}, minmax(0, 92px))`;
     g.replaceChildren(...d.dessins.map((_, i) => toucheDeck(i)));
   }
@@ -1220,6 +1310,10 @@ function remplirDeck(e) {
     b.setAttribute("aria-label", `Touche ${i + 1} : ` + (t ? t.titre || resume(t.action, i, false) : "vide"));
     b.classList.toggle("appuyee", Math.floor(d.appuis / 2 ** i) % 2 === 1);
   });
+  $("sd-bas").hidden = !d.ecran;
+  if ($("sd-ecran").vu !== d.ecran) { $("sd-ecran").vu = d.ecran; $("sd-ecran").innerHTML = d.ecran; }
+  $("sd-ecran").setAttribute("aria-pressed", toucheChoisie === "ecran");
+  if (toucheChoisie === "ecran") return remplirEcran(r);
   const i = toucheChoisie, t = rangementDe(r, i)[i] || { action: { type: "normal" }, titre: "" }, a = brouillonDeck || t.action, epinglee = t === r.epinglees[i];
   const cle = JSON.stringify([i, brouillonDeck, t, epinglee, d.lieu, r.pages.map((p) => p.nom), r.dossiers.map((d) => d.nom), !!sdCopie, e.reglages.sans_icue]);
   if (cle === deckVu || capture) return;
@@ -1247,6 +1341,21 @@ function remplirDeck(e) {
       sdCopie ? el("button", { className: "bouton petit", onclick: () => collerIci(i) }, "Coller") : null,
       existe ? el("button", { className: "bouton petit", onclick: () => viderIci(i) }, "Vider") : null)].filter(Boolean));
 }
+const CONTENUS = [["heure", "Heure"], ["date", "Date"], ["page", "Page"], ["batterie", "Batterie de la souris"], ["ambiance", "Lumières"], ["texte", "Texte"], ["rien", "Rien"]];
+function remplirEcran(r) {
+  const cle = "ecran" + JSON.stringify(r.ecran);
+  if (cle === deckVu) return;
+  deckVu = cle;
+  const changer = (c, contenu) => reglerDeck((r) => { r.ecran[c] = contenu; });
+  $("sd-editeur").replaceChildren(el("h3", {}, "Petit écran"), ...["À gauche", "À droite"].flatMap((titre, c) => [
+    el("p", { style: "margin:12px 0 6px" }, titre),
+    el("div", { className: "serre", style: "margin:0" }, ...CONTENUS.map(([type, nom]) => el("button", { className: "puce", "aria-pressed": r.ecran[c].type === type, onclick: () => changer(c, type === "texte" ? { type, texte: "Salut" } : { type }) }, nom))),
+    r.ecran[c].type === "texte" ? el("input", { className: "champ", value: r.ecran[c].texte, maxLength: 24, "aria-label": "Texte " + titre.toLowerCase(), spellcheck: false, onchange: (ev) => changer(c, { type: "texte", texte: ev.target.value.trim() }) }) : null,
+  ].filter(Boolean)), el("p", { style: "margin-top:14px" }, "« Rien » d'un côté laisse toute la place à l'autre. Les deux capteurs autour changent de page."));
+}
+$("sd-ecran").onclick = () => { toucheChoisie = "ecran"; brouillonDeck = null; remplirDeck(etat); };
+$("sd-gauche").onclick = () => naviguer({ vers: etat.stream_deck.lieu.chemin.length ? "retour" : "page-precedente" });
+$("sd-droite").onclick = () => naviguer({ vers: "page-suivante" });
 $("sd-bouton").onclick = () => { brouillonDeck = null; commander({ commande: "piloter-stream-deck", actif: !etat.reglages.stream_deck.pilote }); };
 $("sd-lum").oninput = () => { sdGlisse = true; $("sd-lum-valeur").textContent = $("sd-lum").value + " %"; $("sd-lum").style.setProperty("--v", $("sd-lum").value + "%"); reglerDeck((r) => { r.luminosite = +$("sd-lum").value; }); };
 $("sd-lum").onchange = () => { sdGlisse = false; };

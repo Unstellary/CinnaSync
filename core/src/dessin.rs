@@ -1,10 +1,9 @@
 //! Les images des touches du Stream Deck : un SVG à partir de l'état réel, puis des pixels.
 //! La page montre le même SVG que l'appareil. Modèles repris de `streamdeck/src/images.ts`.
 
-use crate::ambiances;
 use crate::commandes::Resume;
 use crate::reglages_souris::{Action, Aller, Clic, Media};
-use crate::streamdeck::{Lieu, Modele, ReglagesDeck, Rotation, Touche};
+use crate::streamdeck::{Contenu, Lieu, Modele, ReglagesDeck, Rotation, Touche};
 use resvg::{tiny_skia, usvg};
 
 const COTE: f32 = 144.0;
@@ -53,19 +52,92 @@ fn plein(d: &str) -> String {
     format!(r#"<path d="{d}" fill="{BLANC}"/>"#)
 }
 
+fn nom_de_page(deck: &ReglagesDeck, p: usize) -> String {
+    deck.pages.get(p).map(|p| p.nom.as_str()).filter(|n| !n.is_empty()).map_or_else(|| format!("Page {}", p + 1), String::from)
+}
+
+/// L'heure qu'il est, à l'horloge de Windows.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Horloge {
+    pub heure: u16,
+    pub minute: u16,
+    /// 0 = dimanche.
+    pub semaine: u16,
+    pub jour: u16,
+    pub mois: u16,
+}
+
+impl Horloge {
+    pub fn maintenant() -> Horloge {
+        let mut t = unsafe { std::mem::zeroed() };
+        unsafe { windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut t) };
+        Horloge { heure: t.wHour, minute: t.wMinute, semaine: t.wDayOfWeek, jour: t.wDay, mois: t.wMonth }
+    }
+}
+
+/// Le petit écran du Neo, 248 x 58.
+pub fn ecran(deck: &ReglagesDeck, lieu: &Lieu, r: &Resume, h: Horloge) -> String {
+    let montres: Vec<&Contenu> = deck.ecran.iter().filter(|c| **c != Contenu::Rien).collect();
+    let large = 248 / montres.len().max(1) as u32;
+    let dedans: String = montres
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            let x = large * i as u32 + large / 2;
+            // Jamais plus large que sa place : plus petit, puis raccourci.
+            let ecrit = |t: &str, y: u32, taille: u32, couleur: &str| {
+                let tient = (large - 12) * 100 / 62;
+                let max = (tient / 13) as usize;
+                let t: String = if t.chars().count() > max { t.chars().take(max - 1).chain(['…']).collect() } else { t.into() };
+                let taille = taille.min(tient / t.chars().count().max(1) as u32);
+                format!(r#"<text x="{x}" y="{y}" font-family="Segoe UI" font-size="{taille}" font-weight="700" text-anchor="middle" fill="{couleur}">{}</text>"#, propre(&t))
+            };
+            match c {
+                Contenu::Rien => String::new(),
+                Contenu::Heure => ecrit(&format!("{:02}:{:02}", h.heure, h.minute), 41, 34, BLANC),
+                Contenu::Date => {
+                    const JOURS: [&str; 7] = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
+                    const MOIS: [&str; 12] = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+                    ecrit(&format!("{} {} {}", JOURS[h.semaine as usize % 7], h.jour, MOIS[(h.mois.max(1) as usize - 1) % 12]), 37, 22, BLANC)
+                }
+                Contenu::Page => {
+                    let dossier = lieu.chemin.last().and_then(|id| deck.dossier(*id)).map(|d| if d.nom.is_empty() { "Dossier" } else { &d.nom });
+                    let n = deck.pages.len();
+                    let pas = ((large as f32 - 24.0) / n as f32).min(14.0);
+                    let points: String = (0..n).map(|k| format!(r#"<circle cx="{:.1}" cy="46" r="{:.1}" fill="{}"/>"#, x as f32 + (k as f32 - (n as f32 - 1.0) / 2.0) * pas, pas / 3.6, if k == lieu.page { ACCENT } else { ETEINT })).collect();
+                    ecrit(dossier.unwrap_or(&nom_de_page(deck, lieu.page)), 32, 22, BLANC) + &points
+                }
+                Contenu::Batterie => {
+                    let b = r.batterie.unwrap_or(0).min(100) as u32;
+                    let (y, couleur) = (19, if r.batterie.is_none() { ETEINT } else if b <= 20 { "#ef4444" } else { "#22c55e" });
+                    let texte = r.batterie.map_or("?".into(), |b| format!("{b} %"));
+                    format!(r#"<rect x="{}" y="{y}" width="34" height="20" rx="4" fill="none" stroke="{GRIS}" stroke-width="2.5"/><rect x="{}" y="26" width="3" height="6" fill="{GRIS}"/><rect x="{}" y="{}" width="{}" height="12" rx="2" fill="{couleur}"/><text x="{}" y="37" font-family="Segoe UI" font-size="22" font-weight="700" fill="{BLANC}">{texte}</text>"#, x - 50, x - 15, x - 46, y + 4, 26 * b / 100, x - 6)
+                }
+                Contenu::Ambiance => {
+                    let nom = if !r.allumees { "Éteintes" } else { r.ambiances.iter().find(|a| a.id == r.ambiance).map_or("", |a| &a.nom) };
+                    ecrit("Lumières", 22, 13, GRIS) + &ecrit(nom, 44, 21, BLANC)
+                }
+                Contenu::Texte { texte } => ecrit(texte, 37, 24, BLANC),
+            }
+        })
+        .collect();
+    let trait_ = if montres.len() == 2 { format!(r#"<path d="M124 14V44" stroke="{ETEINT}" stroke-width="1.5"/>"#) } else { String::new() };
+    format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="248" height="58" viewBox="0 0 248 58"><rect width="248" height="58" fill="{FOND}"/>{dedans}{trait_}</svg>"#)
+}
+
 /// Ce que la touche montre. `numero` évite que deux dégradés d'une même page se mélangent.
 pub fn touche(t: &Touche, r: &Resume, numero: usize, deck: &ReglagesDeck, lieu: &Lieu) -> String {
     let titre = |propose: &str| nom(if t.titre.is_empty() { propose } else { &t.titre }, 122);
     let vif = if r.allumees { "1" } else { "0.35" };
     let ambiance = |id: &str, suivante: bool| {
-        let Some(a) = ambiances::trouver(id) else { return cadre(&titre("Ambiance"), false) };
+        let Some(a) = r.ambiances.iter().find(|a| a.id == id) else { return cadre(&titre("Ambiance"), false) };
         let seule = r.couleur.hex();
-        let c: Vec<&str> = if a.apercu.is_empty() { vec![&seule] } else { a.apercu.to_vec() };
+        let c: Vec<&str> = if a.apercu.is_empty() { vec![&seule] } else { a.apercu.iter().map(String::as_str).collect() };
         let ecart = (c.len().max(2) - 1) as f32;
         let bandes: String = c.iter().enumerate().map(|(i, c)| format!(r#"<stop offset="{:.2}" stop-color="{c}"/>"#, i as f32 / ecart)).collect();
         let fleche = if suivante { plein("M62 40L82 55L62 70Z") } else { String::new() };
         let dessin = format!(r#"<defs><linearGradient id="d{numero}" x1="0" y1="0" x2="1" y2="0">{bandes}</linearGradient></defs><rect x="20" y="24" width="104" height="62" rx="12" fill="url(#d{numero})" opacity="{vif}"/>{fleche}"#);
-        cadre(&(dessin + &titre(a.nom)), !suivante && r.ambiance == id)
+        cadre(&(dessin + &titre(&a.nom)), !suivante && r.ambiance == id)
     };
     let luminosite = |signe: &str| {
         let jauge = format!(r##"<rect x="22" y="{0}" width="100" height="8" rx="4" fill="#2a2536"/><rect x="22" y="{0}" width="{1}" height="8" rx="4" fill="{ACCENT}"/>"##, if t.titre.is_empty() { 116 } else { 88 }, r.luminosite);
@@ -83,7 +155,7 @@ pub fn touche(t: &Touche, r: &Resume, numero: usize, deck: &ReglagesDeck, lieu: 
         let points: String = r.paliers.iter().enumerate().map(|(i, p)| format!(r#"<circle cx="{:.0}" cy="86" r="6" fill="{}"/>"#, 72.0 + (i as f32 - milieu) * 20.0, if i == r.palier_dpi { p.couleur.hex() } else { ETEINT.into() })).collect();
         cadre(&(texte(&haut, 64, 40, if r.souris { BLANC } else { GRIS }) + &points + &trait_(fleche, ACCENT) + &titre(bas)), false)
     };
-    let nom_de_page = |p: usize| deck.pages.get(p).map(|p| p.nom.as_str()).filter(|n| !n.is_empty()).map_or_else(|| format!("Page {}", p + 1), String::from);
+    let nom_de_page = |p| nom_de_page(deck, p);
     // Un point par page, celui de la page affichée en violet.
     let points = || {
         let (n, pas) = (deck.pages.len(), (100.0 / deck.pages.len() as f32).min(18.0));
@@ -170,6 +242,17 @@ impl Peintre {
         Peintre { polices, options: usvg::Options { font_family: "Segoe UI".into(), ..Default::default() } }
     }
 
+    /// Le petit écran, tourné d'un demi-tour comme les touches.
+    pub fn jpeg_ecran(&self, svg: &str, (l, h): (u16, u16)) -> Option<Vec<u8>> {
+        let polices = usvg::Resolvers { font: &self.polices, ..Default::default() };
+        let arbre = usvg::Tree::from_str(svg, &self.options, &polices).ok()?;
+        let mut p = tiny_skia::Pixmap::new(l as u32, h as u32)?;
+        resvg::render(&arbre, tiny_skia::Transform::from_row(-1.0, 0.0, 0.0, -1.0, l as f32, h as f32), &mut p.as_mut());
+        let mut v = Vec::new();
+        jpeg_encoder::Encoder::new(&mut v, 95).encode(p.data(), l, h, jpeg_encoder::ColorType::Rgba).ok()?;
+        Some(v)
+    }
+
     fn pixels(&self, svg: &str, m: &Modele) -> Option<tiny_skia::Pixmap> {
         let polices = usvg::Resolvers { font: &self.polices, ..Default::default() };
         let arbre = usvg::Tree::from_str(svg, &self.options, &polices).ok()?;
@@ -196,7 +279,7 @@ impl Peintre {
 
     /// Pour les essais : la touche telle qu'on la voit.
     pub fn droite(&self, svg: &str, cote: u16) -> Option<Vec<u8>> {
-        self.jpeg(svg, &Modele { pids: &[], nom: "", colonnes: 1, lignes: 1, image: cote, rotation: Rotation::Aucune })
+        self.jpeg(svg, &Modele { pids: &[], nom: "", colonnes: 1, lignes: 1, image: cote, rotation: Rotation::Aucune, capteurs: 0, ecran: None })
     }
 }
 
@@ -246,6 +329,20 @@ mod tests {
             let coins = [rouge(4, 4), rouge(n - 5, 4), rouge(n - 5, n - 5), rouge(4, n - 5)];
             let attendu = match m.rotation { Rotation::Aucune => 0, Rotation::DemiTour => 2, Rotation::Gauche => 3 };
             assert_eq!(coins, std::array::from_fn(|i| i == attendu), "{}", m.nom);
+        }
+    }
+
+    #[test]
+    fn le_petit_ecran_montre_tout_ce_qu_on_choisit() {
+        use Contenu::*;
+        let (r, p, h) = (resume(), Peintre::nouveau(), Horloge { heure: 7, minute: 5, semaine: 0, jour: 27, mois: 12 });
+        let d = |a: Contenu, b: Contenu| ecran(&ReglagesDeck { ecran: [a, b], ..Default::default() }, &Lieu::default(), &r, h);
+        assert!(d(Heure, Date).contains(">07:05<") && d(Heure, Date).contains(">dim. 27 déc.<") && d(Page, Rien).contains(">Page 1<"));
+        assert!(!d(Rien, Heure).contains("M124"));
+        for c in [Heure, Date, Page, Batterie, Ambiance, Rien, Texte { texte: "<b>&\"très long texte é☃".into() }] {
+            for autre in [Rien, Heure] {
+                assert!(p.jpeg_ecran(&d(c.clone(), autre), (248, 58)).unwrap().starts_with(&[0xff, 0xd8]));
+            }
         }
     }
 

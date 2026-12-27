@@ -7,7 +7,7 @@
 use crate::actions::{Boutons, Sortie, Windows};
 use crate::commandes::{Commande, Resume};
 use crate::reglages_souris::{Aller, Clic, Media};
-use crate::dessin::{self, Peintre};
+use crate::dessin::{self, Horloge, Peintre};
 use crate::hid::{self, Interface};
 use crate::lien::{Hid, Panne};
 use crate::natif::programme_ouvert;
@@ -54,6 +54,8 @@ pub struct VueDeck {
     /// Un bit par touche appuyée.
     pub appuis: u64,
     pub lieu: Lieu,
+    /// Le dessin du petit écran, en SVG. Vide si ce modèle n'en a pas.
+    pub ecran: String,
 }
 
 struct Partage {
@@ -64,6 +66,7 @@ struct Partage {
     appuis: u64,
     reglages: ReglagesDeck,
     lieu: Lieu,
+    ecran: String,
 }
 
 enum Ordre {
@@ -89,13 +92,13 @@ pub fn rendre_en_urgence() {
 }
 
 fn partage(situation: Situation, modele: Option<&'static Modele>) -> Arc<Mutex<Partage>> {
-    Arc::new(Mutex::new(Partage { situation, message: String::new(), modele, dessins: Vec::new(), appuis: 0, reglages: ReglagesDeck::default(), lieu: Lieu::default() }))
+    Arc::new(Mutex::new(Partage { situation, message: String::new(), modele, dessins: Vec::new(), appuis: 0, reglages: ReglagesDeck::default(), lieu: Lieu::default(), ecran: String::new() }))
 }
 
 impl Deck {
-    /// Un faux Stream Deck à 15 touches, qui se règle comme un vrai.
+    /// Un faux Neo, le modèle de Luc, qui se règle comme un vrai.
     pub fn demo() -> Deck {
-        Deck { partage: partage(Situation::Pret, Some(&MODELES[0])), ordres: None }
+        Deck { partage: partage(Situation::Pret, Some(&MODELES[2])), ordres: None }
     }
 
     pub fn demarrer(commandes: Sender<Commande>) -> Deck {
@@ -120,6 +123,7 @@ impl Deck {
         // Rien à dessiner tant qu'il n'est pas à nous.
         let n = p.modele.filter(|_| r.pilote).map_or(0, Modele::touches);
         p.dessins = (0..n).map(|i| dessin::touche(r.touche(&p.lieu, i as u8).unwrap_or(&vide), resume, i, r, &p.lieu)).collect();
+        p.ecran = if r.pilote && p.modele.is_some_and(|m| m.ecran.is_some()) { dessin::ecran(r, &p.lieu, resume, Horloge::maintenant()) } else { String::new() };
     }
 
     pub fn naviguer(&self, aller: Aller, r: &ReglagesDeck) {
@@ -137,6 +141,7 @@ impl Deck {
             dessins: p.dessins.clone(),
             appuis: p.appuis,
             lieu: p.lieu.clone(),
+            ecran: p.ecran.clone(),
         }
     }
 
@@ -207,6 +212,9 @@ struct Ouvert {
     boutons: Boutons,
     /// Ce que l'appareil montre déjà.
     montre: Vec<Option<String>>,
+    ecran_montre: String,
+    /// Les capteurs touchés, un bit chacun.
+    capteurs: u64,
     luminosite: Option<u8>,
     /// Les réglages et l'endroit dont les actions sont en place.
     en_place: Option<(ReglagesDeck, Lieu)>,
@@ -316,6 +324,8 @@ impl Fil {
             modele,
             boutons: Boutons::nouveaux(Arc::new(SortieDeck { windows: sortie, partage: self.partage.clone() }), MAX_TOUCHES, false),
             montre: vec![None; modele.touches()],
+            ecran_montre: String::new(),
+            capteurs: 0,
             luminosite: None,
             en_place: None,
         });
@@ -344,14 +354,18 @@ impl Ouvert {
     fn vivre(&mut self, partage: &Mutex<Partage>, peintre: &Peintre) -> Result<(), Panne> {
         match self.tuyau.lire(ECOUTE) {
             Ok(d) => {
-                if let Some(masque) = streamdeck::appuis(&d, self.modele.touches()) {
-                    self.boutons.changer(masque);
+                if let Some(masque) = streamdeck::appuis(&d, self.modele.touches() + self.modele.capteurs as usize) {
+                    self.boutons.changer(masque & ((1 << self.modele.touches()) - 1));
+                    let capteurs = masque >> self.modele.touches();
+                    self.toucher(capteurs & !self.capteurs, partage);
+                    self.capteurs = capteurs;
                     partage.lock().unwrap().appuis = masque;
                 }
             }
             Err(Panne::Muet) => {}
             Err(e) => return Err(e),
         }
+        let ecran = Some(partage.lock().unwrap().ecran.clone()).filter(|e| *e != self.ecran_montre);
         let (dessins, nouveau) = {
             let p = partage.lock().unwrap();
             let memes = p.dessins.len() == self.montre.len() && p.dessins.iter().zip(&self.montre).all(|(a, b)| Some(a) == b.as_ref());
@@ -376,7 +390,26 @@ impl Ouvert {
             }
             *m = Some(d);
         }
+        if let (Some(e), Some(taille)) = (ecran, self.modele.ecran) {
+            for morceau in peintre.jpeg_ecran(&e, taille).iter().flat_map(|j| streamdeck::image_ecran(j)) {
+                self.tuyau.image(&morceau)?;
+            }
+            self.ecran_montre = e;
+        }
         Ok(())
+    }
+
+    /// Les capteurs du Neo : page d'avant à gauche, page d'après à droite. Dans un dossier, celui
+    /// de gauche en sort.
+    fn toucher(&self, nouveaux: u64, partage: &Mutex<Partage>) {
+        let p = &mut *partage.lock().unwrap();
+        if nouveaux & 1 != 0 {
+            let vers = if p.lieu.chemin.is_empty() { Aller::PagePrecedente } else { Aller::Retour };
+            p.lieu.aller(vers, &p.reglages);
+        }
+        if nouveaux & 2 != 0 {
+            p.lieu.aller(Aller::PageSuivante, &p.reglages);
+        }
     }
 }
 
@@ -391,6 +424,7 @@ mod tests {
         entrees: Vec<Vec<u8>>,
         /// Numéro de touche de chaque image finie.
         images: Vec<u8>,
+        ecrans: usize,
         reglages: Vec<Vec<u8>>,
         panne: bool,
     }
@@ -404,8 +438,10 @@ mod tests {
             if c.entrees.is_empty() { Err(Panne::Muet) } else { Ok(c.entrees.remove(0)) }
         }
         fn image(&mut self, m: &[u8]) -> Result<(), Panne> {
-            assert_eq!((m.len(), m[0], m[1]), (1024, 2, 7));
-            if m[3] == 1 {
+            assert!(m.len() == 1024 && m[0] == 2 && [0x07, 0x0b].contains(&m[1]));
+            if m[3] == 1 && m[1] == 0x0b {
+                self.0.lock().unwrap().ecrans += 1;
+            } else if m[3] == 1 {
                 self.0.lock().unwrap().images.push(m[2]);
             }
             Ok(())
@@ -425,11 +461,14 @@ mod tests {
 
     /// Un fil, son faux appareil, ce que demandent ses touches, et de quoi le régler.
     fn essai() -> (Fil, Arc<Mutex<Carnet>>, Receiver<Commande>, Deck) {
+        essai_avec(&MODELES[0])
+    }
+    fn essai_avec(modele: &'static Modele) -> (Fil, Arc<Mutex<Carnet>>, Receiver<Commande>, Deck) {
         let (tx, rx) = channel();
-        let partage = partage(Situation::Pret, Some(&MODELES[0]));
+        let partage = partage(Situation::Pret, Some(modele));
         let mut fil = Fil { partage: partage.clone(), commandes: tx, ouvert: None, peintre: None, prochain_essai: Instant::now() + Duration::from_secs(600), pc_endormi: false };
         let carnet = Arc::new(Mutex::new(Carnet::default()));
-        fil.prendre(Box::new(Faux(carnet.clone())), &MODELES[0]);
+        fil.prendre(Box::new(Faux(carnet.clone())), modele);
         (fil, carnet, rx, Deck { partage, ordres: Some(channel().0) })
     }
 
@@ -476,6 +515,33 @@ mod tests {
         fil.tour();
         assert_eq!(rx.try_iter().last(), Some(Commande::Precision { active: false }));
         assert_eq!((deck.vue().situation, deck.vue().appuis), (Situation::Probleme, 0));
+    }
+
+    /// Le Neo de Luc : ses capteurs changent de page, sans jamais compter comme des touches.
+    #[test]
+    fn les_capteurs_du_neo_tournent_les_pages() {
+        let (mut fil, carnet, rx, deck) = essai_avec(&MODELES[2]);
+        let vide = streamdeck::Page::default;
+        let r = ReglagesDeck { pilote: true, pages: vec![vide(), vide(), vide()], ecran: [streamdeck::Contenu::Page, streamdeck::Contenu::Rien], epinglees: [(8, streamdeck::Touche { action: Action::Lumieres, titre: String::new() })].into(), ..Default::default() };
+        let resume = Coeur::demo(Reglages::default()).resumer();
+        deck.montrer(&r, &resume);
+        fil.tour();
+        fil.tour();
+        let vu = || { let c = carnet.lock().unwrap(); (c.images.len(), c.ecrans) };
+        assert_eq!(vu(), (8, 1));
+        let touche = |fil: &mut Fil, n: &[usize]| {
+            let mut d = appui(n);
+            d[1] = 10;
+            carnet.lock().unwrap().entrees = vec![d, appui(&[])];
+            fil.tour();
+            fil.tour();
+            deck.vue().lieu.page
+        };
+        assert_eq!([touche(&mut fil, &[9]), touche(&mut fil, &[9]), touche(&mut fil, &[8]), touche(&mut fil, &[8]), touche(&mut fil, &[8])], [1, 2, 1, 0, 2]);
+        assert_eq!(rx.try_iter().count(), 0);
+        deck.montrer(&r, &resume);
+        fil.tour();
+        assert_eq!(carnet.lock().unwrap().ecrans, 2);
     }
 
     /// Changer de page tout en gardant le doigt dessus : la touche d'en dessous ne part pas, et
