@@ -16,7 +16,7 @@ use std::time::Duration;
 use tao::dpi::LogicalSize;
 use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy, EventLoopWindowTarget};
-use tao::window::{Window, WindowBuilder};
+use tao::window::{Theme, Window, WindowBuilder};
 use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{MouseButton, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE, WAIT_OBJECT_0};
@@ -136,16 +136,21 @@ pub fn stop_running_instance() {
 
 // ---------------------------------------------------------------- fenêtre et icône
 
+fn theme(clair: bool) -> Theme {
+    if clair { Theme::Light } else { Theme::Dark }
+}
+
 struct Fenetre {
     webview: WebView,
     window: Window,
 }
 
-fn ouvrir(target: &EventLoopWindowTarget<UserEvent>, context: &mut WebContext) -> Option<Fenetre> {
+fn ouvrir(target: &EventLoopWindowTarget<UserEvent>, context: &mut WebContext, clair: bool) -> Option<Fenetre> {
     let (rgba, size) = icon::rgba(32);
     let window = WindowBuilder::new()
         .with_title("CinnaSync")
-        .with_inner_size(LogicalSize::new(1080.0, 895.0))
+        .with_inner_size(LogicalSize::new(1180.0, 820.0))
+        .with_theme(Some(theme(clair)))
         .with_min_inner_size(LogicalSize::new(720.0, 560.0))
         .with_window_icon(tao::window::Icon::from_rgba(rgba, size, size).ok())
         .build(target)
@@ -157,7 +162,7 @@ fn ouvrir(target: &EventLoopWindowTarget<UserEvent>, context: &mut WebContext) -
         .with_navigation_handler(|url| url.starts_with(URL))
         .with_new_window_req_handler(|_url, _features| NewWindowResponse::Deny)
         .with_devtools(cfg!(debug_assertions))
-        .with_background_color((14, 12, 20, 255))
+        .with_background_color(if clair { (247, 244, 254, 255) } else { (18, 13, 29, 255) })
         .with_additional_browser_args(BROWSER_ARGS)
         .with_default_context_menus(cfg!(debug_assertions))
         .build(&window)
@@ -275,7 +280,7 @@ pub fn run(instance: Instance, montrer: bool) -> ! {
             Event::NewEvents(StartCause::Init) => {
                 icone = serveur::commander(Commande::Etat).ok().map(|e| Icone::nouvelle(&e));
                 if montrer {
-                    fenetre = ouvrir(target, &mut context);
+                    fenetre = ouvrir(target, &mut context, serveur::clair());
                 }
             }
             Event::UserEvent(UserEvent::Show) => match &fenetre {
@@ -284,7 +289,7 @@ pub fn run(instance: Instance, montrer: bool) -> ! {
                     f.window.set_visible(true);
                     f.window.set_focus();
                 }
-                None => fenetre = ouvrir(target, &mut context),
+                None => fenetre = ouvrir(target, &mut context, serveur::clair()),
             },
             Event::UserEvent(UserEvent::Menu(e)) => {
                 let Some(i) = &icone else { return };
@@ -304,6 +309,9 @@ pub fn run(instance: Instance, montrer: bool) -> ! {
             Event::UserEvent(UserEvent::Etat) | Event::UserEvent(UserEvent::Tray(TrayIconEvent::Enter { .. })) => {
                 if let (Some(i), Ok(e)) = (&icone, serveur::commander(Commande::Etat)) {
                     i.synchroniser(&e);
+                    if let Some(f) = &fenetre {
+                        f.window.set_theme(Some(theme(e.reglages.clair)));
+                    }
                 }
             }
             Event::UserEvent(UserEvent::Tray(TrayIconEvent::DoubleClick { button: MouseButton::Left, .. })) => envoyer(UserEvent::Show),

@@ -40,7 +40,12 @@ pub struct Hid {
     evenement: HANDLE,
     entree: usize,
     sortie: usize,
+    /// Ses réponses reprennent la demande : on peut écarter celle d'avant.
+    reconnait: bool,
 }
+
+/// Les seuls appareils à qui CinnaSync a le droit d'écrire.
+const PERMIS: [u16; 3] = [hid::PID_CLE, crate::k100::PID, crate::casque::PID];
 
 unsafe impl Send for Hid {}
 
@@ -59,8 +64,8 @@ pub fn trouver_cle() -> Result<(Interface, Interface), String> {
 impl Hid {
     pub fn ouvrir(i: &Interface, ecrire: bool) -> Result<Hid, String> {
         let r = i.rapports.as_ref().ok_or("interface illisible")?;
-        if i.vid != hid::VID_CORSAIR || i.pid != hid::PID_CLE {
-            return Err("Cet appareil n'est pas la clé de la souris.".into());
+        if i.vid != hid::VID_CORSAIR || !PERMIS.contains(&i.pid) {
+            return Err("CinnaSync ne connaît pas cet appareil.".into());
         }
         let chemin: Vec<u16> = i.chemin.encode_utf16().chain(std::iter::once(0)).collect();
         let acces = if ecrire { GENERIC_READ | GENERIC_WRITE } else { GENERIC_READ };
@@ -68,18 +73,18 @@ impl Hid {
             let h = CreateFileW(chemin.as_ptr(), acces, FILE_SHARE_READ | FILE_SHARE_WRITE, null(), OPEN_EXISTING, FILE_FLAG_OVERLAPPED, null_mut());
             if h == INVALID_HANDLE_VALUE {
                 return Err(match GetLastError() {
-                    ERROR_ACCESS_DENIED | ERROR_SHARING_VIOLATION => "Un autre programme utilise la souris : ferme l'onglet du Web Hub de Corsair.".into(),
-                    e => format!("Windows refuse l'accès à la clé (erreur {e})."),
+                    ERROR_ACCESS_DENIED | ERROR_SHARING_VIOLATION => if i.pid == hid::PID_CLE { "Un autre programme utilise la souris : ferme l'onglet du Web Hub de Corsair." } else { "Un autre programme utilise cet appareil : ferme iCUE et le Web Hub de Corsair." }.into(),
+                    e => format!("Windows refuse l'accès à l'appareil (erreur {e})."),
                 });
             }
             let evenement = CreateEventW(null(), 1, 0, null());
-            Ok(Hid { h, evenement, entree: r.entree as usize, sortie: r.sortie as usize })
+            Ok(Hid { h, evenement, entree: r.entree as usize, sortie: r.sortie as usize, reconnait: i.pid == hid::PID_CLE })
         }
     }
 
     /// Lance une lecture ou une écriture et attend au plus `delai` ms.
     unsafe fn attendre(&self, delai: u32, lancer: impl FnOnce(*mut OVERLAPPED) -> i32) -> Result<usize, Panne> {
-        let perdu = |e: u32| Panne::Perdu(format!("La clé ne répond plus (erreur Windows {e})."));
+        let perdu = |e: u32| Panne::Perdu(format!("L'appareil ne répond plus (erreur Windows {e})."));
         let mut o: OVERLAPPED = std::mem::zeroed();
         o.hEvent = self.evenement;
         let mut n = 0u32;
@@ -128,7 +133,7 @@ impl Lien for Hid {
         loop {
             let reste = DELAI_REPONSE.saturating_sub(debut.elapsed().as_millis() as u32);
             let r = self.lire(reste)?;
-            if repond_a(&octets, &r) {
+            if !self.reconnait || repond_a(&octets, &r) {
                 return Ok(r);
             }
             if reste == 0 {

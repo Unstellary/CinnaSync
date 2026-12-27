@@ -16,19 +16,25 @@
 //! | `commandes` | **la** commande interne unique, et l'état qu'elle renvoie |
 //! | `direct` | les appareils d'iCUE, lus et peints par un fil à part |
 //! | `reglages_appareil`, `touches_g` | ce qui se règle sur ces appareils, touches G |
+//! | `natif`, `k100`, `casque` | le K100 et le VIRTUOSO MAX sans iCUE : le fil, et leurs trames |
+//! | `micro` | coupe le micro de Windows |
 //! | `demo` | faux appareils |
 //! | `rgb` | effets lumineux d'OpenLinkHub |
 
 pub mod actions;
 pub mod ambiances;
 pub mod appareil;
+pub mod casque;
 pub mod commandes;
 pub mod couleur;
 pub mod demo;
 pub mod direct;
 pub mod hid;
 pub mod icue;
+pub mod k100;
 pub mod lien;
+pub mod micro;
+pub mod natif;
 pub mod pilote;
 pub mod reglages_appareil;
 pub mod reglages_souris;

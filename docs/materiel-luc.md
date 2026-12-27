@@ -21,6 +21,6 @@ Windows 10.0.26300, iCUE 5.54.46. Lecture seule, rien n'a été envoyé.
 
 La souris n'est pas dans iCUE, comme prévu.
 
-Luc n'utilise pas la souris en câble. Son modèle (2B1C) reste donc à confirmer en demandant à la clé
-la liste de ses appareils appairés (`souris::demander_appareils`). C'est une question envoyée à la clé :
-**accord de Luc nécessaire avant**, et aucune autre écriture tant que ce n'est pas confirmé.
+Luc n'utilise pas la souris en câble. Son modèle est confirmé par son journal (0.5.2) : la clé donne bien la 2B1C.
+
+Relevé par la 0.5.2 : K100, 174 LED (111 touches, 6 G, 44 de bord, 13 divers), autant que dans OpenLinkHub ; casque, sons en lecture seule dans iCUE ; RAM, iCUE ne liste plus que la DOMINATOR.

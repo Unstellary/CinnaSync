@@ -2,7 +2,7 @@
 
 use crate::actions::{Boutons, Windows};
 use crate::commandes::Commande;
-use crate::reglages_appareil::MAX_TOUCHES_G;
+use crate::reglages_appareil::{ReglagesAppareil, MAX_TOUCHES_G};
 use crate::reglages_souris::Action;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::mpsc::{channel, Sender};
@@ -10,6 +10,10 @@ use std::sync::Arc;
 
 /// Pour chaque modèle d'appareil, l'action de chaque touche.
 pub type Actions = BTreeMap<String, BTreeMap<u8, Action>>;
+
+pub fn actions(reglages: &BTreeMap<String, ReglagesAppareil>) -> Actions {
+    reglages.iter().map(|(nom, r)| (nom.clone(), r.touches_g.clone())).collect()
+}
 
 pub enum Message {
     /// Modèle de l'appareil, numéro de la touche, appuyée ou relâchée.

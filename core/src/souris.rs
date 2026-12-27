@@ -72,6 +72,11 @@ impl Trame {
         Trame(t)
     }
 
+    /// Pour les autres familles, qui ont leur propre en-tête (`k100`, `casque`).
+    pub(crate) fn libre(octets: Vec<u8>) -> Trame {
+        Trame(octets)
+    }
+
     /// Octets utiles, sans remplissage.
     pub fn octets(&self) -> &[u8] {
         &self.0

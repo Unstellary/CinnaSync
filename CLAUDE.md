@@ -6,13 +6,13 @@ Le détail (étapes, protocole, interface, Stream Deck) est dans **CAHIER-DES-CH
 
 ## Règles de sécurité matérielle (obligatoires)
 - **Jamais d'écriture de firmware**, jamais de réinitialisation d'usine, jamais d'appairage lancé tout seul.
-- N'envoyer que des commandes HID documentées dans le code d'OpenLinkHub. Pas de commande inventée ni d'essai au hasard sur un vrai appareil.
+- N'envoyer que des commandes HID documentées dans le code d'OpenLinkHub, ou par Elgato pour le Stream Deck (`docs/streamdeck-hid.md`). Pas de commande inventée ni d'essai au hasard sur un vrai appareil.
 - **La pompe et les ventilos restent à iCUE** tant que l'étape 4 n'est pas validée par Luc. Un seul programme à la fois peut piloter le hub iCUE LINK.
 - À la fermeture, au plantage rattrapé et à la mise en veille : rendre la main au matériel (mode matériel).
 - La souris doit rester utilisable quoi qu'il arrive : mouvement, clics, molette, boutons latéraux, DPI.
 
 ## Règles d'appli
-- Interface en français, thème sombre épuré, couleur d'accent violette.
+- Interface en français, sobre et violette, thème sombre ou clair, une page par catégorie.
 - Légère : Luc joue avec. Rien de lourd en fond, l'interface libère sa mémoire quand on la ferme.
 - Mise à jour par GitHub (demande de Luc du 27/12/2026) : `src/maj.rs` est le **seul** accès réseau permis. Aucun port ouvert, aucune télémétrie.
 - Tourne sans droits administrateur.
@@ -25,7 +25,8 @@ Le détail (étapes, protocole, interface, Stream Deck) est dans **CAHIER-DES-CH
 
 ## Architecture
 - `core/` (cinnasync-core) : tout sauf l'interface. `commandes.rs` est **la seule entrée** (`Coeur::executer`) pour la page, l'icône et plus tard le Stream Deck ; ne pas la contourner. Une famille d'appareils = un module qui respecte `appareil.rs`.
-- Souris : `pilote.rs` (connexion, réglages), `lien.rs` (**seul** accès en écriture, limité à la clé 2B1B), `souris.rs` (trames), `actions.rs` et `touches.rs` (boutons). Rien ne part sans `souris.pilotee`, que seul le bouton « Connecter ma souris » active.
+- Souris : `pilote.rs` (connexion, réglages), `lien.rs` (**seul** accès en écriture, limité aux appareils de `PERMIS`), `souris.rs` (trames), `actions.rs` et `touches.rs` (boutons). Rien ne part sans `souris.pilotee`, que seul le bouton « Connecter ma souris » active.
+- Sans iCUE : `natif.rs` (un fil par appareil), `k100.rs` et `casque.rs` (trames). Rien ne part sans `sans_icue`, que seul l'utilisateur active, ni tant qu'iCUE.exe tourne. Mêmes noms et numéros de LED qu'iCUE, pour garder les réglages.
 - Appareils d'iCUE : `icue.rs` (`Icue` lit, `Controle` agit), `reglages_appareil.rs`, `touches_g.rs`. `Genre::laisse_a_icue` bloque ventilos et pompe.
 - Stream Deck : `src/canal.rs` (canal nommé, liste blanche des commandes permises) et `streamdeck/` (plugin TypeScript, embarqué dans l'exe par `build.rs`). Sa version suit Cargo.toml dans `package.json` et `manifest.json`.
 - `diag/` : CinnaSync-diag, lecture seule (appareils ouverts sans droit d'écriture, hub jamais ouvert).

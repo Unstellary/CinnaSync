@@ -7,9 +7,9 @@ use crate::appareil::{Genre, Source, Suivi};
 use crate::commandes::Commande;
 use crate::couleur::Rgb;
 use crate::icue::{Appareil as AppareilIcue, Controle, Erreur, Icue};
-use crate::reglages_appareil::Son;
-use crate::touches_g::{self, Actions, Message};
-use std::collections::{HashMap, HashSet};
+use crate::reglages_appareil::{ReglagesAppareil, Son};
+use crate::touches_g::{self, Message};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -101,8 +101,8 @@ impl Source for Direct {
         self.partage.lock().unwrap().sons.push((id.into(), son, valeur));
         Ok(())
     }
-    fn definir_touches(&mut self, actions: Actions) {
-        let _ = self.touches.send(Message::Actions(actions));
+    fn definir_reglages(&mut self, reglages: &BTreeMap<String, ReglagesAppareil>) {
+        let _ = self.touches.send(Message::Actions(touches_g::actions(reglages)));
     }
 }
 
@@ -244,6 +244,7 @@ fn lister(icue: &Icue, controle: &Controle, avant: &[Ligne]) -> Result<Vec<Ligne
             sons: controle.sons(&a),
             touches_g: controle.touches_g(&a),
             probleme: ancien.and_then(|s| s.probleme),
+            natif: false,
         };
         liste.push(Ligne { appareil: a, suivi });
     }

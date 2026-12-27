@@ -2,10 +2,10 @@
 //! clavier...), c'est écrire un module qui respecte ces deux contrats, sans toucher au reste.
 
 use crate::couleur::Rgb;
-use crate::reglages_appareil::{Son, VueSon};
+use crate::reglages_appareil::{ReglagesAppareil, Son, VueSon};
 use crate::reglages_souris::ReglagesSouris;
-use crate::touches_g::Actions;
 use serde::Serialize;
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -104,6 +104,8 @@ pub struct Suivi {
     /// Touches G que l'appareil possède.
     pub touches_g: Vec<u8>,
     pub probleme: Option<String>,
+    /// Piloté par CinnaSync, sans iCUE.
+    pub natif: bool,
 }
 
 /// Les appareils d'iCUE : ce qu'ils affichent, et ce que CinnaSync y ajoute.
@@ -114,5 +116,9 @@ pub trait Source: Send {
     /// Une couleur par LED. `None` laisse voir iCUE.
     fn peindre(&mut self, id: &str, leds: Vec<Option<Rgb>>);
     fn regler_son(&mut self, id: &str, son: Son, valeur: i32) -> Result<(), String>;
-    fn definir_touches(&mut self, actions: Actions);
+    /// Réglages de chaque appareil, par modèle.
+    fn definir_reglages(&mut self, reglages: &BTreeMap<String, ReglagesAppareil>);
+    /// Se passer d'iCUE, ou y revenir.
+    fn sans_icue(&mut self, _actif: bool) {}
+    fn veille_du_pc(&mut self, _dort: bool) {}
 }

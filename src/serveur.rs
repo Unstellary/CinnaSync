@@ -86,6 +86,11 @@ pub fn commander(commande: Commande) -> Result<Etat, String> {
     Ok(etat)
 }
 
+/// Le thème choisi.
+pub fn clair() -> bool {
+    COEUR.lock().unwrap().as_ref().is_some_and(|c| c.reglages().clair)
+}
+
 /// L'essentiel de l'état, pour le Stream Deck. `None` si CinnaSync se ferme.
 pub fn resumer() -> Option<Resume> {
     COEUR.lock().unwrap().as_ref().map(Coeur::resumer)

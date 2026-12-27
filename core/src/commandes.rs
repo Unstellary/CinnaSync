@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 
 /// Finesse d'une ambiance sur un appareil dont on connaît la place des LED.
 const TRANCHES: usize = 48;
+const SANS_ICUE: &str = "CinnaSync se passe d'iCUE : choisis une autre ambiance.";
 const MAX_ANNULER: usize = 50;
 /// Une glissade de curseur ou un tour de molette compte pour un seul « Annuler ».
 const MEME_GESTE: Duration = Duration::from_millis(800);
@@ -56,6 +57,10 @@ pub enum Commande {
     ReglerAppareil { id: String, reglages: Box<ReglagesAppareil> },
     /// Son d'un casque. 0 ou 1, et 1 à 5 pour l'égaliseur. C'est iCUE qui le garde.
     ReglerSon { id: String, son: Son, valeur: i32 },
+    /// `true` : CinnaSync parle lui-même au clavier et au casque. iCUE doit être fermé.
+    SansIcue { actif: bool },
+    /// Thème clair ou sombre. « Annuler » n'y touche pas.
+    Theme { clair: bool },
     Annuler,
 }
 
@@ -72,6 +77,8 @@ pub struct Reglages {
     pub luminosite: u8,
     pub palier_dpi: usize,
     pub souris: ReglagesSouris,
+    pub sans_icue: bool,
+    pub clair: bool,
     /// Par modèle : iCUE peut changer l'identifiant d'un appareil.
     pub appareils: BTreeMap<String, ReglagesAppareil>,
 }
@@ -87,6 +94,8 @@ impl Default for Reglages {
             luminosite: 100,
             palier_dpi: 1,
             souris: ReglagesSouris::default(),
+            sans_icue: false,
+            clair: false,
             appareils: BTreeMap::new(),
         }
     }
@@ -116,6 +125,8 @@ pub struct VueAppareil {
     pub reglable: bool,
     /// `etat` dit ce qui ne va pas.
     pub probleme: bool,
+    /// Piloté sans iCUE.
+    pub natif: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -172,7 +183,8 @@ impl Coeur {
         for a in &mut appareils {
             let _ = a.regler_souris(&reglages.souris, reglages.palier_dpi);
         }
-        source.definir_touches(actions_touches(&reglages));
+        source.sans_icue(reglages.sans_icue);
+        source.definir_reglages(&reglages.appareils);
         Coeur {
             demo,
             reglages,
@@ -193,9 +205,9 @@ impl Coeur {
     /// Ce que demandent ses boutons arrive dans `commandes`, à repasser à [`Coeur::executer`].
     pub fn direct(reglages: Reglages, dossier: PathBuf, commandes: Sender<Commande>, journal: PathBuf) -> Coeur {
         let reglages = assainir(reglages);
-        let icue = crate::direct::Direct::demarrer(dossier, commandes.clone(), journal.with_file_name("icue.log"));
+        let source = Mixte { dossier, commandes: commandes.clone(), journaux: journal.with_file_name(""), source: None, natif: false };
         let souris = crate::pilote::PiloteSouris::demarrer(&reglages.souris, reglages.palier_dpi, commandes, journal);
-        Coeur::nouveau(false, reglages, vec![Box::new(souris)], Box::new(icue))
+        Coeur::nouveau(false, reglages, vec![Box::new(souris)], Box::new(source))
     }
 
     pub fn reglages(&self) -> &Reglages {
@@ -212,6 +224,10 @@ impl Coeur {
         .then(|| discriminant(&commande));
         match commande {
             Commande::Etat => return Ok(self.etat()),
+            Commande::Theme { clair } => {
+                self.reglages.clair = clair;
+                return Ok(self.etat());
+            }
             Commande::Precision { active } => {
                 self.appareils.iter_mut().for_each(|a| a.precision(active));
                 return Ok(self.etat());
@@ -226,14 +242,17 @@ impl Coeur {
                 return Ok(self.etat());
             }
             Commande::Annuler => {
-                let Some(ancien) = self.avant.pop() else { return Err("Il n'y a rien à annuler.".into()) };
+                let Some(mut ancien) = self.avant.pop() else { return Err("Il n'y a rien à annuler.".into()) };
                 self.dernier_glissement = None;
+                ancien.clair = self.reglages.clair;
                 self.appliquer(ancien)?;
                 return Ok(self.etat());
             }
+            Commande::Ambiance { id } if id == SUIVRE_ICUE && r.sans_icue => return Err(SANS_ICUE.into()),
+            Commande::SuivreIcue { actif: true } if r.sans_icue => return Err(SANS_ICUE.into()),
             Commande::Ambiance { id } => choisir(&mut r, &id)?,
             Commande::AmbianceSuivante => {
-                let toutes = ambiances::toutes();
+                let toutes: Vec<_> = ambiances::toutes().iter().filter(|a| !r.sans_icue || a.id != SUIVRE_ICUE).collect();
                 let i = toutes.iter().position(|a| a.id == r.ambiance).map_or(0, |i| (i + 1) % toutes.len());
                 choisir(&mut r, toutes[i].id)?;
             }
@@ -266,6 +285,13 @@ impl Coeur {
             Commande::PalierDpiSuivant => r.palier_dpi = (r.palier_dpi + 1) % r.souris.paliers.len(),
             Commande::PalierDpiEcart { ecart } => {
                 r.palier_dpi = (r.palier_dpi as i32 + ecart as i32).clamp(0, r.souris.paliers.len() as i32 - 1) as usize;
+            }
+            Commande::SansIcue { actif } => {
+                r.sans_icue = actif;
+                if actif && r.ambiance == SUIVRE_ICUE {
+                    let perso = r.ambiance_perso.clone();
+                    choisir(&mut r, &perso)?;
+                }
             }
             Commande::PiloterSouris { actif } => r.souris.pilotee = actif,
             Commande::ReglerSouris { souris } => {
@@ -311,8 +337,12 @@ impl Coeur {
         if nouveaux.palier_dpi != self.reglages.palier_dpi && nouveaux.souris.montrer_palier {
             self.palier_montre = Some((nouveaux.souris.paliers[nouveaux.palier_dpi].couleur, Instant::now() + MONTRER_PALIER));
         }
+        if nouveaux.sans_icue != self.reglages.sans_icue {
+            self.source.sans_icue(nouveaux.sans_icue);
+            self.source.definir_reglages(&nouveaux.appareils);
+        }
         if nouveaux.appareils != self.reglages.appareils {
-            self.source.definir_touches(actions_touches(&nouveaux));
+            self.source.definir_reglages(&nouveaux.appareils);
         }
         if nouveaux.ambiance != self.reglages.ambiance {
             self.animation = Animation::nouvelle();
@@ -358,11 +388,11 @@ impl Coeur {
         }
         let propre = r.appareils.get(&s.nom);
         let mut v = match propre.map_or(Lumiere::Ambiance, |p| p.lumiere) {
-            Lumiere::Icue => vec![None; n],
+            Lumiere::Icue if !r.sans_icue => vec![None; n],
             Lumiere::Couleur { couleur } => vec![Some(couleur); n],
             Lumiere::Eteinte => vec![Some(Rgb::NOIR); n],
             Lumiere::Ambiance if r.ambiance == SUIVRE_ICUE => vec![None; n],
-            Lumiere::Ambiance => {
+            Lumiere::Ambiance | Lumiere::Icue => {
                 let ambiance = ambiances::trouver(&r.ambiance).unwrap_or(&ambiances::toutes()[0]);
                 let tranches = if s.positions.is_empty() { n } else { TRANCHES };
                 let bande = self.animation.image(ambiance, r.couleur, rang, tranches).unwrap_or_default();
@@ -381,6 +411,7 @@ impl Coeur {
     /// Le PC s'endort ou se réveille.
     pub fn veille_du_pc(&mut self, dort: bool) {
         self.appareils.iter_mut().for_each(|a| a.veille_du_pc(dort));
+        self.source.veille_du_pc(dort);
     }
 
     /// Les couleurs d'un appareil à cet instant.
@@ -460,6 +491,7 @@ impl Coeur {
                 sons: Vec::new(),
                 reglable: false,
                 probleme: false,
+                natif: false,
             });
         }
         let sources = suivis.iter().map(|s| VueSource { id: s.id.clone(), nom: s.nom.clone() }).collect();
@@ -477,6 +509,52 @@ impl Coeur {
     }
 }
 
+/// Les vrais appareils : à travers iCUE, ou sans lui. Jamais les deux à la fois.
+struct Mixte {
+    dossier: PathBuf,
+    commandes: Sender<Commande>,
+    journaux: PathBuf,
+    source: Option<Box<dyn Source>>,
+    natif: bool,
+}
+
+impl Mixte {
+    fn source(&mut self) -> &mut Box<dyn Source> {
+        self.source.get_or_insert_with(|| {
+            if self.natif {
+                Box::new(crate::natif::Natif::demarrer(self.commandes.clone(), &self.journaux.join("sans-icue.log")))
+            } else {
+                Box::new(crate::direct::Direct::demarrer(self.dossier.clone(), self.commandes.clone(), self.journaux.join("icue.log")))
+            }
+        })
+    }
+}
+
+impl Source for Mixte {
+    fn appareils(&mut self, regarder: bool) -> Result<Vec<Suivi>, String> {
+        self.source().appareils(regarder)
+    }
+    fn peindre(&mut self, id: &str, leds: Vec<Option<Rgb>>) {
+        self.source().peindre(id, leds);
+    }
+    fn regler_son(&mut self, id: &str, son: Son, valeur: i32) -> Result<(), String> {
+        self.source().regler_son(id, son, valeur)
+    }
+    fn definir_reglages(&mut self, reglages: &BTreeMap<String, ReglagesAppareil>) {
+        self.source().definir_reglages(reglages);
+    }
+    fn sans_icue(&mut self, actif: bool) {
+        if actif != self.natif {
+            // L'ancien rend la main avant que le nouveau ne commence.
+            self.source = None;
+            self.natif = actif;
+        }
+    }
+    fn veille_du_pc(&mut self, dort: bool) {
+        self.source().veille_du_pc(dort);
+    }
+}
+
 fn pilote(a: &dyn Appareil) -> bool {
     a.pilotage() == Some(Pilotage::Ok)
 }
@@ -484,7 +562,7 @@ fn pilote(a: &dyn Appareil) -> bool {
 fn vue_directe(s: Suivi, r: &Reglages) -> VueAppareil {
     let reglable = !s.genre.laisse_a_icue();
     let lumiere = r.appareils.get(&s.nom).map_or(Lumiere::Ambiance, |p| p.lumiere);
-    let a_icue = lumiere == Lumiere::Icue || (lumiere == Lumiere::Ambiance && r.ambiance == SUIVRE_ICUE);
+    let a_icue = !s.natif && (lumiere == Lumiere::Icue || (lumiere == Lumiere::Ambiance && r.ambiance == SUIVRE_ICUE));
     let probleme = s.probleme.is_some();
     let etat = match s.probleme {
         Some(p) => p,
@@ -507,11 +585,8 @@ fn vue_directe(s: Suivi, r: &Reglages) -> VueAppareil {
         sons: s.sons,
         reglable,
         probleme,
+        natif: s.natif,
     }
-}
-
-fn actions_touches(r: &Reglages) -> crate::touches_g::Actions {
-    r.appareils.iter().map(|(nom, p)| (nom.clone(), p.touches_g.clone())).collect()
 }
 
 /// Étale une bande de couleurs sur des LED, de gauche à droite, ou de haut en bas pour une
@@ -670,11 +745,11 @@ mod tests {
         fn regler_son(&mut self, _id: &str, _son: Son, _valeur: i32) -> Result<(), String> {
             Ok(())
         }
-        fn definir_touches(&mut self, _actions: crate::touches_g::Actions) {}
+        fn definir_reglages(&mut self, _reglages: &BTreeMap<String, ReglagesAppareil>) {}
     }
 
     fn suivi(id: &str, c: Rgb) -> Suivi {
-        Suivi { id: id.into(), nom: id.to_uppercase(), genre: Genre::Clavier, positions: vec![[0.0, 0.0], [1.0, 1.0]], leds: vec![c; 2], ids: vec![7, 9], batterie: None, sons: vec![], touches_g: vec![], probleme: None }
+        Suivi { id: id.into(), nom: id.to_uppercase(), genre: Genre::Clavier, positions: vec![[0.0, 0.0], [1.0, 1.0]], leds: vec![c; 2], ids: vec![7, 9], batterie: None, sons: vec![], touches_g: vec![], probleme: None, natif: false }
     }
 
     #[test]
@@ -794,5 +869,19 @@ mod tests {
         assert_eq!(c.reglages().ambiance, SUIVRE_ICUE);
         assert_eq!(c.reglages().ambiance_perso, "violet");
         assert_eq!((c.reglages().luminosite, c.reglages().palier_dpi), (100, 1));
+    }
+
+    #[test]
+    fn sans_icue_on_ne_peut_plus_le_suivre() {
+        let mut c = Coeur::demo(Reglages::default());
+        let e = c.executer(Commande::SansIcue { actif: true }).unwrap();
+        assert_ne!(e.reglages.ambiance, SUIVRE_ICUE);
+        assert!(e.appareils.iter().filter(|a| a.id != "souris").all(|a| a.natif && a.reglable));
+        assert!(c.executer(Commande::SuivreIcue { actif: true }).is_err());
+        for _ in 0..ambiances::toutes().len() {
+            assert_ne!(c.executer(Commande::AmbianceSuivante).unwrap().reglages.ambiance, SUIVRE_ICUE);
+        }
+        let e = c.executer(Commande::SansIcue { actif: false }).unwrap();
+        assert!(e.appareils.iter().all(|a| !a.natif));
     }
 }

@@ -30,6 +30,23 @@ pub struct ReglagesAppareil {
     pub leds: BTreeMap<u32, Rgb>,
     #[serde(deserialize_with = "par_numero")]
     pub touches_g: BTreeMap<u8, Action>,
+    /// Sans iCUE seulement.
+    pub son: SonCasque,
+    /// La couleur du produit, pour montrer la bonne photo : aucun appareil ne la dit au PC.
+    /// Le nom d'une photo de la page, ou rien pour celle proposée d'office.
+    pub finition: Option<String>,
+}
+
+/// Le son du casque, quand CinnaSync le pilote. `None` = ne pas y toucher.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct SonCasque {
+    /// 0 coupée, 1 en marche, 2 transparence.
+    pub bruit: Option<u8>,
+    /// De 0 (coupé) à 100.
+    pub retour_voix: Option<u8>,
+    /// En minutes, 0 = jamais.
+    pub veille: Option<u8>,
 }
 
 /// En JSON, une clé est toujours un texte, et serde ne la convertit pas à l'intérieur d'une
@@ -46,6 +63,13 @@ impl ReglagesAppareil {
         }
         if self.touches_g.keys().any(|n| !(1..=MAX_TOUCHES_G).contains(n)) {
             return Err("Cette touche G n'existe pas.".into());
+        }
+        if self.finition.as_ref().is_some_and(|f| f.is_empty() || f.len() > 32 || !f.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')) {
+            return Err("Cette couleur de produit n'existe pas.".into());
+        }
+        let s = &self.son;
+        if s.bruit.is_some_and(|v| v > 2) || s.retour_voix.is_some_and(|v| v > 100) || s.veille.is_some_and(|v| ![0, 1, 5, 10, 15, 30, 60].contains(&v)) {
+            return Err("Ce réglage de son n'existe pas.".into());
         }
         self.touches_g.values().try_for_each(verifier_action)
     }
@@ -76,4 +100,18 @@ pub struct VueSon {
     pub valeur: i32,
     /// iCUE accepte qu'on le change.
     pub reglable: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn la_couleur_du_produit_est_un_simple_nom() {
+        let avec = |f: &str| ReglagesAppareil { finition: Some(f.into()), ..Default::default() }.verifier();
+        assert!(avec("k100-or").is_ok() && ReglagesAppareil::default().verifier().is_ok());
+        assert!(avec("").is_err() && avec("../k100").is_err() && avec(&"a".repeat(33)).is_err());
+        // Des réglages d'avant cette version se relisent.
+        assert_eq!(serde_json::from_str::<ReglagesAppareil>("{}").unwrap(), ReglagesAppareil::default());
+    }
 }

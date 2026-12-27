@@ -38,6 +38,12 @@ PHOTOS = {
             ("rect", (1234, 104, 1294, 149), 0.30),
         ],
     ),
+    # Corsair montre la même photo QWERTY pour toutes les langues de cette édition.
+    "k100-or": dict(
+        url="Gaming-Keyboards/CH-912A21A-FR/Gallery/K100_Midnight_FR_01.png", repere=1500, largeur=1500, rogne=82,
+        metal=(0.78, 0.67, 0.54), zone=(0, 85, 1500, 584),
+        formes=[("rect", (0, 175, 1500, 584), 0.27)],
+    ),
     "souris": dict(
         url="Gaming-Mice/NIGHTSWORD-v2-WIRELESS/Gallery/NIGHTSWORLD_v2_WIRELESS_SD_Artboard01_AA.png", repere=629, largeur=560,
         formes=[
@@ -47,6 +53,10 @@ PHOTOS = {
     ),
     "casque": dict(
         url="Gaming-Headsets/VIRTUOSO%20MAX/gallery/carbon/VIRTUOSO_MAX_WIRELESS_CRBN_01.png", repere=1500, largeur=900,
+        colore=0.16, formes=[("rect", (1070, 700, 1480, 1230), 0.25)],
+    ),
+    "casque-argent": dict(
+        url="Gaming-Headsets/VIRTUOSO%20MAX/gallery/silver/VIRTUOSO_MAX_WIRELESS_SLVR_01.png", repere=1500, largeur=900,
         colore=0.16, formes=[("rect", (1070, 700, 1480, 1230), 0.25)],
     ),
     "titan": dict(
@@ -87,8 +97,24 @@ def charger(nom, url):
     return im.crop(im.getchannel("A").getbbox())
 
 
+def metal(rvb, zone, teinte):
+    """Un châssis coloré : ce qui dépasse de sa teinte est de la lumière. Rend aussi le masque
+    du châssis, car les touches sombres suivent la règle habituelle."""
+    sombre = Image.fromarray(((rvb.max(2) < 0.40) * 255).astype(np.uint8))
+    # Les lettres claires font partie des touches, les petites ombres du châssis non.
+    sombre = sombre.filter(ImageFilter.MaxFilter(13)).filter(ImageFilter.MinFilter(13))
+    sombre = sombre.filter(ImageFilter.MinFilter(9)).filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(1))
+    chassis = zone * (1 - np.asarray(sombre, np.float32) / 255)
+    teinte = np.array(teinte, np.float32)
+    ombre = np.minimum((rvb / teinte).min(2), 1.0)
+    lumiere = np.clip((rvb - teinte * ombre[..., None]).max(2) * 2.4 - 0.26, 0, 1)
+    return chassis, teinte * np.maximum(ombre, 0.45 * (lumiere > 0))[..., None], lumiere
+
+
 def separer(im, p):
     e = im.width / p["repere"]
+    if "rogne" in p:
+        im = im.crop((0, round(p["rogne"] * e), im.width, im.height))
     plafond = np.ones((im.height, im.width), np.float32)
     for genre, points, valeur in p["formes"]:
         m = Image.new("L", im.size)
@@ -123,6 +149,12 @@ def separer(im, p):
     gris = np.repeat(eteint[..., None], 3, 2)
     reste = np.repeat(bas[..., None], 3, 2) if p.get("reflets") else rvb
     base = gris * touche[..., None] + reste * (1 - touche[..., None])
+    if "metal" in p:
+        zone = Image.new("L", im.size)
+        ImageDraw.Draw(zone).rectangle([v * e for v in p["zone"]], fill=255)
+        chassis, nu, eclat = metal(rvb, np.asarray(zone, np.float32) / 255, p["metal"])
+        base = nu * chassis[..., None] + base * (1 - chassis[..., None])
+        lumiere = eclat * chassis + lumiere * (1 - chassis)
     base = np.dstack([base, alpha])
     lum = np.dstack([np.ones_like(rvb), lumiere * alpha])
     vers = lambda t: Image.fromarray((np.clip(t, 0, 1) * 255 + 0.5).astype(np.uint8), "RGBA")

@@ -6,30 +6,44 @@
 <title>CinnaSync</title>
 <style>
 :root {
-  --fond: #0e0c14; --carte: #17141f; --carte-2: #201c2b; --trait: #2e2840;
-  --texte: #f1eff7; --doux: #a59fb8; --accent: #8b5cf6; --accent-clair: #b69cff; --alerte: #fbbf24;
+  --fond: #120d1d; --menu: #171026; --carte: #1b1430; --carte-2: #261c42; --trait: #32264f; --survol: #54428a; --piste: #3a2d5e;
+  --texte: #f2eefb; --doux: #ab9fc9; --accent: #8b5cf6; --accent-clair: #b69cff; --alerte: #fbbf24; --scene: #0d0917; --choisi: #2c2150;
   color-scheme: dark;
+}
+:root.clair {
+  --fond: #f7f4fe; --menu: #eee8fc; --carte: #ffffff; --carte-2: #f0eafd; --trait: #dcd1f4; --survol: #a88bea; --piste: #d3c5f2;
+  --texte: #241a3a; --doux: #655a80; --accent: #7c3aed; --accent-clair: #6d28d9; --alerte: #b45309; --scene: #1a1230; --choisi: #ffffff;
+  color-scheme: light;
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
-html:has(dialog[open]) { overflow: hidden; }
 body { margin: 0; background: var(--fond); color: var(--texte); font: 15px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; user-select: none; }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--accent-clair); outline-offset: 2px; }
-main { max-width: 1080px; margin: 0 auto; padding: 14px 24px 18px; }
+body { display: grid; grid-template: 100% / 196px 1fr; overflow: hidden; }
+nav { background: var(--menu); border-right: 1px solid var(--trait); padding: 18px 12px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
+nav b { font-size: 17px; font-weight: 650; padding: 0 12px 14px; }
+nav button { display: flex; align-items: center; gap: 10px; text-align: left; background: none; border: 0; border-radius: 9px; padding: 9px 12px; color: var(--doux); }
+nav button:hover { color: var(--texte); background: var(--carte-2); }
+nav button[aria-current=page] { color: var(--texte); background: var(--choisi); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+nav button i { margin-left: auto; width: 8px; height: 8px; border-radius: 50%; }
+nav hr { width: 100%; border: 0; margin: auto 0 0; }
+#contenu { overflow-y: auto; scrollbar-color: var(--survol) transparent; }
+main { max-width: 1060px; margin: 0 auto; padding: 18px 26px 26px; }
+[hidden] { display: none !important; }
 
 header { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; margin-bottom: 12px; }
 h1 { font-size: 20px; font-weight: 650; margin: 0; margin-right: auto; }
-h1 small { font-size: 12.5px; font-weight: 500; color: var(--accent-clair); border: 1px solid var(--trait); border-radius: 99px; padding: 2px 9px; margin-left: 8px; vertical-align: 2px; }
+h1 small { font-size: 13px; font-weight: 400; color: var(--doux); margin-left: 10px; }
 .reglage { display: flex; align-items: center; gap: 10px; color: var(--doux); font-size: 14px; }
 .reglage output { width: 42px; text-align: right; color: var(--texte); font-variant-numeric: tabular-nums; }
-input[type=range] { appearance: none; width: 150px; height: 6px; border-radius: 99px; cursor: pointer; background: linear-gradient(90deg, var(--accent) var(--v, 0%), #3a3450 var(--v, 0%)); }
-input[type=range]::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
+input[type=range] { appearance: none; width: 150px; height: 6px; border-radius: 99px; cursor: pointer; background: linear-gradient(90deg, var(--accent) var(--v, 0%), var(--piste) var(--v, 0%)); }
+input[type=range]::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px var(--survol), 0 1px 3px rgba(0,0,0,.3); }
 .bouton { background: var(--carte-2); border: 1px solid var(--trait); border-radius: 9px; padding: 7px 14px; }
 .bouton:hover:not(:disabled) { border-color: var(--accent); }
 .bouton:disabled { opacity: .4; cursor: default; }
-.inter { width: 46px; height: 26px; border-radius: 99px; border: 0; background: #3a3450; position: relative; padding: 0; transition: background .15s; }
+.inter { width: 46px; height: 26px; border-radius: 99px; border: 0; background: var(--piste); position: relative; padding: 0; transition: background .15s; }
 .inter::after { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .15s; }
 .inter[aria-checked=true] { background: var(--accent); }
 .inter[aria-checked=true]::after { transform: translateX(20px); }
@@ -37,7 +51,7 @@ input[type=range]::-webkit-slider-thumb { appearance: none; width: 16px; height:
 #message { display: none; background: var(--carte); border: 1px solid var(--trait); border-left: 3px solid var(--alerte); border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; }
 #message.vu { display: block; }
 
-#scene { position: relative; aspect-ratio: 1000 / 520; background: radial-gradient(ellipse at 50% 75%, #1a1624, #0b0910 75%); border: 1px solid var(--trait); border-radius: 16px; overflow: hidden; }
+#scene { position: relative; background: var(--scene); border: 1px solid var(--trait); border-radius: 14px; overflow: hidden; color: #f2eefb; }
 .app { position: absolute; padding: 0; border: 0; background: none; border-radius: 14px; }
 .app:focus-visible { outline: 2px solid var(--accent-clair); outline-offset: 6px; }
 .vue { position: absolute; }
@@ -46,36 +60,33 @@ input[type=range]::-webkit-slider-thumb { appearance: none; width: 16px; height:
 .vue .halo { inset: auto; filter: blur(8px); opacity: .42; }
 .vue.cadre { border: 1px solid var(--trait); border-radius: 12px; background: var(--carte-2); }
 .app .nom { position: absolute; left: 50%; top: 100%; transform: translate(-50%, 5px); white-space: nowrap; text-align: center; font-size: 12.5px; line-height: 1.3; }
-.app .nom small { display: block; color: var(--doux); font-size: 11.5px; }
-.app:hover .nom { color: var(--accent-clair); }
+.app .nom small { display: block; color: #ab9fc9; font-size: 11.5px; }
+@media (max-width: 940px) { body { grid-template-columns: 150px 1fr; } main { padding: 14px 16px; } .app .nom { font-size: 10px; } .app .nom small { font-size: 9.5px; } }
+.app:hover .nom { color: #b69cff; }
 
 h2 { font-size: 16px; font-weight: 600; margin: 0; }
 .titre { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 36px; margin: 10px 0 8px; }
 #ambiances { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-@media (max-width: 860px) { #ambiances { grid-template-columns: repeat(2, 1fr); } }
-.vignette { display: flex; flex-direction: column; justify-content: flex-start; position: relative; text-align: left; background: var(--carte); border: 2px solid var(--trait); border-radius: 14px; padding: 0 0 8px; overflow: hidden; transition: border-color .12s; }
-.vignette:hover { border-color: #51467a; }
-.vignette[aria-pressed=true] { border-color: var(--accent); }
-.vignette i { display: block; height: 30px; margin-bottom: 6px; flex: none; }
+@media (max-width: 1000px) { #ambiances { grid-template-columns: repeat(2, 1fr); } }
+.vignette { display: flex; flex-direction: column; justify-content: flex-start; position: relative; text-align: left; background: var(--carte); border: 1px solid var(--trait); border-radius: 11px; padding: 0 0 8px; overflow: hidden; transition: border-color .12s; }
+.vignette:hover { border-color: var(--survol); }
+.vignette[aria-pressed=true] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.vignette i { display: block; height: 14px; margin-bottom: 6px; flex: none; }
 .vignette b { display: block; padding: 0 13px; font-weight: 600; }
 .vignette span { display: block; padding: 0 13px; color: var(--doux); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; }
-.vignette[aria-pressed=true]::after { content: "Active"; position: absolute; top: 4px; right: 5px; background: rgba(14,12,20,.82); border-radius: 99px; padding: 2px 10px; font-size: 12px; font-weight: 600; }
 .titre > label { display: none; align-items: center; gap: 12px; }
 .titre > label.vu { display: flex; }
 select { background: var(--carte-2); border: 1px solid var(--trait); border-radius: 9px; padding: 7px 10px; }
 input[type=color] { width: 56px; height: 34px; padding: 2px; background: var(--carte-2); border: 1px solid var(--trait); border-radius: 9px; cursor: pointer; }
 
-dialog { margin: 0 0 0 auto; height: 100%; max-height: none; width: 360px; max-width: 100%; border: 0; border-left: 1px solid var(--trait); background: var(--carte); color: var(--texte); padding: 22px; }
-dialog::backdrop { background: rgba(6,4,10,.55); }
-dialog h2 { margin: 0; font-size: 19px; }
-dialog .tete { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
-dialog p { color: var(--doux); margin: 4px 0 0; font-size: 13.5px; }
-dialog section { margin-top: 24px; }
-dialog h3 { font-size: 15px; font-weight: 600; margin: 0; }
-.pastille { height: 10px; border-radius: 99px; margin-top: 16px; }
-dialog section .bouton { margin-top: 10px; }
-#fiche.large { width: 780px; }
-.carte { background: var(--fond); border: 1px solid var(--trait); border-radius: 12px; padding: 14px 16px; margin-top: 16px; display: flex; align-items: center; gap: 16px; }
+section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
+.page p { color: var(--doux); margin: 4px 0 0; font-size: 13.5px; }
+.page section { margin-bottom: 30px; } .page section .rangee { margin-top: 10px; }
+.vide { border: 1px dashed var(--trait); border-radius: 12px; padding: 26px; text-align: center; color: var(--doux); }
+.choix { display: inline-flex; background: var(--carte-2); border-radius: 9px; padding: 3px; flex: none; }
+.choix button { border: 0; background: none; border-radius: 7px; padding: 5px 16px; color: var(--doux); } .choix button[aria-pressed=true] { background: var(--accent); color: #fff; font-weight: 600; }
+.pastille { height: 6px; border-radius: 99px; margin-top: 12px; }
+.carte { background: var(--carte); border: 1px solid var(--trait); border-radius: 12px; padding: 14px 16px; margin-top: 16px; display: flex; align-items: center; gap: 16px; }
 .carte > div { flex: 1; } .carte b { font-weight: 600; } .carte .bouton { flex: none; }
 .carte[hidden] { display: none; }
 .carte.erreur { border-left: 3px solid var(--alerte); }
@@ -85,7 +96,7 @@ dialog section .bouton { margin-top: 10px; }
 .onglets button[aria-selected=true] { color: var(--texte); border-color: var(--accent); font-weight: 600; }
 #panneau { padding: 16px 0 8px; }
 #panneau p { margin-bottom: 12px; }
-.rangee { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border: 1px solid var(--trait); border-radius: 10px; margin-bottom: 7px; background: var(--fond); }
+.rangee { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border: 1px solid var(--trait); border-radius: 10px; margin-bottom: 7px; background: var(--carte); }
 .rangee.active { border-color: var(--accent); }
 .rangee .large { flex: 1; min-width: 0; } .rangee .large small { display: block; color: var(--doux); font-size: 12.5px; }
 .rangee input[type=range] { flex: 1; width: auto; min-width: 60px; }
@@ -95,99 +106,110 @@ dialog section .bouton { margin-top: 10px; }
 .champ.nombre { width: 84px; } textarea.champ { width: 100%; min-height: 90px; resize: vertical; }
 .deux { display: grid; grid-template-columns: 290px 1fr; gap: 18px; align-items: start; }
 @media (max-width: 700px) { .deux { grid-template-columns: 1fr; } }
-.liste button { display: block; width: 100%; text-align: left; background: var(--fond); border: 1px solid var(--trait); border-radius: 9px; padding: 6px 12px; margin-bottom: 5px; transition: background .5s; }
-.liste button:hover:not(:disabled) { border-color: #51467a; } .liste button:disabled { cursor: default; opacity: .6; }
+.liste button { display: block; width: 100%; text-align: left; background: var(--carte); border: 1px solid var(--trait); border-radius: 9px; padding: 6px 12px; margin-bottom: 5px; transition: background .5s; }
+.liste button:hover:not(:disabled) { border-color: var(--survol); } .liste button:disabled { cursor: default; opacity: .6; }
 .liste button[aria-pressed=true] { border-color: var(--accent); }
-.liste button.touche { background: var(--accent); transition: none; }
+.liste button.touche { background: var(--accent); color: #fff; transition: none; }
 .liste small { display: block; color: var(--doux); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .liste .touche small { color: #fff; }
-.editeur { position: sticky; top: 0; border: 1px solid var(--trait); border-radius: 12px; padding: 14px 16px; background: var(--fond); }
+.editeur { position: sticky; top: 0; border: 1px solid var(--trait); border-radius: 12px; padding: 14px 16px; background: var(--carte); }
 .editeur > select, .editeur > .champ { width: 100%; margin-top: 10px; }
-.capture { display: block; width: 100%; margin-top: 10px; padding: 16px 10px; border: 1px dashed #51467a; border-radius: 10px; background: var(--carte-2); text-align: center; }
-.capture.ecoute { border: 1px solid var(--accent); background: #2a2144; }
+.capture { display: block; width: 100%; margin-top: 10px; padding: 16px 10px; border: 1px dashed var(--survol); border-radius: 10px; background: var(--carte-2); text-align: center; }
+.capture.ecoute { border: 1px solid var(--accent); background: var(--carte-2); }
 .clavier { margin-top: 4px; border-radius: 14px; background: #0b0910; touch-action: none; cursor: crosshair; border: 1px solid var(--trait); padding: 10px; }
+.clavier.or { background: linear-gradient(#c9ac84, #a98c67); } .clavier.or .dessus div { color: #2a1f12; }
 .clavier [data-id] { --c: #000; background: color-mix(in srgb, var(--c) 82%, #1c1826); }
 .clavier [data-id]:hover { filter: brightness(1.35); }
 .clavier span { pointer-events: none; } .clavier .long { font-size: 9px; }
 .cadre { display: grid; grid-template: 8px auto / 8px 1fr 8px; gap: 8px; }
 .barre { display: flex; gap: 2px; } .barre.debout { flex-direction: column; } .barre i { flex: 1; border-radius: 3px; min-width: 0; min-height: 0; } .barre i.peinte { box-shadow: 0 0 0 1.5px #fff; z-index: 1; }
 .dessus { display: flex; justify-content: space-between; gap: 14px; margin: 0 2px 10px; min-height: 0; }
-.dessus div { display: flex; align-items: center; gap: 8px; color: var(--doux); font-size: 11.5px; } .dessus i { width: 15px; height: 15px; border-radius: 50%; margin-right: -4px; } .dessus i.peinte { box-shadow: 0 0 0 1.5px #fff; z-index: 1; }
+.dessus div { display: flex; align-items: center; gap: 8px; color: #ab9fc9; font-size: 11.5px; } .dessus i { width: 15px; height: 15px; border-radius: 50%; margin-right: -4px; } .dessus i.peinte { box-shadow: 0 0 0 1.5px #fff; z-index: 1; }
 .touches { position: relative; } .touches i { position: absolute; border-radius: 5px; display: grid; place-items: center; font: 600 10.5px "Segoe UI", sans-serif; box-shadow: inset 0 0 0 1px rgba(255,255,255,.13); overflow: hidden; white-space: nowrap; }
 .touches i.peinte { box-shadow: inset 0 0 0 2px #fff; }
-.clavier.rang { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px; } .clavier.rang i { width: 34px; aspect-ratio: 1; border-radius: 26%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); } .clavier.rang i.peinte { box-shadow: inset 0 0 0 2px #fff; }
+.clavier { color: #f2eefb; } .clavier.rang { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px; } .clavier.rang i { width: 34px; aspect-ratio: 1; border-radius: 26%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); } .clavier.rang i.peinte { box-shadow: inset 0 0 0 2px #fff; }
 #autres { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } #autres:empty { display: none; }
 #autres button { display: flex; align-items: center; gap: 10px; background: var(--carte); border: 1px solid var(--trait); border-radius: 10px; padding: 7px 14px; font-size: 13.5px; } #autres button:hover { border-color: var(--accent); }
 #autres i { width: 34px; height: 8px; border-radius: 99px; }
 .serre { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 10px; }
 .puce { background: var(--carte-2); border: 1px solid var(--trait); border-radius: 99px; padding: 4px 12px; font-size: 13.5px; }
-.puce[aria-pressed=true] { background: var(--accent); border-color: var(--accent); }
-footer { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 12px; color: var(--doux); font-size: 13px; }
-footer .bouton { padding: 4px 11px; }
+.puce[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .bouton.fort { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-dialog ol { padding-left: 20px; font-size: 13.5px; color: var(--doux); } dialog ol b { color: var(--texte); font-weight: 600; } dialog li { margin-bottom: 9px; } dialog li .bouton { margin: 0; color: var(--texte); }
+.page ol { padding-left: 20px; font-size: 13.5px; color: var(--doux); } .page ol b { color: var(--texte); font-weight: 600; } .page li { margin-bottom: 9px; } .page li .bouton { margin: 0; color: var(--texte); }
 #maj-form { display: flex; gap: 8px; } #maj-form .bouton { margin: 0; }
-#maj-champ { flex: 1; min-width: 0; background: var(--fond); border: 1px solid var(--trait); border-radius: 9px; padding: 7px 10px; user-select: text; }
+#maj-champ { flex: 1; min-width: 0; background: var(--carte); border: 1px solid var(--trait); border-radius: 9px; padding: 7px 10px; user-select: text; }
 </style>
 </head>
 <body>
-<main>
+<nav id="menu" aria-label="Catégories"></nav>
+<div id="contenu"><main>
   <header>
-    <h1>CinnaSync<small id="mode"></small></h1>
+    <h1><span id="titre"></span><small id="mode"></small></h1>
     <button class="bouton" id="annuler" title="Revenir en arrière (Ctrl+Z)">Annuler</button>
     <label class="reglage">Luminosité <input type="range" id="luminosite" min="0" max="100"><output id="lum-valeur"></output></label>
     <div class="reglage"><span id="lumieres-nom">Lumières</span><button class="inter" id="lumieres" role="switch" aria-labelledby="lumieres-nom"></button></div>
   </header>
   <div id="message" role="status"></div>
-  <div id="scene"></div>
-  <div id="autres"></div>
-  <div class="titre">
-    <h2>Ambiances</h2>
-    <label id="opt-source">Appareil iCUE à suivre <select id="source"></select></label>
-    <label id="opt-couleur">Choisis ta couleur <input type="color" id="couleur"></label>
+  <div class="page" id="p-ambiances">
+    <div id="scene"></div>
+    <div id="autres"></div>
+    <div class="titre">
+      <h2>Couleurs</h2>
+      <label id="opt-source">Appareil iCUE à suivre <select id="source"></select></label>
+      <label id="opt-couleur">Choisis ta couleur <input type="color" id="couleur"></label>
+    </div>
+    <div id="ambiances"></div>
   </div>
-  <div id="ambiances"></div>
-  <footer><span id="version"></span><button class="bouton" id="sd-ouvrir">Stream Deck</button><button class="bouton" id="maj-ouvrir">Mises à jour</button></footer>
-</main>
-<dialog id="maj">
-  <div class="tete"><h2>Mises à jour</h2><button class="bouton" id="maj-fermer">Fermer</button></div>
-  <p id="maj-etat" role="status"></p>
-  <section><button class="bouton" id="maj-verifier">Vérifier maintenant</button> <button class="bouton fort" id="maj-redemarrer" hidden>Redémarrer CinnaSync</button></section>
-  <section id="maj-code">
-    <h3>Code GitHub</h3>
-    <p>Il permet à CinnaSync de lire ses nouvelles versions, et rien d'autre. À faire une fois par an.</p>
-    <ol>
-      <li><button class="bouton" id="maj-creer">Ouvrir GitHub</button></li>
-      <li>Dans <b>Repository access</b>, choisis <b>Only select repositories</b>, puis <b>CinnaSync</b>.</li>
-      <li>Vérifie que <b>Contents</b> est sur <b>Read-only</b>, puis clique sur <b>Generate token</b>.</li>
-      <li>Copie le code et colle-le ici :</li>
-    </ol>
-    <form id="maj-form"><input type="password" id="maj-champ" aria-label="Code GitHub" autocomplete="off" spellcheck="false" placeholder="github_pat_…"><button class="bouton fort">Valider</button></form>
-  </section>
-</dialog>
-<dialog id="sd">
-  <div class="tete"><h2>Stream Deck</h2><button class="bouton" id="sd-fermer">Fermer</button></div>
-  <p id="sd-etat" role="status"></p>
-  <section><button class="bouton fort" id="sd-installer">Installer dans Stream Deck</button></section>
-  <section id="sd-aide">
-    <h3>Comment faire</h3>
-    <ol>
-      <li>Clique sur le bouton au-dessus : l'appli Stream Deck s'ouvre et demande si tu veux installer CinnaSync. Dis oui.</li>
-      <li>Dans l'appli Stream Deck, cherche <b>CinnaSync</b> dans la liste à droite.</li>
-      <li>Glisse ce que tu veux sur une touche ou une molette.</li>
-    </ol>
-  </section>
-</dialog>
-<dialog id="fiche">
-  <div class="tete"><h2 id="f-nom"></h2><button class="bouton" id="f-fermer">Fermer</button></div>
-  <p id="f-etat"></p>
-  <div class="pastille" id="f-couleur"></div>
-  <div class="carte erreur" id="f-erreur" role="alert" hidden></div>
-  <div id="f-reglages">
-    <div class="carte" id="connexion"><div><b id="c-titre"></b><p id="c-texte"></p></div><button class="bouton" id="c-bouton"></button></div>
-    <div class="onglets" role="tablist" id="onglets"></div>
-    <div id="panneau" role="tabpanel"></div>
+  <div class="page" id="p-appareil" hidden>
+    <div class="serre" id="modeles" style="margin:0 0 12px"></div>
+    <div class="vide" id="vide"></div>
+    <div id="fiche">
+      <h2 id="f-nom"></h2>
+      <p id="f-etat"></p>
+      <div class="pastille" id="f-couleur"></div>
+      <div class="carte erreur" id="f-erreur" role="alert" hidden></div>
+      <div id="f-reglages">
+        <div class="carte" id="connexion"><div><b id="c-titre"></b><p id="c-texte"></p></div><button class="bouton" id="c-bouton"></button></div>
+        <div class="onglets" role="tablist" id="onglets"></div>
+        <div id="panneau" role="tabpanel"></div>
+      </div>
+    </div>
   </div>
-</dialog>
+  <div class="page" id="p-stream-deck" hidden>
+    <section><p id="sd-etat" role="status"></p><button class="bouton fort" id="sd-installer" style="margin-top:12px">Installer dans Stream Deck</button></section>
+    <section id="sd-aide">
+      <h3>Comment faire</h3>
+      <ol>
+        <li>Clique sur le bouton au-dessus : l'appli Stream Deck s'ouvre et demande si tu veux installer CinnaSync. Dis oui.</li>
+        <li>Dans l'appli Stream Deck, cherche <b>CinnaSync</b> dans la liste à droite.</li>
+        <li>Glisse ce que tu veux sur une touche ou une molette.</li>
+      </ol>
+    </section>
+  </div>
+  <div class="page" id="p-reglages" hidden>
+    <section>
+      <h3>Apparence</h3>
+      <div class="rangee"><div class="large">Thème</div><div class="choix"><button data-clair="false">Sombre</button><button data-clair="true">Clair</button></div></div>
+    </section>
+    <section>
+      <h3>iCUE</h3>
+      <div class="rangee"><div class="large">Me passer d'iCUE<small>CinnaSync parle lui-même au clavier K100 et au casque VIRTUOSO MAX. Ferme d'abord iCUE. La RAM garde alors ses propres couleurs.</small></div><button class="inter" id="sans-icue" role="switch" aria-label="Me passer d'iCUE"></button></div>
+    </section>
+    <section>
+      <h3>Mises à jour</h3>
+      <div class="rangee"><div class="large"><span id="version"></span><small id="maj-etat" role="status"></small></div><button class="bouton" id="maj-verifier">Vérifier</button><button class="bouton fort" id="maj-redemarrer" hidden>Redémarrer CinnaSync</button></div>
+      <div id="maj-code">
+        <p>Le code GitHub permet à CinnaSync de lire ses nouvelles versions, et rien d'autre. À faire une fois par an.</p>
+        <ol>
+          <li><button class="bouton" id="maj-creer">Ouvrir GitHub</button></li>
+          <li>Dans <b>Repository access</b>, choisis <b>Only select repositories</b>, puis <b>CinnaSync</b>.</li>
+          <li>Vérifie que <b>Contents</b> est sur <b>Read-only</b>, puis clique sur <b>Generate token</b>.</li>
+          <li>Copie le code et colle-le ici :</li>
+        </ol>
+        <form id="maj-form"><input type="password" id="maj-champ" aria-label="Code GitHub" autocomplete="off" spellcheck="false" placeholder="github_pat_…"><button class="bouton fort">Valider</button></form>
+      </div>
+    </section>
+  </div>
+</main></div>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
@@ -223,9 +245,11 @@ const cercle = (n, cx, cy, rx, ry, debut = 0) =>
 const PHOTOS = {
   // Le bord lumineux fait le tour du clavier, sans le repose-poignets.
   k100: { l: 1500, h: 840, places: (a) => (a.positions.length ? a.positions.map(([x, y], i) => [i, x * 1500, 88 + y * 487]) : ligne(a.leds.length, 0, 330, 1500, 330)) },
+  "k100-or": { l: 1500, h: 847, places: (a) => (a.positions.length ? a.positions.map(([x, y], i) => [i, x * 1500, 96 + y * 487]) : ligne(a.leds.length, 0, 338, 1500, 338)) },
   // Logo, molette, lumière à l'avant.
   souris: { l: 629, h: 1017, places: () => [[0, 400, 930], [1, 366, 210], [2, 300, -20]] },
   casque: { l: 1500, h: 1328, places: (a) => cercle(a.leds.length, 1290, 960, 200, 250) },
+  "casque-argent": { l: 1500, h: 1328, places: (a) => cercle(a.leds.length, 1290, 960, 200, 250) },
   dominator: { l: 1500, h: 613, places: (a, k) => { const n = a.leds.length / 2; return ligne(n, 120, 90, 1382, 90, k * n); } },
   vengeance: { l: 1500, h: 784, places: (a) => {
     const n = Math.ceil(a.leds.length / 2), m = a.leds.length - n;
@@ -244,6 +268,17 @@ const PLACES = [
   { test: /dominator/i, vues: [["dominator", 508, 34, 196], ["dominator", 524, 62, 196]] },
   { test: /vengeance/i, vues: [["vengeance", 762, 30, 200]] },
 ];
+// Les couleurs vendues, par photo : la première est montrée d'office. Aucun appareil ne dit la
+// sienne au PC, donc elle se choisit. Le K100 de Luc n'est pas noir.
+const FINITIONS = {
+  k100: [["k100-or", "Doré (Midnight Gold)"], ["k100", "Noir"]],
+  casque: [["casque", "Carbone"], ["casque-argent", "Argent"]],
+};
+const finitionsDe = (a) => { const p = PLACES.find((p) => p.vues && (p.test ? p.test.test(a.nom) : a.genre === p.genre)); return (p && FINITIONS[p.vues[0][0]]) || []; };
+function finitionDe(a, e = etat) {
+  const choix = finitionsDe(a), voulue = e.reglages.appareils[a.nom]?.finition;
+  return choix.some(([f]) => f === voulue) ? voulue : choix[0]?.[0];
+}
 const FINESSE = 9; // pixels de la photo par pixel peint
 const vues = []; // { appareils, photo, places, ... } à repeindre à chaque état
 
@@ -326,15 +361,18 @@ function construireScene(e) {
     const hote = place.avec && places.find((p) => p.appareils[0].genre === place.avec);
     if (place.avec && !hote) continue;
     pris.add(a.id);
-    if (hote) hote.appareils.push(a); else places.push({ ...place, appareils: [a] });
+    if (hote) hote.appareils.push(a); else places.push({ ...place, vues: place.vues.map(([n, ...ou]) => [finitionDe(a, e) || n, ...ou]), appareils: [a] });
   }
+  // Sans rien dans la rangée du haut, la scène se resserre.
+  const haut = places.some((p) => p.vues[0][2] < 200) ? 0 : 200, H = 545 - haut;
+  S.style.aspectRatio = `1000 / ${H}`;
   S.replaceChildren(...places.map((place) => {
     const boites = place.vues.map(([n, x, y, l]) => [x, y, x + l, y + l * PHOTOS[n].h / PHOTOS[n].l]);
     const x = Math.min(...boites.map((b) => b[0])), y = Math.min(...boites.map((b) => b[1]));
     const cadre = { x, y, l: Math.max(...boites.map((b) => b[2])) - x, h: Math.max(...boites.map((b) => b[3])) - y };
     const app = document.createElement("button"), nom = document.createElement("span"), a = place.appareils[0];
     app.className = "app"; app.id = "app-" + a.id;
-    Object.assign(app.style, { left: cadre.x / 10 + "%", top: cadre.y / 5.2 + "%", width: cadre.l / 10 + "%", height: cadre.h / 5.2 + "%" });
+    Object.assign(app.style, { left: cadre.x / 10 + "%", top: (cadre.y - haut) / H * 100 + "%", width: cadre.l / 10 + "%", height: cadre.h / H * 100 + "%" });
     place.vues.forEach((v, k) => creerVue(app, v, k, place.appareils, cadre));
     nom.className = "nom"; nom.append(a.nom, document.createElement("small"));
     app.append(nom);
@@ -349,7 +387,7 @@ function construireScene(e) {
   }));
 }
 function construireAmbiances(e) {
-  $("ambiances").replaceChildren(...e.ambiances.map((a) => {
+  $("ambiances").replaceChildren(...e.ambiances.filter((a) => a.id !== "suivre-icue" || !e.reglages.sans_icue).map((a) => {
     const b = document.createElement("button");
     b.className = "vignette"; b.dataset.id = a.id;
     const i = document.createElement("i"), nom = document.createElement("b"), aide = document.createElement("span");
@@ -362,14 +400,63 @@ function construireAmbiances(e) {
   $("source").replaceChildren(...e.sources.map((s) => new Option(s.nom, s.id)));
 }
 
+// ---------------------------------------------------------------- catégories
+const GENRES = { souris: "Souris", clavier: "Clavier", casque: "Casque", ram: "RAM", refroidissement: "Refroidissement", autre: "Autres" };
+const categorie = (a) => (a.genre === "ventilos" || a.genre === "pompe" ? "refroidissement" : a.genre);
+let page = "ambiances", menuVu = "", nouveautes = {};
+const vus = {}; // dernier appareil regardé dans chaque catégorie
+/** Montre une page, et l'appareil `id` si on le demande. */
+function aller(ou, id) {
+  if (ou !== page || (id && id !== fiche)) {
+    onglet = null; vuPanneau = ""; brouillon = null; enSaisie = false; pinceau.gomme = false; pinceau.trait = null; arreterCapture();
+    $("contenu").scrollTop = 0;
+  }
+  page = ou; if (id) vus[ou] = id;
+  afficher(etat);
+}
+function remplirMenu(e) {
+  const la = new Set(e.appareils.map(categorie));
+  const items = [["ambiances", "Ambiances"], ...Object.entries(GENRES).filter(([g]) => la.has(g) || !/refroidissement|autre/.test(g)), ["stream-deck", "Stream Deck"], null, ["reglages", "Réglages"]];
+  const cle = JSON.stringify([items, page, nouveautes]);
+  if (cle === menuVu) return;
+  menuVu = cle;
+  $("menu").replaceChildren(el("b", {}, "CinnaSync"), ...items.map((i) => {
+    if (!i) return el("hr");
+    const b = el("button", { onclick: () => aller(i[0]) }, i[1], nouveautes[i[0]] ? el("i", { style: "background:var(--accent)", title: nouveautes[i[0]] }) : null);
+    b.id = "menu-" + i[0]; if (i[0] === page) b.setAttribute("aria-current", "page");
+    return b;
+  }));
+  const genre = GENRES[page];
+  $("titre").textContent = genre || items.find((i) => i && i[0] === page)[1];
+  for (const p of ["ambiances", "stream-deck", "reglages"]) $("p-" + p).hidden = p !== page;
+  $("p-appareil").hidden = !genre;
+}
+/** La page d'une catégorie : ses appareils, et les réglages de celui qu'on regarde. */
+function remplirCategorie(e) {
+  const liste = e.appareils.filter((a) => categorie(a) === page), a = liste.find((x) => x.id === vus[page]) || liste[0];
+  if (fiche !== (a ? a.id : null)) { fiche = a ? a.id : null; vuPanneau = ""; }
+  $("modeles").hidden = liste.length < 2;
+  if (liste.length > 1) {
+    const cle = liste.map((x) => x.id).join() + fiche;
+    if ($("modeles").dataset.cle !== cle) { $("modeles").dataset.cle = cle; $("modeles").replaceChildren(...liste.map((x) => el("button", { className: "puce", "aria-pressed": x.id === fiche, onclick: () => aller(page, x.id) }, x.nom))); }
+  }
+  $("vide").hidden = !!a; $("fiche").hidden = !a;
+  if (a) remplirFiche();
+  else $("vide").textContent = page === "ram" && e.reglages.sans_icue ? "Sans iCUE, CinnaSync ne sait pas encore régler la RAM. Elle garde ses propres couleurs." : "Aucun appareil trouvé ici pour l'instant.";
+}
+
 // ---------------------------------------------------------------- état
 function afficher(e) {
   // Un appareil branché ou débranché change la scène ; une source, le menu.
-  const liste = e.appareils.map((a) => a.id + a.leds.length).join() + "|" + e.sources.map((s) => s.id).join();
+  const liste = e.appareils.map((a) => a.id + a.leds.length).join() + "|" + e.sources.map((s) => s.id).join() + e.reglages.sans_icue + e.appareils.map((a) => finitionDe(a, e)).join();
   if (liste !== listeVue) { listeVue = liste; construireScene(e); construireAmbiances(e); }
   etat = e;
   const r = e.reglages;
-  $("mode").textContent = e.demo ? "Mode démo : faux appareils" : "En direct";
+  document.documentElement.classList.toggle("clair", r.clair);
+  for (const b of document.querySelectorAll("[data-clair]")) b.setAttribute("aria-pressed", b.dataset.clair === String(r.clair));
+  $("sans-icue").setAttribute("aria-checked", r.sans_icue);
+  remplirMenu(e);
+  $("mode").textContent = e.demo ? "Démo : faux appareils" : "";
   $("annuler").disabled = !e.peut_annuler;
   if (!glisse) $("luminosite").value = r.luminosite;
   $("lum-valeur").textContent = r.luminosite + " %";
@@ -384,26 +471,30 @@ function afficher(e) {
   $("opt-couleur").classList.toggle("vu", r.ambiance === "couleur-fixe");
   if (document.activeElement !== $("source")) $("source").value = r.source;
   if (!glisse) $("couleur").value = r.couleur;
-  for (const v of vues) peindre(v, e);
+  if (page === "ambiances") for (const v of vues) peindre(v, e);
   for (const a of e.appareils) {
     const app = $("app-" + a.id), autre = $("autre-" + a.id);
     if (autre) autre.firstChild.style.background = a.couleur;
     if (!app) continue;
     app.querySelector("small").textContent = a.batterie != null && !a.probleme ? `Batterie ${a.batterie} %` : a.etat;
   }
-  if (fiche) remplirFiche();
+  if (GENRES[page]) remplirCategorie(e); else fiche = null;
 }
-function ouvrirFiche(id) { if (id !== "souris" || fiche !== id) { onglet = null; vuPanneau = ""; pinceau.gomme = false; } fiche = id; $("f-erreur").hidden = true; remplirFiche(); $("fiche").showModal(); }
+function ouvrirFiche(id) { aller(categorie(etat.appareils.find((a) => a.id === id)), id); }
 function remplirFiche() {
   const a = etat.appareils.find((x) => x.id === fiche);
-  if (!a) return $("fiche").close();
+  if (!a) return;
   $("f-nom").textContent = a.nom;
   $("f-etat").textContent = a.etat + (a.batterie != null ? ` · Batterie ${a.batterie} %` : "");
   $("f-couleur").style.background = a.leds.length > 1 ? `linear-gradient(90deg, ${a.leds.join(", ")})` : a.couleur;
-  $("connexion").hidden = a.id !== "souris";
+  $("connexion").hidden = a.id !== "souris" && (a.natif || !/clavier|casque/.test(a.genre));
   if (a.id === "souris") remplirSouris(a);
+  else if (!a.natif) {
+    $("connexion").classList.remove("erreur"); $("c-bouton").classList.remove("fort");
+    $("c-titre").textContent = "Passe par iCUE"; $("c-texte").textContent = "Tu peux t'en passer : ferme iCUE, puis clique ici. CinnaSync parlera lui-même au clavier et au casque.";
+    $("c-bouton").textContent = "Me passer d'iCUE"; $("c-bouton").onclick = () => commander({ commande: "sans-icue", actif: true });
+  }
   const onglets = ongletsDe(a);
-  $("fiche").classList.toggle("large", onglets.length > 0);
   remplirPanneau(a, onglets);
 }
 
@@ -449,7 +540,7 @@ function remplirSouris(a) {
 function ongletsDe(a) {
   if (a.id === "souris") return ONGLETS_SOURIS;
   if (!a.reglable) return [];
-  return [["lumieres", "Lumières", panneauAppareil], a.touches_g.length && ["touches-g", "Touches G", panneauTouches], a.sons.length && ["son", "Son", panneauSon]].filter(Boolean);
+  return [["lumieres", "Lumières", panneauAppareil], a.touches_g.length && ["touches-g", "Touches G", panneauTouches], (a.sons.length || (a.natif && a.genre === "casque")) && ["son", "Son", a.natif ? panneauCasque : panneauSon]].filter(Boolean);
 }
 const reglagesDe = (a) => (a.id === "souris" ? etat.reglages.souris : etat.reglages.appareils[a.nom] || { lumiere: { mode: "ambiance" }, leds: {}, touches_g: {} });
 function remplirPanneau(a, onglets) {
@@ -459,13 +550,14 @@ function remplirPanneau(a, onglets) {
   // Le bouton pressé sur la souris s'allume dans la liste ; les LED peintes montrent le direct.
   if (onglet === "boutons") for (const b of document.querySelectorAll(".liste button")) b.classList.toggle("touche", !!(a.boutons & (1 << b.dataset.i)));
   const r = reglagesDe(a), cle = JSON.stringify([a.id, onglet, boutonChoisi, r, a.id === "souris" && etat.reglages.palier_dpi, a.sons]);
-  if (!pinceau.trait) document.querySelectorAll(".clavier [data-i]").forEach((e) => teinter(e, a.leds[e.dataset.i]));
+  // Seulement si le panneau montré est encore celui de cet appareil.
+  if (!pinceau.trait && vuPanneau.startsWith(`["${a.id}",`)) document.querySelectorAll(".clavier [data-i]").forEach((e) => teinter(e, a.leds[e.dataset.i]));
   if (cle === vuPanneau || enSaisie || capture || pinceau.trait) return;
   vuPanneau = cle;
   $("onglets").replaceChildren(...onglets.map(([id, nom]) => el("button", { role: "tab", "aria-selected": id === onglet, onclick: () => { onglet = id; brouillon = null; remplirFiche(); } }, nom)));
-  const haut = $("fiche").scrollTop;
+  const haut = $("contenu").scrollTop;
   $("panneau").replaceChildren(...onglets.find(([id]) => id === onglet)[2](r, a));
-  $("fiche").scrollTop = haut;
+  $("contenu").scrollTop = haut;
 }
 // Pendant qu'on écrit ou qu'on glisse, le panneau ne se redessine pas sous les doigts.
 $("panneau").addEventListener("input", (ev) => { if (ev.target.tagName !== "SELECT") enSaisie = true; });
@@ -576,7 +668,7 @@ const dans = (liste, id) => (liste.find(([i]) => i === id) || [])[1];
 const NORMAUX = { 7: "Ambiance suivante", 8: "Vitesse suivante", 9: "Vitesse précédente", 10: "Bouton du Stream Deck" };
 function resume(a, i, souris) {
   switch (a.type) {
-    case "normal": return !souris ? "Rien de plus qu'iCUE" : NORMAUX[i] || "Son rôle normal";
+    case "normal": return !souris ? "Rien de plus" : NORMAUX[i] || "Son rôle normal";
     case "touches": return a.nom;
     case "media": return dans(MEDIAS, a.media);
     case "clic": return dans(CLICS, a.clic);
@@ -592,7 +684,7 @@ function panneauBoutons(s) {
 }
 function panneauTouches(r, a) {
   const actions = a.touches_g.map((n) => r.touches_g[n] || { type: "normal" });
-  return choixActions("Choisis une touche, puis ce qu'elle doit faire. Si elle a déjà un rôle dans iCUE, enlève-le là-bas : sinon les deux se feront en même temps.",
+  return choixActions(a.natif ? "Choisis une touche, puis ce qu'elle doit faire." : "Choisis une touche, puis ce qu'elle doit faire. Si elle a déjà un rôle dans iCUE, enlève-le là-bas : sinon les deux se feront en même temps.",
     a.touches_g.map((n) => "G" + n), actions, (i, action) => reglerAppareil(a, (r) => { if (action.type === "normal") delete r.touches_g[a.touches_g[i]]; else r.touches_g[a.touches_g[i]] = action; }), false);
 }
 function choixActions(aide, noms, actions, changer, souris) {
@@ -608,7 +700,7 @@ function choixActions(aide, noms, actions, changer, souris) {
     el("div", { className: "deux" },
       el("div", { className: "liste" }, ...noms.map((nom, n) => { const b = el("button", { disabled: souris && n === 0, "aria-pressed": n === i, onclick: () => { boutonChoisi = n; brouillon = null; remplirFiche(); } }, nom, el("small", {}, souris && n === 0 ? "Toujours normal, pour ne jamais être bloqué" : resume(actions[n], n, souris))); b.dataset.i = n; return b; })),
       el("div", { className: "editeur" }, el("h3", {}, noms[i]),
-        choix(souris ? TYPES : TYPES.filter(([t]) => t !== "rien").map(([t, n]) => [t, t === "normal" ? "Rien de plus qu'iCUE" : n]), famille, (t) => (depart[t] ? envoyer(depart[t]) : garder(vides[t])), "Ce que fait ce bouton"),
+        choix(souris ? TYPES : TYPES.filter(([t]) => t !== "rien").map(([t, n]) => [t, t === "normal" ? "Rien de plus" : n]), famille, (t) => (depart[t] ? envoyer(depart[t]) : garder(vides[t])), "Ce que fait ce bouton"),
         ...editeur(a, i, envoyer, garder, souris))),
   ];
 }
@@ -669,11 +761,13 @@ function panneauAppareil(r, a) {
   return [
     el("div", { className: "rangee" }, el("div", { className: "large" }, mots[1], el("small", {}, l.mode === "ambiance" && etat.reglages.ambiance === "suivre-icue" ? "L'ambiance est « Suivre iCUE » : tu vois les couleurs d'iCUE. Choisis une autre ambiance pour les changer." : "Ce choix vaut pour cet appareil seulement.")),
       l.mode === "couleur" ? couleurChamp(l.couleur, (c) => reglerAppareil(a, (r) => { r.lumiere = { mode: "couleur", couleur: c }; }), "Couleur de l'appareil") : null,
-      choix([["ambiance", "Suit l'ambiance"], ["icue", "Toujours iCUE"], ["couleur", "Sa propre couleur"], ["eteinte", "Éteint"]], l.mode, (mode) => reglerAppareil(a, (r) => { r.lumiere = mode === "couleur" ? { mode, couleur: etat.reglages.couleur } : { mode }; }), "Lumières")),
+      choix([["ambiance", "Suit l'ambiance"], ...(a.natif ? [] : [["icue", "Toujours iCUE"]]), ["couleur", "Sa propre couleur"], ["eteinte", "Éteint"]], a.natif && l.mode === "icue" ? "ambiance" : l.mode, (mode) => reglerAppareil(a, (r) => { r.lumiere = mode === "couleur" ? { mode, couleur: etat.reglages.couleur } : { mode }; }), "Lumières")),
+    finitionsDe(a).length ? el("div", { className: "rangee" }, el("div", { className: "large" }, "Couleur du produit", el("small", {}, "Pour la photo seulement. L'appareil ne dit pas la sienne au PC.")),
+      choix(finitionsDe(a), finitionDe(a), (f) => reglerAppareil(a, (r) => { r.finition = f; }), "Couleur du produit")) : null,
     el("h3", { style: "margin-top:20px" }, `Peindre ${clavier ? "touche par touche" : "lumière par lumière"}`),
     el("p", {}, `Choisis une couleur, puis clique ou glisse sur les ${mots[0]}s. Elles passent par-dessus tout le reste.`),
     el("div", { className: "serre", style: "margin:0 0 10px" },
-      ...["#ffffff", "#ef4444", "#f97316", "#eab308", "#22c55e", "#22d3ee", "#3b82f6", "#8b5cf6", "#ec4899"].map((c) => el("button", { className: "puce", title: c, "aria-label": "Couleur " + c, "aria-pressed": !pinceau.gomme && pinceau.couleur === c, style: `width:30px;height:30px;padding:0;background:${c};border:2px solid ${!pinceau.gomme && pinceau.couleur === c ? "#fff" : "transparent"}`, onclick: () => prendre({ couleur: c, gomme: false }) })),
+      ...["#ffffff", "#ef4444", "#f97316", "#eab308", "#22c55e", "#22d3ee", "#3b82f6", "#8b5cf6", "#ec4899"].map((c) => el("button", { className: "puce", title: c, "aria-label": "Couleur " + c, "aria-pressed": !pinceau.gomme && pinceau.couleur === c, style: `width:30px;height:30px;padding:0;background:${c};border:2px solid ${!pinceau.gomme && pinceau.couleur === c ? "var(--texte)" : "var(--trait)"}`, onclick: () => prendre({ couleur: c, gomme: false }) })),
       el("input", { type: "color", value: pinceau.couleur, "aria-label": "Autre couleur", onchange: (ev) => prendre({ couleur: ev.target.value, gomme: false }) }),
       el("button", { className: "puce", "aria-pressed": pinceau.gomme, onclick: () => prendre({ gomme: true }) }, "Gomme"),
       el("button", { className: "bouton petit", disabled: !Object.keys(r.leds).length, onclick: () => reglerAppareil(a, (r) => { r.leds = {}; }) }, "Tout effacer")),
@@ -750,7 +844,7 @@ function dessinClavier(r, a) {
 /** De quoi peindre : le clavier dessiné, ou une rangée de lumières. */
 function planche(r, a) {
   const dessin = a.genre === "clavier" && a.positions.length ? dessinClavier(r, a) : null;
-  const boite = dessin ? el("div", { className: "clavier" }, dessin) : el("div", { className: "clavier rang" }, ...a.ids.map((_, i) => caseLed(r, a, [i])));
+  const boite = dessin ? el("div", { className: "clavier" + (finitionDe(a) === "k100-or" ? " or" : "") }, dessin) : el("div", { className: "clavier rang" }, ...a.ids.map((_, i) => caseLed(r, a, [i])));
   let avant = null;
   const toucher = (x, y) => {
     const e = document.elementFromPoint(x, y);
@@ -785,6 +879,18 @@ function panneauSon(r, a) {
   })];
 }
 
+/** Le son du casque, quand CinnaSync le pilote lui-même. */
+function panneauCasque(r, a) {
+  const son = r.son || {}, regler = (cle, v) => reglerAppareil(a, (r) => { r.son = { ...r.son, [cle]: v === "" ? null : +v }; });
+  const ligne = (cle, nom, aide, options) => el("div", { className: "rangee" }, el("div", { className: "large" }, nom, el("small", {}, aide)), choix([["", "Ne pas changer"], ...options], son[cle] == null ? "" : String(son[cle]), (v) => regler(cle, v), nom));
+  return [
+    el("p", {}, "« Ne pas changer » : CinnaSync n'y touche pas, le casque garde son réglage."),
+    ligne("bruit", "Réduction de bruit", son.retour_voix ? "Coupée tant que le retour de voix est en marche." : "Transparence : tu entends ce qui se passe autour de toi.", [["0", "Coupée"], ["1", "En marche"], ["2", "Transparence"]]),
+    ligne("retour_voix", "Retour de voix", "Tu entends ta propre voix dans le casque.", [["0", "Coupé"], ["25", "Léger"], ["50", "Moyen"], ["75", "Fort"], ["100", "Au maximum"]]),
+    ligne("veille", "Mise en veille", "Le casque s'éteint si tu ne t'en sers pas.", [["0", "Jamais"], ...[1, 5, 10, 15, 30, 60].map((m) => [String(m), m === 60 ? "Après 1 heure" : `Après ${m} min`])]),
+  ];
+}
+
 // ---------------------------------------------------------------- gestes
 let glisse = false;
 for (const id of ["luminosite", "couleur"]) {
@@ -797,9 +903,8 @@ $("couleur").oninput = (ev) => commander({ commande: "couleur-fixe", couleur: ev
 $("lumieres").onclick = () => commander({ commande: "lumieres" });
 $("annuler").onclick = () => commander({ commande: "annuler" });
 $("source").onchange = (ev) => { commander({ commande: "source-icue", id: ev.target.value }); ev.target.blur(); };
-$("f-fermer").onclick = () => $("fiche").close();
-$("fiche").onclose = () => { fiche = null; brouillon = null; enSaisie = false; pinceau.trait = null; arreterCapture(); };
-$("fiche").onclick = (ev) => { if (ev.target === $("fiche") && ev.clientX < $("fiche").getBoundingClientRect().left) $("fiche").close(); };
+for (const b of document.querySelectorAll("[data-clair]")) b.onclick = () => commander({ commande: "theme", clair: b.dataset.clair === "true" });
+$("sans-icue").onclick = () => commander({ commande: "sans-icue", actif: !etat.reglages.sans_icue });
 document.onkeydown = (ev) => {
   if (/^(INPUT|TEXTAREA)$/.test(ev.target.tagName) && !/range|color/.test(ev.target.type)) return;
   if (ev.ctrlKey && ev.key.toLowerCase() === "z" && etat && etat.peut_annuler) { ev.preventDefault(); commander({ commande: "annuler" }); }
@@ -814,8 +919,7 @@ async function maj(demande) {
     if (!r.ok) throw new Error(v.erreur);
     const prete = v.etape === "prete", texte = v.etape === "verification" ? "Recherche d'une nouvelle version…" : v.message;
     $("version").textContent = `CinnaSync ${v.version}${v.etape === "a-jour" ? " · à jour" : ""}`;
-    $("maj-ouvrir").textContent = { prete: "Nouvelle version prête", code: "Activer les mises à jour" }[v.etape] || "Mises à jour";
-    $("maj-ouvrir").classList.toggle("fort", prete);
+    nouveautes.reglages = { prete: "Nouvelle version prête", code: "Mises à jour à activer" }[v.etape];
     if (Date.now() > majErreur) $("maj-etat").textContent = texte;
     $("maj-verifier").hidden = prete; $("maj-verifier").disabled = v.etape === "verification";
     $("maj-redemarrer").hidden = !prete;
@@ -824,8 +928,6 @@ async function maj(demande) {
     return true;
   } catch (e) { majErreur = Date.now() + 6000; $("maj-etat").textContent = e.message; return false; }
 }
-$("maj-ouvrir").onclick = () => $("maj").showModal();
-$("maj-fermer").onclick = () => $("maj").close();
 $("maj-verifier").onclick = () => maj({ action: "verifier" });
 $("maj-redemarrer").onclick = () => maj({ action: "redemarrer" });
 $("maj-creer").onclick = () => maj({ action: "creer-code" });
@@ -841,15 +943,13 @@ async function streamDeck(action) {
     const v = await r.json();
     if (!r.ok) throw new Error(v.erreur);
     const vieux = v.connecte && v.livre && v.connecte !== v.livre;
-    $("sd-ouvrir").textContent = vieux ? "Stream Deck à mettre à jour" : "Stream Deck";
+    nouveautes["stream-deck"] = vieux ? "À mettre à jour" : undefined;
     if (Date.now() > sdErreur) $("sd-etat").textContent = vieux ? "Tes touches marchent, mais une version plus récente est prête." : v.connecte ? "Connecté : tes touches parlent à CinnaSync." : action === "installer" ? "Regarde l'appli Stream Deck : elle te demande si tu veux installer CinnaSync." : "Pas encore connecté. Il faut l'appli Stream Deck d'Elgato, version 7.1 ou plus.";
     $("sd-installer").textContent = vieux ? "Mettre à jour" : v.connecte ? "Réinstaller" : "Installer dans Stream Deck";
     $("sd-installer").classList.toggle("fort", !v.connecte || !!vieux);
     $("sd-aide").hidden = !!v.connecte;
   } catch (e) { sdErreur = Date.now() + 8000; $("sd-etat").textContent = e.message; }
 }
-$("sd-ouvrir").onclick = () => { streamDeck("etat"); $("sd").showModal(); };
-$("sd-fermer").onclick = () => $("sd").close();
 $("sd-installer").onclick = () => streamDeck("installer");
 setInterval(() => { if (!document.hidden) streamDeck("etat"); }, 5000);
 streamDeck("etat");
