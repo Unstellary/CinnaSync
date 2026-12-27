@@ -90,6 +90,8 @@ pub enum Action {
     Macro { etapes: Vec<Etape>, repeter: bool },
     /// Se déplacer dans les pages et les dossiers du Stream Deck.
     Deck { aller: Aller },
+    /// Seulement Spotify, même si autre chose joue.
+    Spotify { faire: crate::musique::Faire },
     /// Montre ou cache le Stream Deck à l'écran.
     DeckEcran,
 }

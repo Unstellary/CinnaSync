@@ -6,10 +6,12 @@ description = "Coeur de CinnaSync : inventaire HID, SDK iCUE en lecture seule, t
 license = "GPL-3.0-or-later"
 
 [dependencies]
+base64 = "0.22.1"
 jpeg-encoder = "0.7.1"
 rand = "0.8"
-resvg = { version = "0.51.0", default-features = false, features = ["fontdb", "text"] }
+resvg = { version = "0.51.0", default-features = false, features = ["fontdb", "memmap-fonts", "raster-images", "text"] }
 serde = { version = "1", features = ["derive"] }
+windows = { version = "0.62.2", features = ["Foundation_Collections", "Media_Control", "Storage_Streams"] }
 windows-sys = { version = "0.61.2", features = [
     "Win32_Foundation",
     "Win32_Devices_DeviceAndDriverInstallation",

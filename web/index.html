@@ -146,6 +146,13 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
 .biblio svg, .tete svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } .biblio .action svg { color: var(--doux); } .biblio .rayon svg { color: var(--accent); }
 .tete { display: flex; align-items: center; gap: 12px; } .tete .rond { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: var(--carte-2); color: var(--accent); flex: none; } .tete small { display: block; color: var(--doux); font-size: 12.5px; font-weight: 400; }
 #sd-elgato { margin-top: 24px; } #sd-elgato summary { cursor: pointer; color: var(--doux); }
+.symboles { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; max-height: 236px; overflow-y: auto; margin-top: 10px; padding: 2px; }
+.symboles h4 { grid-column: 1 / -1; margin: 8px 0 0; font-size: 12.5px; font-weight: 600; color: var(--doux); }
+.symboles button { display: grid; place-items: center; height: 44px; padding: 0; border: 1px solid transparent; border-radius: 10px; background: var(--carte-2); font: 23px "Segoe UI Emoji"; }
+.symboles button:hover { border-color: var(--survol); } .symboles button[aria-pressed=true] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.symboles svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.fonds { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .fonds button { width: 36px; height: 36px; padding: 0; border-radius: 9px; border: 1px solid var(--trait); } .fonds button[aria-pressed=true] { box-shadow: 0 0 0 2px var(--carte), 0 0 0 4px var(--accent); }
+.fonds button.sans { background: linear-gradient(135deg, #15121d 47%, #ef4444 47% 53%, #15121d 53%); }
 .editeur > select, .editeur > .champ { width: 100%; margin-top: 10px; }
 .capture { display: block; width: 100%; margin-top: 10px; padding: 16px 10px; border: 1px dashed var(--survol); border-radius: 10px; background: var(--carte-2); text-align: center; }
 .capture.ecoute { border: 1px solid var(--accent); background: var(--carte-2); }
@@ -859,14 +866,15 @@ const ICONES = {
   souris: "M12 3a6 6 0 0 0-6 6v6a6 6 0 0 0 12 0V9a6 6 0 0 0-6-6zM12 7v3", vite: "M4 17a8 8 0 1 1 16 0M12 17l4-6", lent: "M4 17a8 8 0 1 1 16 0M12 17 8 11", viseur: "M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM12 2v5M12 17v5M2 12h5M17 12h5", clic: "M6 3l12 9-5.500 1L11 19z",
   note: "M9 18V6l10-2v12M9 18a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0zM19 16a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0z", lecture: "M5 5l8 7-8 7zM17 5v14M21 5v14", avant: "M5 5l9 7-9 7zM18 5v14", arriere: "M19 5l-9 7 9 7zM6 5v14", stop: "M6 6h12v12H6z", muet: "M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6", fort: "M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6M20 6a8 8 0 0 1 0 12", doux: "M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6",
   boussole: "M9 3h6v6H9zM3 15h6v6H3zM15 15h6v6h-6z", dossier: "M3 6h6l2 2h10v11H3zM12 11v5M9.500 13.500h5", gauche: "M4 4h16v16H4zM14 8l-4 4 4 4", droite: "M4 4h16v16H4zM10 8l4 4-4 4", diese: "M4 4h16v16H4zM10 8l-1 8M15 8l-1 8M8 10.500h8M7.500 13.500h8", un: "M4 4h16v16H4zM10.500 9.500 12.500 8v8",
-  deck: "M3 6h18v12H3zM7 10h.01M12 10h.01M17 10h.01M7 14h.01M12 14h.01M17 14h.01", systeme: "M7 3h10v18H7zM10 7h4M12 17h.01", clavier: "M3 7h18v11H3zM7 11h.01M11 11h.01M15 11h.01M8 14.500h8", fusee: "M14 4c3-1.500 6-1 6-1s.500 3-1 6l-6 6-4-4zM9 11l-4 1-2 3 4 0M13 15l-1 4-3 2 0-4M15.500 8.500h.01", globe: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18", texte: "M5 8V5h14v3M12 5v14M9 19h6", etapes: "M5 7l5 5-5 5zM12 7l5 5-5 5M17 7l5 5-5 5", rien: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM6 6l12 12", normal: "M20 6 9 17l-5-5",
+  deck: "M3 6h18v12H3zM7 10h.01M12 10h.01M17 10h.01M7 14h.01M12 14h.01M17 14h.01", systeme: "M7 3h10v18H7zM10 7h4M12 17h.01", clavier: "M3 7h18v11H3zM7 11h.01M11 11h.01M15 11h.01M8 14.500h8", fusee: "M14 4c3-1.500 6-1 6-1s.500 3-1 6l-6 6-4-4zM9 11l-4 1-2 3 4 0M13 15l-1 4-3 2 0-4M15.500 8.500h.01", globe: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18", texte: "M5 8V5h14v3M12 5v14M9 19h6", etapes: "M5 7l5 5-5 5zM12 7l5 5-5 5M17 7l5 5-5 5", disque: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM10.500 15.500V9l4.500-1v6.500M10.500 15.500a1.200 1.200 0 1 1-2.400 0 1.200 1.200 0 0 1 2.400 0zM15 14.500a1.200 1.200 0 1 1-2.400 0 1.200 1.200 0 0 1 2.400 0z", pochette: "M4 4h16v16H4zM4 15l5-4 4 3 3-2 4 3M15.500 8.500h.01", alea: "M3 7h4l9 10h5M3 17h4l9-10h5M18 4l3 3-3 3M18 14l3 3-3 3", repeter: "M4 12V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 12v3a3 3 0 0 1-3 3H4M7 21l-3-3 3-3", rien: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM6 6l12 12", normal: "M20 6 9 17l-5-5",
 };
 const icone = (n) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS("http://www.w3.org/2000/svg", "path"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", ICONES[n]); s.append(p); return s; };
-const media = (m) => ({ type: "media", media: m }), vers = (v, plus) => ({ type: "deck", aller: { vers: v, ...plus } }), simple = (type) => ({ type });
+const media = (m) => ({ type: "media", media: m }), spotify = (faire) => ({ type: "spotify", faire }), vers = (v, plus) => ({ type: "deck", aller: { vers: v, ...plus } }), simple = (type) => ({ type });
 const RAYONS = [
   ["Bouton", "souris", [["Son rôle normal", "normal", simple("normal"), "souris"], ["Ne rien faire", "rien", simple("rien"), "souris"]]],
   ["Navigation", "boussole", [["Créer un dossier", "dossier", vers("dossier"), "deck"], ["Page précédente", "gauche", vers("page-precedente")], ["Page suivante", "droite", vers("page-suivante")], ["Accéder à la page", "diese", vers("page", { numero: 1 })], ["Indicateur de page", "un", vers("numero"), "deck"], ["Stream Deck à l'écran", "deck", simple("deck-ecran")]]],
   ["Lumières", "palette", [["Allumer ou éteindre", "soleil", simple("lumieres")], ["Une ambiance ou un preset", "palette", { type: "ambiance", id: "violet" }], ["Ambiance suivante", "boucle", simple("ambiance-suivante")], ["Plus fortes", "plus", simple("luminosite-plus")], ["Plus douces", "moins", simple("luminosite-moins")]]],
+  ["Spotify", "disque", [["Lecture en cours", "pochette", spotify("en-cours")], ["Lecture ou pause", "lecture", spotify("lecture-pause")], ["Titre précédent", "arriere", spotify("precedent")], ["Titre suivant", "avant", spotify("suivant")], ["Lecture aléatoire", "alea", spotify("aleatoire")], ["Répéter", "repeter", spotify("repeter")], ["Ouvrir Spotify", "disque", spotify("ouvrir")]]],
   ["Musique et son", "note", [["Lecture / pause", "lecture", media("lecture-pause")], ["Morceau précédent", "arriere", media("precedent")], ["Morceau suivant", "avant", media("suivant")], ["Arrêter", "stop", media("stop")], ["Monter le son", "fort", media("volume-plus")], ["Baisser le son", "doux", media("volume-moins")], ["Couper le son", "muet", media("muet")]]],
   ["Souris", "souris", [["Vitesse suivante", "vite", simple("vitesse-plus")], ["Vitesse précédente", "lent", simple("vitesse-moins")], ["Vitesse suivante, en boucle", "boucle", simple("vitesse-suivante")], ["Mode précision", "viseur", simple("precision")], ["Clic de souris", "clic", { type: "clic", clic: "double" }]]],
   ["Système", "systeme", [["Raccourci clavier", "clavier", "touches"], ["Ouvrir un programme", "fusee", "ouvrir"], ["Site web", "globe", "ouvrir"], ["Écrire un texte", "texte", "texte"]]],
@@ -877,7 +885,7 @@ let ouvrirSite = false;
 /** Cette action de la bibliothèque est-elle celle de la touche ? */
 function estCelle(a, x, ic) {
   if (typeof x === "string") return a.type === x && (x !== "ouvrir" || (ic === "globe") === (a.cible ? estUnSite(a.cible) : ouvrirSite));
-  return a.type === x.type && (x.type !== "media" || a.media === x.media) && (x.type !== "deck" || a.aller.vers === x.aller.vers);
+  return a.type === x.type && (x.type !== "media" || a.media === x.media) && (x.type !== "spotify" || a.faire === x.faire) && (x.type !== "deck" || a.aller.vers === x.aller.vers);
 }
 const trouverAction = (a) => RAYONS.flatMap(([, , l]) => l).find(([, ic, x]) => estCelle(a, x, ic));
 /** Icône et nom de l'action en place, en haut de l'éditeur. */
@@ -914,6 +922,7 @@ function resume(a, i, souris) {
     case "touches": return a.nom;
     case "deck": return dans(ALLER, a.aller.vers) + (a.aller.numero ? " " + a.aller.numero : "");
     case "media": return dans(MEDIAS, a.media);
+    case "spotify": return "Spotify : " + trouverAction(a)[0].toLowerCase();
     case "clic": return dans(CLICS, a.clic);
     case "ambiance": return "Ambiance " + ((etat.ambiances.find((x) => x.id === a.id) || {}).nom || "inconnue");
     case "ouvrir": return "Ouvre " + a.cible;
@@ -956,6 +965,7 @@ function editeur(a, i, envoyer, garder, souris) {
     case "ambiance": return [choix(etat.ambiances.filter((x) => x.id === a.id || x.id !== "suivre-icue" || !etat.reglages.sans_icue).map((x) => [x.id, x.nom]), a.id, (id) => envoyer({ type: "ambiance", id }), "Quelle ambiance")];
     case "deck": return choixAller(a, etat.reglages.stream_deck, envoyer);
     case "deck-ecran": return [el("p", {}, "Ouvre le panneau de touches sous le curseur, ou le ferme. Il se règle dans la page Stream Deck.")];
+    case "spotify": return [el("p", {}, a.faire === "en-cours" ? "Montre la pochette et le titre. Un appui met en pause ou relance. Si Spotify est fermé, il s'ouvre." : a.faire === "ouvrir" ? "Lance Spotify, ou le ramène devant." : "Commande seulement Spotify, même si une vidéo tourne à côté. Aucun compte à relier.")];
     case "clic": return [choix(CLICS, a.clic, (clic) => envoyer({ type: "clic", clic }), "Quel clic")];
     case "ouvrir": return [texte("input", "cible", (a.cible ? estUnSite(a.cible) : ouvrirSite) ? "Exemple : youtube.com" : "Exemple : C:\\Jeux\\jeu.exe"), el("p", {}, (a.cible ? estUnSite(a.cible) : ouvrirSite) ? "Colle l'adresse du site." : "Colle le chemin du programme, du fichier ou du dossier.")];
     case "texte": return [texte("textarea", "texte", "Le texte à écrire")];
@@ -1316,12 +1326,12 @@ function poserAction(i, x) {
   if (estRetour(i)) return;
   toucheChoisie = i; brouillonDeck = null;
   if (typeof x === "string") { brouillonDeck = VIDES[x]; return remplirDeck(etat); }
-  reglerDeck((r) => { const s = rangementDe(r, i); s[i] = { action: x.type === "deck" && x.aller.vers === "dossier" ? { type: "deck", aller: { vers: "dossier", id: nouveauDossier(r, "").id } } : x, titre: "" }; });
+  reglerDeck((r) => { const s = rangementDe(r, i); s[i] = { action: x.type === "deck" && x.aller.vers === "dossier" ? { type: "deck", aller: { vers: "dossier", id: nouveauDossier(r, "").id } } : x, titre: "", style: { ...(s[i] || {}).style, symbole: "" } }; });
 }
 function toucheDeck(i) {
   return el("button", {
     draggable: true,
-    onclick: () => { toucheChoisie = i; brouillonDeck = null; remplirDeck(etat); },
+    onclick: () => { toucheChoisie = i; brouillonDeck = null; choixSymbole = ""; remplirDeck(etat); },
     ondblclick: () => { const r = reglagesDeck(), id = dossierDe(rangementDe(r, i)[i]); if (estRetour(i)) naviguer({ vers: "retour" }); else if (id) naviguer({ vers: "dossier", id }); },
     ondragstart: (ev) => { if (estRetour(i) || !rangementDe(reglagesDeck(), i)[i]) return ev.preventDefault(); sdTire = i; ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", ""); },
     ondragover: (ev) => { if ((sdTire == null && !actionTiree) || estRetour(i)) return; ev.preventDefault(); ev.currentTarget.classList.add("dessus-de"); },
@@ -1401,29 +1411,68 @@ function remplirDeck(e) {
   if (toucheChoisie === "ecran") return remplirEcran(r);
   if (typeof toucheChoisie === "string") return remplirCapteur(r, +toucheChoisie.at(-1));
   const i = toucheChoisie, t = rangementDe(r, i)[i] || { action: { type: "normal" }, titre: "" }, a = brouillonDeck || t.action, epinglee = t === r.epinglees[i];
-  const cle = JSON.stringify([i, brouillonDeck, t, epinglee, d.lieu, r.pages.map((p) => p.nom), r.dossiers.map((d) => d.nom), !!sdCopie, e.reglages.sans_icue]);
-  if (cle === deckVu || capture) return;
+  const cle = JSON.stringify([i, sdQuel, choixSymbole, brouillonDeck, { ...t, style: { ...t.style, fond: !!(t.style || {}).fond } }, epinglee, d.lieu, r.pages.map((p) => p.nom), r.dossiers.map((d) => d.nom), !!sdCopie, e.reglages.sans_icue]);
+  if (cle === deckVu || capture) return majFonds(t);
   deckVu = cle;
+  const defile = ($("sd-editeur").querySelector(".symboles") || {}).scrollTop;
   if (estRetour(i)) {
     $("sd-biblio").replaceChildren();
     $("sd-editeur").replaceChildren(el("h3", {}, "Touche 1"), el("p", {}, "Dans un dossier, cette touche ramène toujours en arrière."), el("div", { className: "serre" }, el("button", { className: "bouton petit", onclick: () => naviguer({ vers: "retour" }) }, "Sortir du dossier")));
     return;
   }
   const existe = t.action.type !== "normal", id = dossierDe({ action: a });
-  const envoyer = (action) => { brouillonDeck = null; return action.type === "normal" ? viderIci(i) : reglerDeck((r) => { rangementDe(r, i)[i] = { action, titre: t.titre || "" }; }); };
+  const envoyer = (action) => { brouillonDeck = null; return action.type === "normal" ? viderIci(i) : reglerDeck((r) => { rangementDe(r, i)[i] = { ...t, action }; }); };
   const garder = (action) => { brouillonDeck = action; remplirDeck(etat); };
-  const poser = (x) => poserAction(i, x);
+  const poser = (x) => { if (brouillonDeck || typeof x === "string" || !estCelle(t.action, x)) poserAction(i, x); };
   const deck = !id ? choixAller(a, r, envoyer)
-    : [el("div", { className: "serre" }, el("button", { className: "bouton petit fort", onclick: () => naviguer({ vers: "dossier", id }) }, "Ouvrir le dossier")), el("p", {}, "Un double-clic sur la touche l'ouvre aussi. Son nom se change une fois dedans.")];
+    : [el("div", { className: "serre" }, el("button", { className: "bouton petit fort", onclick: () => naviguer({ vers: "dossier", id }) }, "Ouvrir le dossier")), el("input", { className: "champ", value: (r.dossiers.find((d) => d.id === id) || {}).nom || "", maxLength: 24, placeholder: "Nom du dossier", "aria-label": "Nom du dossier de la touche", spellcheck: false, onchange: (ev) => reglerDeck((r) => { r.dossiers.find((d) => d.id === id).nom = ev.target.value.trim(); }) }), el("p", {}, "Un double-clic sur la touche l'ouvre aussi.")];
   $("sd-biblio").replaceChildren(bibliotheque(a, "deck", poser));
   $("sd-editeur").replaceChildren(...[tete("Touche " + (i + 1), a),
     ...(a.type === "normal" ? [] : a.type === "deck" ? deck : editeur(a, i, envoyer, garder, false)),
     brouillonDeck || !existe || id ? null : el("input", { className: "champ", value: t.titre || "", maxLength: 24, placeholder: "Nom affiché (facultatif)", "aria-label": "Nom affiché", spellcheck: false, onchange: (ev) => reglerDeck((r) => { rangementDe(r, i)[i].titre = ev.target.value.trim(); }) }),
+    ...(brouillonDeck || !existe ? [] : allure(i, t.style || {})),
     brouillonDeck || !(existe || sdCopie) ? null : el("div", { className: "serre" },
       existe ? el("button", { className: "puce", "aria-pressed": epinglee, title: "Elle reste là quand tu changes de page", onclick: () => reglerDeck((r) => { const ici = iciDeck(r).touches; if (epinglee) { ici[i] = r.epinglees[i]; delete r.epinglees[i]; } else { r.epinglees[i] = ici[i]; delete ici[i]; } }) }, "Sur toutes les pages") : null,
       existe ? el("button", { className: "bouton petit", onclick: () => copierIci(i) }, "Copier") : null,
       sdCopie ? el("button", { className: "bouton petit", onclick: () => collerIci(i) }, "Coller") : null,
       existe ? el("button", { className: "bouton petit", onclick: () => viderIci(i) }, "Vider") : null)].filter(Boolean));
+  if (defile) $("sd-editeur").querySelector(".symboles")?.scrollTo(0, defile);
+  majFonds(t);
+}
+// ---- L'allure d'une touche : image, fond, place du titre.
+let choixSymbole = "";
+const FONDS = [["#38bdf8", "#2563eb"], ["#60a5fa", "#8b5cf6"], ["#38bdf8", "#ec4899"], ["#a78bfa", "#6d28d9"], ["#f472b6", "#9333ea"], ["#fb923c", "#e11d48"], ["#facc15", "#ea580c"], ["#4ade80", "#0f766e"], ["#2dd4bf", "#1d4ed8"], ["#9ca3af", "#374151"], ["#f8fafc", "#a5b4fc"]];
+const EMOJIS = [
+  ["Visages", "😀 😂 🥲 😍 😎 🤩 🥳 😴 🤔 🙄 😡 🤯 🥶 😈 👻 💀 👽 🤖 🎃 😺"], ["Gestes et cœurs", "👍 👎 👌 ✌️ 🤘 👋 👏 🙏 💪 👀 ❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💔 ✨ 🔥 💯 ⭐ ⚡"],
+  ["Jeux et loisirs", "🎮 🕹️ 🎯 🎲 🧩 🏆 🥇 ⚽ 🏀 🎾 🎳 🚗 🏎️ ✈️ 🚀 🎬 🎨 🎤 🎧 🎵 🎸 🥁 📺 📷"], ["Travail et objets", "💻 🖥️ ⌨️ 🖱️ 📱 💡 🔦 🔋 🔌 🔧 🔨 ⚙️ 🧰 🔒 🔑 📁 📂 📌 📎 ✏️ 📝 📚 📅 📊 💬 ✉️ 🔔 🔕 ⏰ ⏳ 🗑️ 🛒 💰 🎁"],
+  ["Nature et animaux", "🐶 🐱 🦊 🐻 🐼 🐸 🐵 🦄 🐝 🦋 🐙 🐉 🌸 🌹 🌻 🌲 🍀 🌙 ☀️ ⛅ 🌧️ ❄️ 🌈 🌊 🌍 🪐"], ["À manger", "🍎 🍓 🍒 🍑 🍋 🥑 🍕 🍔 🍟 🌮 🍣 🍩 🍪 🍫 🍰 🍿 ☕ 🍵 🥤 🍺"],
+  ["Signes", "✅ ❌ ❓ ❗ ➕ ➖ ⛔ 🚫 ⚠️ 🔴 🟠 🟡 🟢 🔵 🟣 ⚫ ⚪ ⬆️ ⬇️ ⬅️ ➡️ 🔄 ♻️ 🆕"],
+];
+/** Change l'allure de la touche `i`, en repartant de celle du moment. */
+const changerAllure = (i, f) => reglerDeck((r) => { const t = rangementDe(r, i)[i]; if (t) t.style = { fond: null, symbole: "", titre_en_haut: false, ...t.style, ...f(t.style || {}) }; });
+function allure(i, s) {
+  const symbole = (x) => changerAllure(i, () => ({ symbole: x })), genre = !s.symbole ? "" : s.symbole[0] === "@" ? "icones" : "emojis";
+  const bouton = (x, nom, dedans) => el("button", { "aria-label": nom, title: nom, "aria-pressed": s.symbole === x, onclick: () => symbole(x) }, dedans);
+  const trait = (d) => { const v = icone("rien"); v.firstChild.setAttribute("d", d); return v; };
+  const grille = choixSymbole === "icones" ? el("div", { className: "symboles" }, ...etat.symboles.map(([nom, d]) => bouton("@" + nom, nom, trait(d))))
+    : choixSymbole === "emojis" ? el("div", { className: "symboles" }, ...EMOJIS.flatMap(([nom, l]) => [el("h4", {}, nom), ...l.split(" ").map((x) => bouton(x, x, x))])) : null;
+  const autre = choixSymbole !== "emojis" ? null : el("input", { className: "champ", value: "", placeholder: "Un autre ? Windows + ; puis choisis", "aria-label": "Un autre emoji", spellcheck: false, oninput: (ev) => { const x = ev.target.value.trim(); ev.stopPropagation(); if (/\p{Extended_Pictographic}|\u20e3/u.test(x)) symbole(x); } });
+  const couleur = (n) => el("input", { type: "color", "data-fond": n, "aria-label": n ? "Fond, en bas à droite" : "Fond, en haut à gauche", oninput: (ev) => changerAllure(i, ({ fond }) => { const f = [...(fond || ["#15121d", "#15121d"])]; f[n] = ev.target.value; return { fond: f }; }) });
+  return [
+    el("p", { style: "margin:14px 0 6px" }, "Image"),
+    el("div", { className: "serre", style: "margin:0" }, ...[["", "D'origine"], ["icones", "Icône"], ["emojis", "Emoji"]].map(([g, nom]) => el("button", { className: "puce", "aria-pressed": g === (choixSymbole || genre), onclick: () => { choixSymbole = g; if (!g && s.symbole) symbole(""); else remplirDeck(etat); } }, nom))),
+    grille, autre,
+    el("p", { style: "margin:14px 0 6px" }, "Fond"),
+    el("div", { className: "fonds" }, el("button", { className: "sans", "aria-label": "Sans fond", title: "Sans fond", onclick: () => changerAllure(i, () => ({ fond: null })) }), ...FONDS.map((f) => el("button", { "data-paire": f.join(), "aria-label": "Fond " + f.join(" vers "), style: `background:linear-gradient(135deg, ${f.join()})`, onclick: () => changerAllure(i, () => ({ fond: f })) })), couleur(0), couleur(1)),
+    el("div", { className: "serre" }, el("button", { className: "puce", "aria-pressed": !!s.titre_en_haut, onclick: () => changerAllure(i, () => ({ titre_en_haut: !s.titre_en_haut })) }, "Titre en haut")),
+  ];
+}
+/** Pendant qu'on glisse dans une couleur, rien n'est refait : seulement remis à jour. */
+function majFonds(t) {
+  const f = ((t || {}).style || {}).fond, boite = $("sd-editeur").querySelector(".fonds");
+  if (!boite) return;
+  for (const b of boite.querySelectorAll("button")) b.setAttribute("aria-pressed", b.className === "sans" ? !f : !!f && b.dataset.paire === f.join().toLowerCase());
+  for (const c of boite.querySelectorAll("input")) { const v = f ? f[c.dataset.fond] : "#15121d"; if (document.activeElement !== c && c.value !== v) c.value = v; }
 }
 const GRILLES = ["3x2", "4x2", "3x3", "4x3", "5x3", "8x4"];
 let formeVue = "", formeGlisse = false;
@@ -1444,7 +1493,7 @@ function remplirForme(f) {
     bascule("Se ferme après une touche", "Pratique pour une seule action. Changer de page ne le ferme pas.", f.se_ferme, (se_ferme) => changer({ se_ferme })));
 }
 for (const b of $("sd-onglets").children) b.onclick = () => { sdQuel = b.dataset.deck; toucheChoisie = 0; brouillonDeck = null; deckVu = grilleVue = pagesVues = ""; remplirDeck(etat); };
-const CONTENUS = [["heure", "Heure"], ["date", "Date"], ["page", "Page"], ["batterie", "Batterie de la souris"], ["ambiance", "Lumières"], ["texte", "Texte"], ["rien", "Rien"]];
+const CONTENUS = [["heure", "Heure"], ["date", "Date"], ["page", "Page"], ["musique", "Musique en cours"], ["batterie", "Batterie de la souris"], ["ambiance", "Lumières"], ["texte", "Texte"], ["rien", "Rien"]];
 function remplirEcran(r) {
   const cle = "ecran" + JSON.stringify(r.ecran);
   if (cle === deckVu) return;

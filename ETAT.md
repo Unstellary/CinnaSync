@@ -18,7 +18,7 @@ Mis à jour le 28/12/2026. Étape 1 livrée. La souris se connecte chez Luc (0.5
 - **Relecture** (0.5.1) : CinnaSync relit les couleurs toutes les 2 s après les avoir envoyées. Si iCUE montre autre chose, c'est écrit sous l'appareil et dans `%APPDATA%\CinnaSync\icue.log`.
 - `outils/faux-icue` : un faux iCUE compilé avec le vrai `iCUESDK.h`, pour essayer tout ça sur la S30.
 - Échanges avec la clé notés dans `%APPDATA%\CinnaSync\souris.log`, sur le PC seulement.
-- 134 tests automatiques (121 pour le cœur, 13 pour l'appli), dont le pilote contre une fausse clé. Les frappes simulées sont vérifiées pour de vrai (test `vraie_touche`, à lancer à la main).
+- 137 tests automatiques (124 pour le cœur, 13 pour l'appli), dont le pilote contre une fausse clé. Les frappes simulées sont vérifiées pour de vrai (test `vraie_touche`, à lancer à la main).
 
 - **Souris réelle** (journal de Luc, 0.5.2) : la clé donne bien la 2B1C, mode logiciel accepté, batterie lue (91 %), main rendue à la fermeture. Reste à savoir si couleurs, boutons et vitesses font ce qu'il faut.
 - **Sans iCUE** (0.6.0) : le K100 (1B7C) et le VIRTUOSO MAX (2A02) pilotés directement, trames d'OpenLinkHub (`core/src/k100.rs`, `casque.rs`, fil dans `natif.rs`). Lumières touche par touche, touches G, molette = volume, cadenas = touche Windows coupée, réduction de bruit, retour de voix, veille, batterie. Rien ne part sans le bouton « Me passer d'iCUE », ni tant qu'iCUE.exe tourne. Échanges dans `%APPDATA%\CinnaSync\sans-icue.log`.
@@ -27,6 +27,8 @@ Mis à jour le 28/12/2026. Étape 1 livrée. La souris se connecte chez Luc (0.5
 - **Stream Deck, pages et dossiers** (0.9.0) : voir `docs/streamdeck-parite.md`. L'endroit affiché (`Lieu`) vit dans `core/src/deck.rs` et n'est pas enregistré ; une touche de navigation agit sans attendre le cœur. Les anciens réglages deviennent la première page. Dans un dossier, la touche 1 est toujours « Retour ».
 - **Presets** (0.10.0, `core/src/presets.rs`) : bouton « Créer un preset » ; nom, 1 à 8 couleurs, mouvement (immobile, défile, respire, fondu, nuages), vitesse, aperçus animés. Un preset est une ambiance comme les autres : menu de l'icône, touches, plugin. 40 au plus. Supprimé, il laisse ses touches sans effet.
 - **Stream Deck Neo** (0.10.0) : le modèle de Luc. Petit écran (heure, date, page, batterie de la souris, lumières, texte ; une ou deux moitiés) et capteurs = page précédente / suivante, ou sortir du dossier. La démo montre un Neo.
+- **Spotify** (0.12.0) : « Lecture en cours » avec pochette, titre et artiste, sur une touche ou sur le petit écran du Neo ; lecture, suivant, précédent, aléatoire, répéter, ouvrir. Sans compte ni réseau : c'est Windows qui dit ce qui joue (`core/src/musique.rs`). Essayé sur la S30 avec le lecteur de Windows (titre, pochette, pause, reprise), pas avec Spotify. Titres likés et playlists demanderaient un compte et le réseau : accord de Luc avant.
+- **Allure des touches** (0.12.0) : 42 icônes dessinées pour CinnaSync (`core/src/symboles.rs`), emojis de Windows, fonds en dégradé, titre en haut ou en bas, dossiers blancs avec leur symbole.
 - **Stream Deck à l'écran** (0.11.0) : le bouton Stream Deck de la Nightsword v2 ouvre un panneau de touches sous le curseur, avec ses propres pages. Six grilles, taille, place fixe ou non, fermeture après une touche. Essayé pour de vrai sur la S30 en démo : ouverture, clic, déplacement, clic droit, clavier jamais pris.
 - **LED des capteurs du Neo** (0.11.0) : suivent l'ambiance, ont leur couleur ou s'éteignent. Commande documentée par Elgato pour colorer une touche, numéros 8 et 9 d'après python-elgato-streamdeck.
 - **Bibliothèque d'actions** (0.11.0) : rayons, icônes, recherche, glisser sur une touche. La même pour les touches du Stream Deck, les boutons de la souris et les touches G.
@@ -38,6 +40,7 @@ Mis à jour le 28/12/2026. Étape 1 livrée. La souris se connecte chez Luc (0.5
 - **RAM allumée toute seule** (0.8.1) : interrupteur sur la page RAM. Une question de Windows, une fois : copie dans `Program Files\CinnaSync\CinnaSync-RAM.exe` et tâche « CinnaSync RAM », sans déclencheur, que seul un administrateur peut changer. CinnaSync la lance à son démarrage, si « Me passer d'iCUE » est allumé et iCUE fermé. L'éteindre retire tout. Si le protocole change (`PROTOCOLE` dans `src/ram.rs`), l'appli demande d'éteindre et rallumer l'interrupteur.
 
 ## Pas testé
+- **Spotify pour de vrai** (0.12.0) : pochette bien cadrée, bouton aléatoire, ouverture quand il est fermé.
 - **Le bouton Stream Deck de la vraie Nightsword** (0.11.0) : ouvre-t-il bien le panneau ? En jeu plein écran exclusif, Windows peut cacher le panneau.
 - **Les deux LED du vrai Neo** (0.11.0).
 - **La tâche planifiée pour de vrai** (0.8.1) : Windows accepte sa définition (relecture sans installer), mais elle n'a jamais été posée ni lancée. À vérifier chez Luc.
@@ -55,11 +58,9 @@ Mis à jour le 28/12/2026. Étape 1 livrée. La souris se connecte chez Luc (0.5
 
 ## Reste à faire
 Demandes de Luc des 27 et 28/12/2026, dans cet ordre :
-1. **Spotify dans CinnaSync**, avec « Lecture en cours » (pochette, titre, artiste) sur le petit écran du Neo et sur une touche. Sans compte : Windows donne ce qui joue (`GlobalSystemMediaTransportControls`). Titres likés et playlists : compte et réseau, accord de Luc avant.
-2. **Icônes, emojis et fonds de couleur** sur les touches et les dossiers (« Emoji Pack »), comme sur son Neo dans l'appli Elgato : fond en dégradé, icône blanche, titre en haut ou en bas.
-3. **Volume par appli**, puis **Discord**.
-4. Cliquer sur la photo de la souris pour choisir un bouton (« que tout soit bien visuel »).
-5. **Dépôt public**, pour que l'appli se mette à jour chez Yujin : demandé par Luc le 28/12/2026. Fouillé : aucun secret, aucun mail. **En attente d'une réponse** : l'exe publié contient les photos de produits de Corsair.
+1. **Volume par appli**, puis **Discord**.
+2. Cliquer sur la photo de la souris pour choisir un bouton (« que tout soit bien visuel »).
+3. **Dépôt public**, pour que l'appli se mette à jour chez Yujin : demandé par Luc le 28/12/2026. Fouillé : aucun secret, aucun mail. **En attente d'une réponse** : l'exe publié contient les photos de produits de Corsair.
 
 Avant ça :
 1. Luc essaie « Me passer d'iCUE ». En cas de souci : lire son `sans-icue.log`.

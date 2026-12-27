@@ -145,7 +145,7 @@ impl Deck {
         if self.ordres.is_none() {
             p.situation = if r.pilote { Situation::Connecte } else { Situation::Pret };
         }
-        let vide = streamdeck::Touche { action: crate::reglages_souris::Action::Normal, titre: String::new() };
+        let vide = streamdeck::Touche { action: crate::reglages_souris::Action::Normal, titre: String::new(), style: Default::default() };
         // Rien à dessiner tant qu'il n'est pas à nous.
         let n = p.modele.filter(|_| r.pilote).map_or(0, Modele::touches);
         p.dessins = (0..n).map(|i| dessin::touche(r.touche(&p.lieu, i as u8).unwrap_or(&vide), resume, i, r, &p.lieu)).collect();
@@ -544,7 +544,7 @@ mod tests {
     fn une_touche_agit_a_l_appui_puis_se_relache() {
         let (mut fil, carnet, rx, deck) = essai();
         let mut r = ReglagesDeck { pilote: true, ..Default::default() };
-        r.pages[0].touches.insert(14, streamdeck::Touche { action: Action::Precision, titre: String::new() });
+        r.pages[0].touches.insert(14, streamdeck::Touche { action: Action::Precision, titre: String::new(), style: Default::default() });
         deck.montrer(&r, &Coeur::demo(Reglages::default()).resumer());
         fil.tour();
         carnet.lock().unwrap().entrees = vec![appui(&[0]), appui(&[0]), appui(&[14]), appui(&[])];
@@ -557,7 +557,7 @@ mod tests {
     #[test]
     fn debranche_pendant_un_appui_tout_est_relache() {
         let (mut fil, carnet, rx, deck) = essai();
-        let r = ReglagesDeck { pilote: true, epinglees: [(12, streamdeck::Touche { action: Action::Precision, titre: String::new() })].into(), ..Default::default() };
+        let r = ReglagesDeck { pilote: true, epinglees: [(12, streamdeck::Touche { action: Action::Precision, titre: String::new(), style: Default::default() })].into(), ..Default::default() };
         deck.montrer(&r, &Coeur::demo(Reglages::default()).resumer());
         fil.tour();
         carnet.lock().unwrap().entrees = vec![appui(&[12])];
@@ -573,7 +573,7 @@ mod tests {
     fn les_capteurs_du_neo_tournent_les_pages() {
         let (mut fil, carnet, rx, deck) = essai_avec(&MODELES[2]);
         let vide = streamdeck::Page::default;
-        let r = ReglagesDeck { pilote: true, pages: vec![vide(), vide(), vide()], ecran: [streamdeck::Contenu::Page, streamdeck::Contenu::Rien], epinglees: [(8, streamdeck::Touche { action: Action::Lumieres, titre: String::new() })].into(), ..Default::default() };
+        let r = ReglagesDeck { pilote: true, pages: vec![vide(), vide(), vide()], ecran: [streamdeck::Contenu::Page, streamdeck::Contenu::Rien], epinglees: [(8, streamdeck::Touche { action: Action::Lumieres, titre: String::new(), style: Default::default() })].into(), ..Default::default() };
         let resume = Coeur::demo(Reglages::default()).resumer();
         deck.montrer(&r, &resume);
         fil.tour();
@@ -608,7 +608,7 @@ mod tests {
     #[test]
     fn la_page_change_sans_attendre_le_coeur() {
         let (mut fil, carnet, rx, deck) = essai();
-        let t = |action| streamdeck::Touche { action, titre: String::new() };
+        let t = |action| streamdeck::Touche { action, titre: String::new(), style: Default::default() };
         let page = |a: Action| streamdeck::Page { touches: [(4, t(a))].into(), ..Default::default() };
         let r = ReglagesDeck { pilote: true, pages: vec![page(Action::Deck { aller: Aller::PageSuivante }), page(Action::Lumieres)], ..Default::default() };
         let resume = Coeur::demo(Reglages::default()).resumer();

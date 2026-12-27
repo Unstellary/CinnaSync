@@ -8,6 +8,7 @@ use crate::ambiances::{self, etaler, Ambiance, Animation, COULEUR_FIXE, SUIVRE_I
 use crate::appareil::{Appareil, Genre, Pilotage, Source, Suivi};
 use crate::couleur::{moyenne, repartir, Rgb};
 use crate::deck::{Deck, VueDeck};
+use crate::musique::{self, Morceau};
 use crate::presets::{self, Preset, MAX_PRESETS};
 use crate::reglages_appareil::{Lumiere, ReglagesAppareil, Son, VueSon};
 use crate::reglages_souris::{Aller, Palier, ReglagesSouris, Zone, NOMS_BOUTONS};
@@ -176,6 +177,8 @@ pub struct Resume {
     /// CinnaSync pilote la souris : la vitesse affichée est la vraie.
     pub souris: bool,
     pub batterie: Option<u8>,
+    #[serde(skip)]
+    pub musique: Option<std::sync::Arc<Morceau>>,
 }
 
 /// Tout ce que la page montre.
@@ -187,6 +190,8 @@ pub struct Etat {
     pub ambiances: Vec<Ambiance>,
     pub sources: Vec<VueSource>,
     pub noms_boutons: &'static [&'static str],
+    /// Les icônes à poser sur une touche : nom et tracé.
+    pub symboles: &'static [(&'static str, &'static str)],
     pub appareils: Vec<VueAppareil>,
     pub stream_deck: VueDeck,
     pub deck_ecran: VueDeck,
@@ -457,6 +462,14 @@ impl Coeur {
         // Les couleurs d'iCUE ne sont lues en arrière-plan que si la souris les suit.
         let mut suivis = self.source.appareils(souris && self.reglages.ambiance == SUIVRE_ICUE).unwrap_or_default();
         let peint = self.peindre(&mut suivis);
+        if !self.demo {
+            let r = &self.reglages;
+            musique::vouloir((r.stream_deck.pilote && r.stream_deck.montre_la_musique()) || (self.virtuel.visible() && r.deck_ecran.montre_la_musique()));
+        }
+        // Une pochette qui change se voit aussi sur le panneau ouvert.
+        if self.virtuel.visible() {
+            self.virtuel.montrer(&self.reglages.deck_ecran, &self.reglages.forme_ecran, &self.resumer());
+        }
         // La batterie ou la souris ont pu changer depuis la dernière commande.
         self.deck.montrer(&self.reglages.stream_deck, &self.resumer());
         let lueurs = self.eclairer_capteurs();
@@ -577,6 +590,7 @@ impl Coeur {
             paliers: r.souris.paliers.clone(),
             souris: souris.is_some_and(|a| a.pilotage() == Some(Pilotage::Ok)),
             batterie: souris.and_then(|a| a.batterie()),
+            musique: if self.demo { Some(musique::exemple()) } else { musique::en_cours() },
         }
     }
 
@@ -633,6 +647,7 @@ impl Coeur {
             ambiances: ambiances::toutes(&self.reglages.presets),
             sources,
             noms_boutons: &NOMS_BOUTONS,
+            symboles: crate::symboles::SYMBOLES,
             appareils,
             stream_deck: self.deck.vue(),
             deck_ecran: self.virtuel.vue(),

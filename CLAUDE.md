@@ -32,6 +32,7 @@ Le détail (étapes, protocole, interface, Stream Deck) est dans **CAHIER-DES-CH
 - Appareils d'iCUE : `icue.rs` (`Icue` lit, `Controle` agit), `reglages_appareil.rs`, `touches_g.rs`. `Genre::laisse_a_icue` bloque ventilos et pompe.
 - Stream Deck sans l'appli Elgato : `core/src/deck.rs` (le fil), `streamdeck.rs` (modèles, trames, réglages), `dessin.rs` (SVG puis JPEG, le même dessin dans la page). Rien ne part sans `stream_deck.pilote`, ni tant que StreamDeck.exe tourne. Rien qui reste dans la mémoire de l'appareil.
 - Avec l'appli Elgato : `src/canal.rs` (canal nommé, liste blanche des commandes permises) et `streamdeck/` (plugin TypeScript, embarqué dans l'exe par `build.rs`). Sa version suit Cargo.toml dans `package.json` et `manifest.json`.
+- Spotify : `core/src/musique.rs`, par Windows seulement (ni compte, ni réseau). Icônes des touches : `core/src/symboles.rs`.
 - `diag/` : CinnaSync-diag, lecture seule (appareils ouverts sans droit d'écriture, hub jamais ouvert).
 - `src/`, `web/index.html` : icône, fenêtre WebView2, page. L'exe suffit ; `--demo` : faux appareils. La DLL de Corsair à côté ne sert qu'à passer par iCUE (`core/src/direct.rs`, SDK en mode partagé, jamais exclusif) ; sa licence interdit de la distribuer.
 - Stream Deck à l'écran (bouton de la Nightsword) : `core/src/virtuel.rs` (état) et `src/virtuel.rs` (fenêtre Windows sans WebView2, qui ne prend jamais le clavier).

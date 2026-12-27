@@ -126,6 +126,34 @@ pub struct Touche {
     /// Remplace le nom proposé par CinnaSync.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub titre: String,
+    #[serde(default, skip_serializing_if = "Style::est_simple")]
+    pub style: Style,
+}
+
+/// L'allure d'une touche, quand on ne veut pas celle proposée par CinnaSync.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Style {
+    /// Un dégradé, d'un coin à l'autre.
+    pub fond: Option<[Rgb; 2]>,
+    /// Un emoji, ou « @ » suivi du nom d'une icône de `symboles`.
+    pub symbole: String,
+    pub titre_en_haut: bool,
+}
+
+impl Style {
+    pub fn est_simple(&self) -> bool {
+        *self == Style::default()
+    }
+
+    fn verifier(&self) -> Result<(), String> {
+        match self.symbole.strip_prefix('@') {
+            Some(nom) if crate::symboles::trace(nom).is_none() => Err("Cette icône n'existe pas.".into()),
+            // Un emoji peut assembler beaucoup de signes : une famille en fait 7.
+            None if self.symbole.chars().count() > 10 => Err("Choisis un seul emoji.".into()),
+            _ => Ok(()),
+        }
+    }
 }
 
 /// Par numéro, de gauche à droite puis de haut en bas. Une touche absente est vide.
@@ -148,7 +176,7 @@ fn est_zero(n: &u32) -> bool {
 }
 
 /// Dans un dossier, la première touche ramène toujours en arrière : on ne reste jamais coincé.
-static RETOUR: Touche = Touche { action: Action::Deck { aller: Aller::Retour }, titre: String::new() };
+static RETOUR: Touche = Touche { action: Action::Deck { aller: Aller::Retour }, titre: String::new(), style: Style { fond: None, symbole: String::new(), titre_en_haut: false } };
 
 /// Ce que l'appareil montre : une page, puis les dossiers ouverts l'un dans l'autre.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -218,6 +246,8 @@ pub enum Contenu {
     /// La batterie de la souris.
     Batterie,
     Ambiance,
+    /// Pochette, titre et artiste.
+    Musique,
     Texte { texte: String },
 }
 
@@ -264,7 +294,7 @@ impl Default for ReglagesDeck {
             media(self::Media::Precedent), media(self::Media::LecturePause), media(self::Media::Suivant),
             media(self::Media::VolumeMoins), media(self::Media::VolumePlus), media(self::Media::Muet),
         ];
-        let touches = (0..).zip(depart.map(|action| Touche { action, titre: String::new() })).collect();
+        let touches = (0..).zip(depart.map(|action| Touche { action, titre: String::new(), style: Default::default() })).collect();
         ReglagesDeck { pilote: false, luminosite: 70, pages: vec![Page { touches, ..Default::default() }], dossiers: Vec::new(), epinglees: BTreeMap::new(), ecran: [Contenu::Page, Contenu::Heure], capteurs: [Zone::Ambiance; 2] }
     }
 }
@@ -295,6 +325,7 @@ impl ReglagesDeck {
             if t.titre.chars().count() > MAX_TITRE {
                 return Err(format!("Un nom de touche fait {MAX_TITRE} lettres au plus."));
             }
+            t.style.verifier()?;
             verifier_action(&t.action)?;
         }
         Ok(())
@@ -332,6 +363,11 @@ impl ReglagesDeck {
         self
     }
 
+    /// Une touche ou le petit écran montre ce qui joue.
+    pub fn montre_la_musique(&self) -> bool {
+        self.ecran.contains(&Contenu::Musique) || self.pages.iter().chain(&self.dossiers).flat_map(|p| p.touches.values()).chain(self.epinglees.values()).any(|t| matches!(t.action, Action::Spotify { .. }))
+    }
+
     pub fn memes_touches(&self, autre: &ReglagesDeck) -> bool {
         (&self.pages, &self.dossiers, &self.epinglees, &self.ecran) == (&autre.pages, &autre.dossiers, &autre.epinglees, &autre.ecran)
     }
@@ -342,7 +378,7 @@ mod tests {
     use super::*;
 
     fn page(touches: &[(u8, Action, &str)]) -> Page {
-        Page { touches: touches.iter().map(|(n, action, titre)| (*n, Touche { action: action.clone(), titre: titre.to_string() })).collect(), ..Default::default() }
+        Page { touches: touches.iter().map(|(n, action, titre)| (*n, Touche { action: action.clone(), titre: titre.to_string(), style: Default::default() })).collect(), ..Default::default() }
     }
     fn vers(aller: Aller) -> Action {
         Action::Deck { aller }

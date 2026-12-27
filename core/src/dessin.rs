@@ -3,7 +3,8 @@
 
 use crate::commandes::Resume;
 use crate::reglages_souris::{Action, Aller, Clic, Media};
-use crate::streamdeck::{Contenu, Lieu, Modele, ReglagesDeck, Rotation, Touche};
+use crate::musique::{Faire, Morceau};
+use crate::streamdeck::{Contenu, Lieu, Modele, ReglagesDeck, Rotation, Style, Touche};
 use resvg::{tiny_skia, usvg};
 
 const COTE: f32 = 144.0;
@@ -117,6 +118,20 @@ pub fn ecran(deck: &ReglagesDeck, lieu: &Lieu, r: &Resume, h: Horloge) -> String
                     let nom = if !r.allumees { "Éteintes" } else { r.ambiances.iter().find(|a| a.id == r.ambiance).map_or("", |a| &a.nom) };
                     ecrit("Lumières", 22, 13, GRIS) + &ecrit(nom, 44, 21, BLANC)
                 }
+                Contenu::Musique => {
+                    let Some(m) = r.musique.as_deref() else { return ecrit("Rien ne joue", 36, 17, GRIS) };
+                    let gauche = x - large / 2;
+                    let (pochette, bord) = if m.pochette.is_empty() { (String::new(), gauche + 10) } else { (image(&m.pochette, gauche + 5, 5, 48, 7), gauche + 61) };
+                    let place = gauche + large - bord - 6;
+                    let ligne = |t: &str, y: u32, taille: u32, couleur: &str| {
+                        // Environ 0,56 fois la taille par lettre.
+                        let max = (place * 100 / (taille * 56)).max(3) as usize;
+                        let t: String = if t.chars().count() > max { t.chars().take(max - 1).chain(['…']).collect() } else { t.into() };
+                        format!(r#"<text x="{bord}" y="{y}" font-family="Segoe UI" font-size="{taille}" font-weight="700" fill="{couleur}">{}</text>"#, propre(&t))
+                    };
+                    let (petit, grand) = if large > 200 { (15, 18) } else { (11, 13) };
+                    pochette + &ligne(&m.titre, 27, grand, if m.joue { BLANC } else { GRIS }) + &ligne(&m.artiste, 46, petit, GRIS)
+                }
                 Contenu::Texte { texte } => ecrit(texte, 37, 24, BLANC),
             }
         })
@@ -127,6 +142,95 @@ pub fn ecran(deck: &ReglagesDeck, lieu: &Lieu, r: &Resume, h: Horloge) -> String
 
 /// Ce que la touche montre. `numero` évite que deux dégradés d'une même page se mélangent.
 pub fn touche(t: &Touche, r: &Resume, numero: usize, deck: &ReglagesDeck, lieu: &Lieu) -> String {
+    if t.style.est_simple() {
+        return simple(t, r, numero, deck, lieu);
+    }
+    let s = &t.style;
+    let svg = if s.symbole.is_empty() {
+        simple(t, r, numero, deck, lieu)
+    } else {
+        let (dossier, titre) = match &t.action {
+            Action::Deck { aller: Aller::Dossier { id } } => (true, deck.dossier(*id).map_or("", |d| &d.nom)),
+            _ => (false, ""),
+        };
+        let titre = if t.titre.is_empty() { titre } else { &t.titre };
+        // Sans titre, le dessin prend toute la touche.
+        let (milieu, cote) = match (titre.is_empty(), s.titre_en_haut) { (true, _) => (72.0, 88.0), (_, false) => (58.0, 72.0), _ => (90.0, 72.0) };
+        let encre = s.fond.map_or(ACCENT.into(), |f| f[0].hex());
+        let dessin = if dossier {
+            // Un dossier blanc, avec le dessin dedans.
+            let (x, y) = (72.0 - cote * 0.6, milieu - cote * 0.48);
+            let forme = format!(r#"<path transform="translate({x:.1} {y:.1}) scale({:.3})" d="M0 9Q0 0 9 0H34L45 11H91Q100 11 100 20V71Q100 80 91 80H9Q0 80 0 71Z" fill="{BLANC}"/>"#, cote * 0.012);
+            forme + &symbole(&s.symbole, 72.0, milieu + cote * 0.07, cote * 0.62, &encre)
+        } else {
+            symbole(&s.symbole, 72.0, milieu, cote, BLANC)
+        };
+        cadre(&(dessin + &nom(titre, 122)), false)
+    };
+    // Sur un fond de couleur, un dossier blanc se voit mieux que violet.
+    let svg = match (s.fond, &t.action) {
+        (Some(f), Action::Deck { aller: Aller::Dossier { .. } }) if s.symbole.is_empty() => svg.replace(&format!(r#"fill="{ACCENT}""#), &format!(r#"fill="{BLANC}""#)).replace(&format!(r#"stroke="{FOND}""#), &format!(r#"stroke="{}""#, f[0].hex())),
+        _ => svg,
+    };
+    habiller(svg, s, numero)
+}
+
+/// Le fond de couleur, et le titre en haut ou en bas, lisible sur n'importe quel fond.
+fn habiller(svg: String, s: &Style, numero: usize) -> String {
+    let mut svg = svg;
+    if let Some([a, b]) = s.fond {
+        let fond = format!(r#"<rect width="144" height="144" fill="{FOND}"/>"#);
+        let neuf = format!(r#"<defs><linearGradient id="f{numero}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{}"/><stop offset="1" stop-color="{}"/></linearGradient></defs><rect width="144" height="144" fill="url(#f{numero})"/>"#, a.hex(), b.hex());
+        svg = svg.replacen(&fond, &neuf, 1);
+        svg = svg.replace(r##"text-anchor="middle" fill="#ffffff">"##, r##"text-anchor="middle" fill="#ffffff" stroke="#000000" stroke-opacity="0.55" stroke-width="5" stroke-linejoin="round" paint-order="stroke">"##);
+    }
+    if s.titre_en_haut {
+        svg = svg.replace(r#"<text x="72" y="122""#, r#"<text x="72" y="32""#);
+    }
+    svg
+}
+
+/// Un emoji, ou une icône de `symboles`, centré en `x`, `y`.
+fn symbole(s: &str, x: f32, y: f32, cote: f32, couleur: &str) -> String {
+    match s.strip_prefix('@').and_then(crate::symboles::trace) {
+        Some(d) => format!(r#"<path transform="translate({:.1} {:.1}) scale({:.3})" d="{d}" fill="none" stroke="{couleur}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#, x - cote / 2.0, y - cote / 2.0, cote / 24.0),
+        None => format!(r#"<text x="{x:.1}" y="{:.1}" font-family="Segoe UI Emoji" font-size="{:.1}" text-anchor="middle">{}</text>"#, y + cote * 0.29, cote * 0.8, propre(s)),
+    }
+}
+
+fn image(adresse: &str, x: u32, y: u32, cote: u32, coin: u32) -> String {
+    format!(r#"<defs><clipPath id="p{x}"><rect x="{x}" y="{y}" width="{cote}" height="{cote}" rx="{coin}"/></clipPath></defs><image x="{x}" y="{y}" width="{cote}" height="{cote}" clip-path="url(#p{x})" href="{adresse}"/>"#)
+}
+
+fn spotify(faire: Faire, m: Option<&Morceau>, titre: &dyn Fn(&str) -> String) -> String {
+    const VERT: &str = "#1ed760";
+    let m = m.filter(|m| m.spotify);
+    let (joue, aleatoire, repete) = m.map_or((false, false, false), |m| (m.joue, m.aleatoire, m.repete));
+    let actif = |oui: bool| if oui { VERT } else { BLANC };
+    let vert = |d: &str| format!(r#"<path d="{d}" fill="{VERT}"/>"#);
+    let (triangle, barres) = ("M54 28L100 58L54 88Z", "M48 30H64V86H48ZM80 30H96V86H80Z");
+    cadre(
+        &match faire {
+            Faire::EnCours => match m {
+                Some(m) if !m.pochette.is_empty() => {
+                    let voile = if joue { String::new() } else { format!(r##"<rect width="144" height="144" fill="#000" fill-opacity="0.45"/><path d="{barres}" fill="{BLANC}"/>"##) };
+                    image(&m.pochette, 0, 0, 144, 0) + &voile + r##"<rect y="96" width="144" height="48" fill="#000" fill-opacity="0.62"/>"## + &titre(&m.titre)
+                }
+                Some(m) => vert(if joue { barres } else { triangle }) + &titre(&m.titre),
+                None => vert(triangle) + &titre("Spotify"),
+            },
+            Faire::LecturePause => vert(if joue { barres } else { triangle }) + &titre(if joue { "Pause" } else { "Lecture" }),
+            Faire::Suivant => vert("M40 30L82 58L40 86ZM88 30H102V86H88Z") + &titre("Suivant"),
+            Faire::Precedent => vert("M104 30L62 58L104 86ZM42 30H56V86H42Z") + &titre("Précédent"),
+            Faire::Aleatoire => trait_("M34 40H50L90 78H108M34 78H50L90 40H108M98 29L109 40L98 51M98 67L109 78L98 89", actif(aleatoire)) + &titre("Aléatoire"),
+            Faire::Repeter => trait_("M38 56V50Q38 38 50 38H104M94 27L105 38L94 49M106 62V68Q106 80 94 80H40M50 69L39 80L50 91", actif(repete)) + &titre("Répéter"),
+            Faire::Ouvrir => format!(r#"<circle cx="72" cy="56" r="34" fill="{VERT}"/>"#) + r##"<path d="M64 74V44L88 39V69M64 74A6 6 0 1 1 52 74A6 6 0 0 1 64 74ZM88 69A6 6 0 1 1 76 69A6 6 0 0 1 88 69Z" transform="translate(2 0)" fill="none" stroke="#0e0c14" stroke-width="6" stroke-linejoin="round"/>"## + &titre("Spotify"),
+        },
+        false,
+    )
+}
+
+fn simple(t: &Touche, r: &Resume, numero: usize, deck: &ReglagesDeck, lieu: &Lieu) -> String {
     let titre = |propose: &str| nom(if t.titre.is_empty() { propose } else { &t.titre }, 122);
     let vif = if r.allumees { "1" } else { "0.35" };
     let ambiance = |id: &str, suivante: bool| {
@@ -176,6 +280,7 @@ pub fn touche(t: &Touche, r: &Resume, numero: usize, deck: &ReglagesDeck, lieu: 
         Action::Normal | Action::Rien if t.titre.is_empty() => cadre("", false),
         Action::Normal | Action::Rien => cadre(&nom(&t.titre, 80), false),
         Action::Ambiance { id } => ambiance(id, false),
+        Action::Spotify { faire } => spotify(*faire, r.musique.as_deref(), &titre),
         Action::DeckEcran => {
             let carres: String = (0..6).map(|i| format!(r#"<rect x="{}" y="{}" width="20" height="20" rx="5"/>"#, 34 + i % 3 * 28, 34 + i / 3 * 28)).collect();
             cadre(&(format!(r#"<g fill="{ACCENT}">{carres}</g>"#) + &titre("À l'écran")), false)
@@ -225,6 +330,41 @@ fn nom_de_cible(cible: &str) -> String {
     }
     let hote = c.split_once("://").map_or(c, |(_, r)| r).split('/').next().unwrap_or(c).trim_start_matches("www.");
     hote.rsplit_once('.').map_or(hote, |(n, _)| n).to_string()
+}
+
+/// Une pochette d'album en tout petit, prête à poser dans un SVG. `None` : image illisible.
+pub fn miniature(octets: &[u8]) -> Option<String> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let genre = if octets.starts_with(&[0x89, b'P']) { "png" } else if octets.starts_with(&[0xff, 0xd8]) { "jpeg" } else { return None };
+    let adresse = format!("data:image/{genre};base64,{}", STANDARD.encode(octets));
+    let vue = |boite: &str| format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="{boite}"><image width="300" height="300" preserveAspectRatio="xMidYMid slice" href="{adresse}"/></svg>"#);
+    let entiere = rendre(&vue("0 0 300 300"), 96)?;
+    // Spotify entoure parfois la pochette de vide, avec son logo dessous : on ne garde qu'elle.
+    let vide = |x: u32, y: u32| entiere.pixel(x, y).is_none_or(|p| p.alpha() < 8);
+    if [20, 40, 60].iter().all(|y| vide(3, *y) && vide(92, *y)) {
+        return pochette(&vue("33 0 234 234"));
+    }
+    jpeg_en_ligne(&entiere)
+}
+
+/// Un SVG carré, en petit JPEG.
+pub(crate) fn pochette(svg: &str) -> Option<String> {
+    jpeg_en_ligne(&rendre(svg, 96)?)
+}
+
+fn rendre(svg: &str, cote: u32) -> Option<tiny_skia::Pixmap> {
+    let arbre = usvg::Tree::from_str(svg, &usvg::Options::default(), &usvg::Resolvers::default()).ok()?;
+    let e = cote as f32 / arbre.size().width();
+    let mut p = tiny_skia::Pixmap::new(cote, cote)?;
+    resvg::render(&arbre, tiny_skia::Transform::from_scale(e, e), &mut p.as_mut());
+    Some(p)
+}
+
+fn jpeg_en_ligne(p: &tiny_skia::Pixmap) -> Option<String> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let mut v = Vec::new();
+    jpeg_encoder::Encoder::new(&mut v, 88).encode(p.data(), p.width() as u16, p.height() as u16, jpeg_encoder::ColorType::Rgba).ok()?;
+    Some(format!("data:image/jpeg;base64,{}", STANDARD.encode(v)))
 }
 
 /// Les mesures du Stream Deck à l'écran, en pixels.
@@ -329,6 +469,8 @@ impl Peintre {
             if let Some(f) = ["segoeuib.ttf", "arialbd.ttf"].iter().find_map(|n| std::fs::read(dossier.join(n)).ok()) {
                 db.load_font_data(f);
             }
+            // Celle des emojis pèse 12 Mo : laissée sur le disque, lue seulement si on s'en sert.
+            let _ = db.load_font_file(dossier.join("seguiemj.ttf"));
             db
         });
         Peintre { polices, options: usvg::Options { font_family: "Segoe UI".into(), ..Default::default() } }
@@ -378,6 +520,7 @@ impl Peintre {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::couleur::Rgb;
     use crate::commandes::{Coeur, Reglages};
     use crate::streamdeck::MODELES;
 
@@ -385,7 +528,7 @@ mod tests {
         Coeur::demo(Reglages::default()).resumer()
     }
     fn t(action: Action, titre: &str) -> Touche {
-        Touche { action, titre: titre.into() }
+        Touche { action, titre: titre.into(), style: Default::default() }
     }
 
     #[test]
@@ -398,6 +541,7 @@ mod tests {
             Action::LuminositePlus, Action::LuminositeMoins, Action::VitessePlus, Action::VitesseMoins, Action::VitesseSuivante, Action::Precision,
             Action::Media { media: Media::Muet }, Action::Clic { clic: Clic::Double }, Action::Ouvrir { cible: piege.into() }, Action::Texte { texte: piege.into() },
             Action::Touches { touches: vec![], nom: "Ctrl + Maj + <".into() }, Action::Macro { etapes: vec![], repeter: false },
+            Action::Spotify { faire: Faire::EnCours }, Action::Spotify { faire: Faire::LecturePause }, Action::Spotify { faire: Faire::Aleatoire }, Action::Spotify { faire: Faire::Repeter }, Action::Spotify { faire: Faire::Ouvrir }, Action::DeckEcran,
             aller(Aller::Dossier { id: 1 }), aller(Aller::Retour), aller(Aller::PageSuivante), aller(Aller::PagePrecedente), aller(Aller::Page { numero: 1 }), aller(Aller::Page { numero: 0 }), aller(Aller::Numero),
         ];
         for a in actions {
@@ -431,7 +575,7 @@ mod tests {
         let d = |a: Contenu, b: Contenu| ecran(&ReglagesDeck { ecran: [a, b], ..Default::default() }, &Lieu::default(), &r, h);
         assert!(d(Heure, Date).contains(">07:05<") && d(Heure, Date).contains(">dim. 27 déc.<") && d(Page, Rien).contains(">Page 1<"));
         assert!(!d(Rien, Heure).contains("M124"));
-        for c in [Heure, Date, Page, Batterie, Ambiance, Rien, Texte { texte: "<b>&\"très long texte é☃".into() }] {
+        for c in [Heure, Date, Page, Batterie, Ambiance, Rien, Musique, Texte { texte: "<b>&\"très long texte é☃".into() }] {
             for autre in [Rien, Heure] {
                 assert!(p.jpeg_ecran(&d(c.clone(), autre), (248, 58)).unwrap().starts_with(&[0xff, 0xd8]));
             }
@@ -449,6 +593,41 @@ mod tests {
         assert_eq!((normal.len(), normal[3]), (417 * 219 * 4, 0), "le coin est transparent");
         assert_ne!(p.panneau(&svg, &g, 2).unwrap(), normal);
         assert_eq!(p.panneau(&svg, &g, 0).unwrap(), normal);
+    }
+
+    #[test]
+    fn les_emojis_les_icones_et_les_fonds_se_voient() {
+        let (r, p, d) = (resume(), Peintre::nouveau(), ReglagesDeck::default());
+        let couleurs = |symbole: &str, fond| {
+            let t = Touche { action: Action::Lumieres, titre: String::new(), style: Style { fond, symbole: symbole.into(), titre_en_haut: false } };
+            let px = p.pixels(&touche(&t, &r, 0, &d, &Lieu::default()), &MODELES[1]).unwrap();
+            // Des pixels vraiment jaunes, vraiment blancs.
+            (px.pixels().iter().filter(|c| c.red() > 200 && c.green() > 150 && c.blue() < 120).count(), px.pixels().iter().filter(|c| c.red() > 240 && c.blue() > 240).count())
+        };
+        assert!(couleurs("😀", None).0 > 300, "l'emoji est en couleur : {:?}", couleurs("😀", None));
+        assert!(couleurs("@Maison", None).1 > 100);
+        assert!(couleurs("@Maison", Some([Rgb(255, 200, 0); 2])).0 > 5000);
+        assert!(crate::symboles::SYMBOLES.iter().all(|(n, _)| couleurs(&format!("@{n}"), None).1 > 40));
+    }
+
+    #[test]
+    fn une_pochette_devient_toute_petite() {
+        let grande = |vide: bool| {
+            let mut p = tiny_skia::Pixmap::new(300, 300).unwrap();
+            let rouge = tiny_skia::Paint { shader: tiny_skia::Shader::SolidColor(tiny_skia::Color::from_rgba8(255, 0, 0, 255)), ..Default::default() };
+            let zone = if vide { tiny_skia::Rect::from_xywh(33.0, 0.0, 234.0, 234.0) } else { tiny_skia::Rect::from_xywh(0.0, 0.0, 300.0, 300.0) };
+            p.fill_rect(zone.unwrap(), &rouge, tiny_skia::Transform::identity(), None);
+            p.encode_png().unwrap()
+        };
+        for vide in [false, true] {
+            let m = miniature(&grande(vide)).unwrap();
+            assert!(m.len() < 8000);
+            let vue = rendre(&format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96">{}</svg>"#, image(&m, 0, 0, 96, 0)), 96).unwrap();
+            for (x, y) in [(3, 3), (92, 92), (48, 48)] {
+                assert!(vue.pixel(x, y).unwrap().red() > 230, "bord vide enlevé : {vide}");
+            }
+        }
+        assert!(miniature(b"pas une image").is_none());
     }
 
     #[test]

@@ -15,7 +15,8 @@ Fait = dans CinnaSync. Le reste est à faire, dans l'ordre des lots.
 ## Lot 2 : l'apparence
 - [ ] Ses propres images : PNG, JPEG, GIF, BMP, WEBP, animées aussi ; icône du programme
 - [ ] Titre : police, taille, style, couleur, haut / milieu / bas, caché
-- [ ] Une image par état ; bibliothèque d'icônes
+- [x] 0.12.0 : icônes, emojis, fonds en dégradé, titre en haut ou en bas
+- [ ] Une image par état
 - [ ] Image de fond étalée sur les touches, par page ; écran de veille (image, GIF)
 
 ## Lot 3 : les actions
@@ -38,7 +39,8 @@ Fait = dans CinnaSync. Le reste est à faire, dans l'ordre des lots.
 
 ## Lot 6 : au-delà
 - [x] 0.11.0 : Stream Deck virtuel à l'écran, ouvert par le bouton Stream Deck de la Nightsword v2
-- [ ] Extensions (volume par programme, OBS, Spotify, Discord, météo, horloge…)
+- [x] 0.12.0 : Spotify (lecture en cours avec pochette, commandes), touche et petit écran du Neo
+- [ ] Extensions (volume par programme, OBS, Discord, météo, horloge…)
 
 ## Les extensions de la boutique d'Elgato
 Une extension est un programme à part (Node.js 24 ou 26, ou un exe) lancé avec `-port -pluginUUID -registerEvent -info` ; elle parle par WebSocket sur `127.0.0.1`.

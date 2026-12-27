@@ -4,6 +4,7 @@
 //! si la souris disparaît : aucune touche ne reste coincée.
 
 use crate::commandes::Commande;
+use crate::musique::Faire;
 use crate::reglages_souris::{Action, Aller, Clic, Etape, Media};
 use crate::touches;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -23,6 +24,9 @@ pub trait Sortie: Send + Sync + 'static {
     fn ouvrir(&self, cible: &str);
     fn commande(&self, c: Commande);
     fn precision(&self, active: bool);
+    fn spotify(&self, f: Faire) {
+        crate::musique::faire(f);
+    }
 }
 
 struct Tache {
@@ -125,6 +129,7 @@ impl Boutons {
             }
             Action::Deck { aller: Aller::Numero } => {}
             Action::Deck { aller } => s.commande(Commande::NaviguerStreamDeck { aller: *aller }),
+            Action::Spotify { faire } => s.spotify(*faire),
             Action::DeckEcran => s.commande(Commande::BasculerDeckEcran { visible: None }),
             Action::Texte { texte } => self.lancer(vec![Etape::Texte { texte: texte.clone() }], None),
             Action::Macro { etapes, repeter } => {
@@ -220,7 +225,7 @@ impl Sortie for Windows {
     }
 }
 
-fn ouvrir(cible: &str) {
+pub(crate) fn ouvrir(cible: &str) {
     use windows_sys::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;

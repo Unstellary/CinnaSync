@@ -153,7 +153,7 @@ mod tests {
     fn les_touches_agissent_et_les_pages_tournent() {
         let (tx, rx) = channel();
         let mut v = Virtuel::nouveau(Some(tx));
-        let page = |a| Page { touches: [(0, Touche { action: a, titre: String::new() })].into(), ..Default::default() };
+        let page = |a| Page { touches: [(0, Touche { action: a, titre: String::new(), style: Default::default() })].into(), ..Default::default() };
         let r = ReglagesDeck { pilote: true, pages: vec![page(Action::Deck { aller: Aller::PageSuivante }), page(Action::Lumieres)], ..Default::default() };
         let mut f = Forme::default();
         let resume = Coeur::demo(Reglages::default()).resumer();

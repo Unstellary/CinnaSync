@@ -19,7 +19,7 @@ const INDEX_HTML: &str = include_str!("../web/index.html");
 static PHOTOS: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/photos.rs"));
 /// De quoi envoyer onze boutons avec de longues macros.
 const MAX_BODY: usize = 256 * 1024;
-const CSP: &str = "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'";
+const CSP: &str = "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:";
 
 type Reply = Response<Cow<'static, [u8]>>;
 
@@ -50,7 +50,8 @@ pub fn demarrer(reglages: Reglages, demo: bool) -> bool {
     });
     // Garde la souris en couleurs quand la fenêtre est fermée.
     fil("rythme", || loop {
-        let Some(attente) = COEUR.lock().unwrap().as_mut().map(Coeur::battre) else { return };
+        let Some((attente, panneau)) = COEUR.lock().unwrap().as_mut().map(|c| (c.battre(), c.panneau())) else { return };
+        virtuel::suivre(panneau);
         std::thread::sleep(attente);
     });
     demo
