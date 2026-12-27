@@ -114,7 +114,7 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
 .editeur { position: sticky; top: 0; border: 1px solid var(--trait); border-radius: 12px; padding: 14px 16px; background: var(--carte); }
 #sd-grille { display: grid; gap: 10px; background: #0a090f; border: 1px solid var(--trait); border-radius: 18px; padding: 16px; margin: 12px 0; width: fit-content; max-width: 100%; }
 #sd-grille button { padding: 0; border: 2px solid transparent; border-radius: 14px; background: none; overflow: hidden; aspect-ratio: 1; max-width: 92px; } #sd-grille svg { display: block; width: 100%; height: auto; }
-#sd-grille button[aria-pressed=true] { border-color: var(--accent); } #sd-grille button.appuyee { transform: scale(.93); }
+#sd-grille button[aria-pressed=true] { border-color: var(--accent); } #sd-grille button.appuyee { transform: scale(.93); } #sd-grille button.dessus-de { border-color: var(--texte); }
 #sd-elgato { margin-top: 24px; } #sd-elgato summary { cursor: pointer; color: var(--doux); }
 .editeur > select, .editeur > .champ { width: 100%; margin-top: 10px; }
 .capture { display: block; width: 100%; margin-top: 10px; padding: 16px 10px; border: 1px dashed var(--survol); border-radius: 10px; background: var(--carte-2); text-align: center; }
@@ -204,6 +204,7 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
     <div class="carte" id="sd-carte"><div><b id="sd-titre"></b><p id="sd-texte" role="status"></p></div><button class="bouton" id="sd-bouton"></button></div>
     <div id="sd-natif" style="margin-top:12px" hidden>
       <div class="rangee"><div class="large">Luminosité des touches</div><input type="range" id="sd-lum" min="5" max="100" step="5" style="width:180px" aria-label="Luminosité des touches"><span id="sd-lum-valeur" style="width:46px;text-align:right"></span></div>
+      <div class="serre" id="sd-pages" style="margin-top:14px"></div>
       <div id="sd-grille"></div>
       <div class="editeur" id="sd-editeur"></div>
     </div>
@@ -735,6 +736,7 @@ function resume(a, i, souris) {
   switch (a.type) {
     case "normal": return !souris ? "Rien de plus" : NORMAUX[i] || "Son rôle normal";
     case "touches": return a.nom;
+    case "deck": return dans(ALLER, a.aller.vers) + (a.aller.numero ? " " + a.aller.numero : "");
     case "media": return dans(MEDIAS, a.media);
     case "clic": return dans(CLICS, a.clic);
     case "ambiance": return "Ambiance " + ((etat.ambiances.find((x) => x.id === a.id) || {}).nom || "inconnue");
@@ -1066,16 +1068,88 @@ setInterval(() => { if (!document.hidden && (!$("ram").hidden || !$("ram-auto-ra
 parlerRam("etat");
 
 // ---------------------------------------------------------------- Stream Deck
-let toucheChoisie = 0, brouillonDeck = null, deckVu = "", grilleVue = "", sdGlisse = false;
+let toucheChoisie = 0, brouillonDeck = null, deckVu = "", grilleVue = "", pagesVues = "", sdGlisse = false, sdCopie = null, sdTire = null;
+const ALLER = [["dossier", "Dossier"], ["retour", "Retour"], ["page-suivante", "Page suivante"], ["page-precedente", "Page précédente"], ["page", "Aller à la page"], ["numero", "Montrer le numéro de la page"]];
 function reglerDeck(f) {
   const reglages = structuredClone(etat.reglages.stream_deck);
   f(reglages);
   return commander({ commande: "regler-stream-deck", reglages });
 }
+const naviguer = (aller) => { brouillonDeck = null; return commander({ commande: "naviguer-stream-deck", aller }); };
+/** La page ou le dossier affiché. */
+const iciDeck = (r) => { const { page, chemin } = etat.stream_deck.lieu; return (chemin.length && r.dossiers.find((d) => d.id === chemin.at(-1))) || r.pages[page]; };
+const nomDePage = (r, i) => r.pages[i].nom || "Page " + (i + 1);
+const estRetour = (i) => i === 0 && etat.stream_deck.lieu.chemin.length > 0;
+/** Là où est rangée une touche : la page affichée, sinon les épinglées. */
+const rangementDe = (r, i) => { const ici = iciDeck(r).touches; return ici[i] || !r.epinglees[i] ? ici : r.epinglees; };
+const dossierDe = (t) => (t && t.action.type === "deck" && t.action.aller.vers === "dossier" ? t.action.aller.id : 0);
+/** Une touche et tout ce que son dossier contient, pour la recopier ailleurs. */
+function copierTouche(r, t, vus = []) {
+  const id = dossierDe(t), d = id && !vus.includes(id) && r.dossiers.find((d) => d.id === id);
+  return { touche: structuredClone(t), dedans: d ? { nom: d.nom, touches: Object.entries(d.touches).map(([i, x]) => [i, copierTouche(r, x, [...vus, id])]) } : null };
+}
+function collerTouche(r, { touche, dedans }) {
+  const t = structuredClone(touche);
+  if (dedans) {
+    // Un nouveau dossier : changer la copie ne change pas l'original.
+    const d = nouveauDossier(r, dedans.nom);
+    t.action.aller.id = d.id;
+    for (const [i, x] of dedans.touches) d.touches[i] = collerTouche(r, x);
+  }
+  return t;
+}
+function nouveauDossier(r, nom) {
+  const d = { id: Math.max(0, ...r.dossiers.map((d) => d.id)) + 1, nom, touches: {} };
+  r.dossiers.push(d);
+  return d;
+}
+/** Échange deux touches : rien ne se perd, même en lâchant sur une touche prise. */
+function deplacerTouche(de, vers) {
+  if (de === vers || estRetour(de) || estRetour(vers)) return;
+  toucheChoisie = vers; brouillonDeck = null;
+  reglerDeck((r) => { const s = rangementDe(r, de), a = s[de], b = s[vers]; if (!a) return; s[vers] = a; if (b) s[de] = b; else delete s[de]; });
+}
+function toucheDeck(i) {
+  return el("button", {
+    draggable: true,
+    onclick: () => { toucheChoisie = i; brouillonDeck = null; remplirDeck(etat); },
+    ondblclick: () => { const r = etat.reglages.stream_deck, id = dossierDe(rangementDe(r, i)[i]); if (estRetour(i)) naviguer({ vers: "retour" }); else if (id) naviguer({ vers: "dossier", id }); },
+    ondragstart: (ev) => { if (estRetour(i) || !rangementDe(etat.reglages.stream_deck, i)[i]) return ev.preventDefault(); sdTire = i; ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", ""); },
+    ondragover: (ev) => { if (sdTire == null || estRetour(i)) return; ev.preventDefault(); ev.currentTarget.classList.add("dessus-de"); },
+    ondragleave: (ev) => ev.currentTarget.classList.remove("dessus-de"),
+    ondrop: (ev) => { ev.preventDefault(); ev.currentTarget.classList.remove("dessus-de"); if (sdTire != null) deplacerTouche(sdTire, i); sdTire = null; },
+    ondragend: () => { sdTire = null; },
+    onkeydown: (ev) => {
+      const c = ev.key.toLowerCase();
+      if (ev.ctrlKey && c === "c") copierIci(i); else if (ev.ctrlKey && c === "v") collerIci(i); else if (c === "delete") viderIci(i); else return;
+      ev.preventDefault();
+    },
+  });
+}
+function copierIci(i) { const r = etat.reglages.stream_deck, t = !estRetour(i) && rangementDe(r, i)[i]; if (t) { sdCopie = copierTouche(r, t); deckVu = ""; remplirDeck(etat); } }
+function collerIci(i) { if (sdCopie && !estRetour(i)) { brouillonDeck = null; reglerDeck((r) => { rangementDe(r, i)[i] = collerTouche(r, sdCopie); }); } }
+function viderIci(i) { if (!estRetour(i)) { brouillonDeck = null; reglerDeck((r) => { delete rangementDe(r, i)[i]; }); } }
+/** Les pages, ou le chemin jusqu'au dossier ouvert. */
+function remplirPages(r, { page, chemin }) {
+  const cle = JSON.stringify([r.pages.map((p) => p.nom), r.dossiers.map((d) => [d.id, d.nom]), page, chemin]);
+  if (cle === pagesVues || (document.activeElement && document.activeElement.id === "sd-nom-page")) return;
+  pagesVues = cle;
+  const nom = el("input", { id: "sd-nom-page", className: "champ", style: "width:170px", maxLength: 24, value: iciDeck(r).nom, placeholder: chemin.length ? "Nom du dossier" : "Nom de la page", "aria-label": chemin.length ? "Nom du dossier" : "Nom de la page", spellcheck: false, onchange: (ev) => { const v = ev.target.value.trim(); ev.target.blur(); reglerDeck((r) => { iciDeck(r).nom = v; }); } });
+  const puce = (texte, actif, onclick) => el("button", { className: "puce", "aria-pressed": actif, onclick }, texte);
+  $("sd-pages").replaceChildren(...(chemin.length ? [
+    puce(nomDePage(r, page), false, () => naviguer({ vers: "page", numero: page + 1 })),
+    ...chemin.flatMap((id, i) => ["›", puce((r.dossiers.find((d) => d.id === id) || {}).nom || "Dossier", i === chemin.length - 1, () => naviguer({ vers: "dossier", id }))]), nom,
+  ] : [
+    ...r.pages.map((_, i) => puce(nomDePage(r, i), i === page, () => naviguer({ vers: "page", numero: i + 1 }))),
+    r.pages.length < 20 ? el("button", { className: "puce", title: "Ajouter une page", "aria-label": "Ajouter une page", onclick: async () => { const n = r.pages.length + 1; await reglerDeck((r) => { r.pages.push({ nom: "", touches: {} }); }); naviguer({ vers: "page", numero: n }); } }, "+") : null,
+    nom,
+    r.pages.length > 1 ? el("button", { className: "bouton petit", onclick: () => reglerDeck((r) => { r.pages.splice(page, 1); }) }, "Supprimer la page") : null,
+  ].filter(Boolean)));
+}
 const DECK = {
   absent: ["Aucun Stream Deck", "Branche-le en USB : il apparaît ici tout seul."],
   pret: ["", "CinnaSync peut s'en occuper directement. Ferme d'abord l'appli Stream Deck d'Elgato."],
-  connecte: ["", "Clique sur une touche pour choisir ce qu'elle fait."],
+  connecte: ["", "Clique sur une touche pour choisir ce qu'elle fait. Glisse-la pour la déplacer."],
   probleme: ["", ""],
 };
 function remplirDeck(e) {
@@ -1094,25 +1168,42 @@ function remplirDeck(e) {
   if (grilleVue !== forme) {
     grilleVue = forme; toucheChoisie = Math.min(toucheChoisie, d.dessins.length - 1);
     g.style.gridTemplateColumns = `repeat(${d.colonnes}, minmax(0, 92px))`;
-    g.replaceChildren(...d.dessins.map((_, i) => el("button", { onclick: () => { toucheChoisie = i; brouillonDeck = null; remplirDeck(etat); } })));
+    g.replaceChildren(...d.dessins.map((_, i) => toucheDeck(i)));
   }
+  remplirPages(r, d.lieu);
   d.dessins.forEach((svg, i) => {
-    const b = g.children[i], t = r.touches[i];
+    const b = g.children[i], t = estRetour(i) ? { titre: "Retour" } : rangementDe(r, i)[i];
     if (b.vu !== svg) { b.vu = svg; b.innerHTML = svg; }
     b.setAttribute("aria-pressed", i === toucheChoisie);
     b.setAttribute("aria-label", `Touche ${i + 1} : ` + (t ? t.titre || resume(t.action, i, false) : "vide"));
     b.classList.toggle("appuyee", Math.floor(d.appuis / 2 ** i) % 2 === 1);
   });
-  const cle = JSON.stringify([toucheChoisie, brouillonDeck, r.touches[toucheChoisie], e.reglages.sans_icue]);
+  const i = toucheChoisie, t = rangementDe(r, i)[i] || { action: { type: "normal" }, titre: "" }, a = brouillonDeck || t.action, epinglee = t === r.epinglees[i];
+  const cle = JSON.stringify([i, brouillonDeck, t, epinglee, d.lieu, r.pages.map((p) => p.nom), r.dossiers.map((d) => d.nom), !!sdCopie, e.reglages.sans_icue]);
   if (cle === deckVu || capture) return;
   deckVu = cle;
-  const i = toucheChoisie, t = r.touches[i] || { action: { type: "normal" }, titre: "" }, a = brouillonDeck || t.action;
-  const envoyer = (action) => { brouillonDeck = null; return reglerDeck((r) => { if (action.type === "normal") delete r.touches[i]; else r.touches[i] = { action, titre: t.titre || "" }; }); };
+  if (estRetour(i)) {
+    $("sd-editeur").replaceChildren(el("h3", {}, "Touche 1"), el("p", {}, "Dans un dossier, cette touche ramène toujours en arrière."), el("div", { className: "serre" }, el("button", { className: "bouton petit", onclick: () => naviguer({ vers: "retour" }) }, "Sortir du dossier")));
+    return;
+  }
+  const existe = t.action.type !== "normal", id = dossierDe({ action: a });
+  const envoyer = (action) => { brouillonDeck = null; return action.type === "normal" ? viderIci(i) : reglerDeck((r) => { rangementDe(r, i)[i] = { action, titre: t.titre || "" }; }); };
   const garder = (action) => { brouillonDeck = action; remplirDeck(etat); };
-  $("sd-editeur").replaceChildren(el("h3", {}, "Touche " + (i + 1)),
-    choix(TYPES.filter(([t]) => t !== "rien").map(([t, n]) => [t, t === "normal" ? "Vide" : n]), familleDe(a), (t) => (DEPART[t] ? envoyer(DEPART[t]) : garder(VIDES[t])), "Ce que fait cette touche"),
-    ...(a.type === "normal" ? [] : editeur(a, i, envoyer, garder, false)),
-    ...(brouillonDeck || !r.touches[i] ? [] : [el("input", { className: "champ", value: t.titre || "", maxLength: 24, placeholder: "Nom affiché (facultatif)", "aria-label": "Nom affiché", spellcheck: false, onchange: (ev) => reglerDeck((r) => { r.touches[i].titre = ev.target.value.trim(); }) })]));
+  const famille = a.type === "deck" ? (id ? "dossier" : "pages") : familleDe(a);
+  const changer = (f) => f === "dossier" ? (brouillonDeck = null, reglerDeck((r) => { const s = rangementDe(r, i); s[i] = { action: { type: "deck", aller: { vers: "dossier", id: nouveauDossier(r, "").id } }, titre: "" }; }))
+    : f === "pages" ? envoyer({ type: "deck", aller: { vers: "page-suivante" } }) : DEPART[f] ? envoyer(DEPART[f]) : garder(VIDES[f]);
+  const deck = !id ? [choix(ALLER.filter(([v]) => v !== "dossier" && v !== "retour"), a.aller?.vers, (vers) => envoyer({ type: "deck", aller: vers === "page" ? { vers, numero: 1 } : { vers } }), "Où aller"),
+    a.aller?.vers === "page" ? choix(r.pages.map((_, n) => [String(n + 1), nomDePage(r, n)]), String(a.aller.numero), (n) => envoyer({ type: "deck", aller: { vers: "page", numero: +n } }), "Quelle page") : null]
+    : [el("div", { className: "serre" }, el("button", { className: "bouton petit fort", onclick: () => naviguer({ vers: "dossier", id }) }, "Ouvrir le dossier")), el("p", {}, "Un double-clic sur la touche l'ouvre aussi. Son nom se change une fois dedans.")];
+  $("sd-editeur").replaceChildren(...[el("h3", {}, "Touche " + (i + 1)),
+    choix([...TYPES.filter(([t]) => t !== "rien").map(([t, n]) => [t, t === "normal" ? "Vide" : n]), ["dossier", "Dossier"], ["pages", "Pages"]], famille, changer, "Ce que fait cette touche"),
+    ...(a.type === "normal" ? [] : a.type === "deck" ? deck : editeur(a, i, envoyer, garder, false)),
+    brouillonDeck || !existe || id ? null : el("input", { className: "champ", value: t.titre || "", maxLength: 24, placeholder: "Nom affiché (facultatif)", "aria-label": "Nom affiché", spellcheck: false, onchange: (ev) => reglerDeck((r) => { rangementDe(r, i)[i].titre = ev.target.value.trim(); }) }),
+    brouillonDeck || !(existe || sdCopie) ? null : el("div", { className: "serre" },
+      existe ? el("button", { className: "puce", "aria-pressed": epinglee, title: "Elle reste là quand tu changes de page", onclick: () => reglerDeck((r) => { const ici = iciDeck(r).touches; if (epinglee) { ici[i] = r.epinglees[i]; delete r.epinglees[i]; } else { r.epinglees[i] = ici[i]; delete ici[i]; } }) }, "Sur toutes les pages") : null,
+      existe ? el("button", { className: "bouton petit", onclick: () => copierIci(i) }, "Copier") : null,
+      sdCopie ? el("button", { className: "bouton petit", onclick: () => collerIci(i) }, "Coller") : null,
+      existe ? el("button", { className: "bouton petit", onclick: () => viderIci(i) }, "Vider") : null)].filter(Boolean));
 }
 $("sd-bouton").onclick = () => { brouillonDeck = null; commander({ commande: "piloter-stream-deck", actif: !etat.reglages.stream_deck.pilote }); };
 $("sd-lum").oninput = () => { sdGlisse = true; $("sd-lum-valeur").textContent = $("sd-lum").value + " %"; $("sd-lum").style.setProperty("--v", $("sd-lum").value + "%"); reglerDeck((r) => { r.luminosite = +$("sd-lum").value; }); };
