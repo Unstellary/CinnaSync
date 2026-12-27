@@ -49,4 +49,5 @@ pub mod rgb;
 pub mod souris;
 pub mod streamdeck;
 pub mod touches;
+pub mod virtuel;
 pub mod touches_g;

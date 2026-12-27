@@ -7,6 +7,7 @@
 use crate::actions::{Boutons, Sortie, Windows};
 use crate::commandes::{Commande, Resume};
 use crate::reglages_souris::{Aller, Clic, Media};
+use crate::couleur::Rgb;
 use crate::dessin::{self, Horloge, Peintre};
 use crate::hid::{self, Interface};
 use crate::lien::{Hid, Panne};
@@ -56,6 +57,8 @@ pub struct VueDeck {
     pub lieu: Lieu,
     /// Le dessin du petit écran, en SVG. Vide si ce modèle n'en a pas.
     pub ecran: String,
+    /// La lumière des capteurs du Neo, à cet instant.
+    pub capteurs: Vec<Rgb>,
 }
 
 struct Partage {
@@ -67,6 +70,7 @@ struct Partage {
     reglages: ReglagesDeck,
     lieu: Lieu,
     ecran: String,
+    capteurs: Vec<Rgb>,
 }
 
 enum Ordre {
@@ -92,13 +96,35 @@ pub fn rendre_en_urgence() {
 }
 
 fn partage(situation: Situation, modele: Option<&'static Modele>) -> Arc<Mutex<Partage>> {
-    Arc::new(Mutex::new(Partage { situation, message: String::new(), modele, dessins: Vec::new(), appuis: 0, reglages: ReglagesDeck::default(), lieu: Lieu::default(), ecran: String::new() }))
+    Arc::new(Mutex::new(Partage { situation, message: String::new(), modele, dessins: Vec::new(), appuis: 0, reglages: ReglagesDeck::default(), lieu: Lieu::default(), ecran: String::new(), capteurs: Vec::new() }))
 }
 
 impl Deck {
     /// Un faux Neo, le modèle de Luc, qui se règle comme un vrai.
     pub fn demo() -> Deck {
         Deck { partage: partage(Situation::Pret, Some(&MODELES[2])), ordres: None }
+    }
+
+    /// Celui qui n'existe qu'à l'écran (voir `virtuel`) : pas de fil, pas d'appareil.
+    pub(crate) fn a_l_ecran() -> Deck {
+        Deck { partage: partage(Situation::Connecte, None), ordres: None }
+    }
+
+    pub(crate) fn changer_modele(&self, m: &'static Modele) {
+        self.partage.lock().unwrap().modele = Some(m);
+    }
+
+    pub(crate) fn appuyer(&self, masque: u64) {
+        self.partage.lock().unwrap().appuis = masque;
+    }
+
+    pub(crate) fn actions(&self) -> Vec<crate::reglages_souris::Action> {
+        let p = self.partage.lock().unwrap();
+        p.reglages.actions(&p.lieu, MAX_TOUCHES)
+    }
+
+    pub(crate) fn boutons(&self, commandes: Sender<Commande>) -> Boutons {
+        boutons(commandes, &self.partage)
     }
 
     pub fn demarrer(commandes: Sender<Commande>) -> Deck {
@@ -126,6 +152,16 @@ impl Deck {
         p.ecran = if r.pilote && p.modele.is_some_and(|m| m.ecran.is_some()) { dessin::ecran(r, &p.lieu, resume, Horloge::maintenant()) } else { String::new() };
     }
 
+    /// Combien de capteurs à éclairer : 0 si l'appareil n'en a pas ou n'est pas à nous.
+    pub fn capteurs(&self) -> usize {
+        let p = self.partage.lock().unwrap();
+        p.modele.filter(|_| p.reglages.pilote).map_or(0, |m| m.capteurs as usize)
+    }
+
+    pub fn eclairer(&self, couleurs: Vec<Rgb>) {
+        self.partage.lock().unwrap().capteurs = couleurs;
+    }
+
     pub fn naviguer(&self, aller: Aller, r: &ReglagesDeck) {
         self.partage.lock().unwrap().lieu.aller(aller, r);
     }
@@ -142,6 +178,7 @@ impl Deck {
             appuis: p.appuis,
             lieu: p.lieu.clone(),
             ecran: p.ecran.clone(),
+            capteurs: p.capteurs.clone(),
         }
     }
 
@@ -204,6 +241,12 @@ impl Sortie for SortieDeck {
     }
 }
 
+fn boutons(commandes: Sender<Commande>, partage: &Arc<Mutex<Partage>>) -> Boutons {
+    let precision = commandes.clone();
+    let windows = Windows { commandes, precision: Box::new(move |active| drop(precision.send(Commande::Precision { active }))) };
+    Boutons::nouveaux(Arc::new(SortieDeck { windows, partage: partage.clone() }), MAX_TOUCHES, false)
+}
+
 // ------------------------------------------------------------------ le fil
 
 struct Ouvert {
@@ -215,6 +258,8 @@ struct Ouvert {
     ecran_montre: String,
     /// Les capteurs touchés, un bit chacun.
     capteurs: u64,
+    /// Leur couleur, telle qu'envoyée.
+    lueurs: Vec<Rgb>,
     luminosite: Option<u8>,
     /// Les réglages et l'endroit dont les actions sont en place.
     en_place: Option<(ReglagesDeck, Lieu)>,
@@ -317,15 +362,14 @@ impl Fil {
     }
 
     fn prendre(&mut self, tuyau: Box<dyn Tuyau>, modele: &'static Modele) {
-        let precision = self.commandes.clone();
-        let sortie = Windows { commandes: self.commandes.clone(), precision: Box::new(move |active| drop(precision.send(Commande::Precision { active }))) };
         self.ouvert = Some(Ouvert {
             tuyau,
             modele,
-            boutons: Boutons::nouveaux(Arc::new(SortieDeck { windows: sortie, partage: self.partage.clone() }), MAX_TOUCHES, false),
+            boutons: boutons(self.commandes.clone(), &self.partage),
             montre: vec![None; modele.touches()],
             ecran_montre: String::new(),
             capteurs: 0,
+            lueurs: Vec::new(),
             luminosite: None,
             en_place: None,
         });
@@ -379,6 +423,13 @@ impl Ouvert {
             }
             self.en_place = Some((r, lieu));
         }
+        let lueurs = partage.lock().unwrap().capteurs.clone();
+        for (i, c) in lueurs.iter().enumerate().take(self.modele.capteurs as usize) {
+            if self.lueurs.get(i) != Some(c) {
+                self.tuyau.regler(&streamdeck::couleur_capteur(self.modele, i, *c))?;
+            }
+        }
+        self.lueurs = lueurs;
         for (i, (d, m)) in dessins.into_iter().zip(&mut self.montre).enumerate() {
             if m.as_ref() == Some(&d) {
                 continue;
@@ -539,6 +590,14 @@ mod tests {
         };
         assert_eq!([touche(&mut fil, &[9]), touche(&mut fil, &[9]), touche(&mut fil, &[8]), touche(&mut fil, &[8]), touche(&mut fil, &[8])], [1, 2, 1, 0, 2]);
         assert_eq!(rx.try_iter().count(), 0);
+        // Leur lumière n'est renvoyée que si elle change.
+        carnet.lock().unwrap().reglages.clear();
+        deck.eclairer(vec![Rgb(1, 2, 3), Rgb(4, 5, 6)]);
+        fil.tour();
+        deck.eclairer(vec![Rgb(1, 2, 3), Rgb(4, 5, 7)]);
+        fil.tour();
+        fil.tour();
+        assert_eq!(carnet.lock().unwrap().reglages, [[3, 6, 8], [3, 6, 9], [3, 6, 9]]);
         deck.montrer(&r, &resume);
         fil.tour();
         assert_eq!(carnet.lock().unwrap().ecrans, 2);

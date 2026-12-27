@@ -12,6 +12,7 @@ use crate::presets::{self, Preset, MAX_PRESETS};
 use crate::reglages_appareil::{Lumiere, ReglagesAppareil, Son, VueSon};
 use crate::reglages_souris::{Aller, Palier, ReglagesSouris, Zone, NOMS_BOUTONS};
 use crate::streamdeck::ReglagesDeck;
+use crate::virtuel::{Forme, Panneau, Virtuel};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::mem::{discriminant, Discriminant};
@@ -69,6 +70,14 @@ pub enum Commande {
     SupprimerPreset { id: String },
     /// Change la page ou le dossier affiché. Rien n'est enregistré.
     NaviguerStreamDeck { aller: Aller },
+    /// Le Stream Deck à l'écran. Sans valeur : le contraire de maintenant.
+    BasculerDeckEcran { visible: Option<bool> },
+    AppuyerDeckEcran { touche: u8, enfoncee: bool },
+    /// On vient de le poser là.
+    PlacerDeckEcran { x: i32, y: i32 },
+    ReglerDeckEcran { reglages: ReglagesDeck },
+    FormerDeckEcran { forme: Forme },
+    NaviguerDeckEcran { aller: Aller },
     /// Thème clair ou sombre. « Annuler » n'y touche pas.
     Theme { clair: bool },
     Annuler,
@@ -92,6 +101,9 @@ pub struct Reglages {
     /// Par modèle : iCUE peut changer l'identifiant d'un appareil.
     pub appareils: BTreeMap<String, ReglagesAppareil>,
     pub stream_deck: ReglagesDeck,
+    /// Celui à l'écran : ses propres pages. `pilote` y est toujours vrai.
+    pub deck_ecran: ReglagesDeck,
+    pub forme_ecran: Forme,
     pub presets: Vec<Preset>,
 }
 
@@ -110,6 +122,8 @@ impl Default for Reglages {
             clair: false,
             appareils: BTreeMap::new(),
             stream_deck: ReglagesDeck::default(),
+            deck_ecran: ReglagesDeck { pilote: true, ..Default::default() },
+            forme_ecran: Forme::default(),
             presets: Vec::new(),
         }
     }
@@ -175,6 +189,8 @@ pub struct Etat {
     pub noms_boutons: &'static [&'static str],
     pub appareils: Vec<VueAppareil>,
     pub stream_deck: VueDeck,
+    pub deck_ecran: VueDeck,
+    pub deck_ecran_visible: bool,
     /// Un problème à montrer, avec ce qu'il faut faire.
     pub message: Option<String>,
 }
@@ -190,10 +206,11 @@ pub struct Coeur {
     source: Box<dyn Source>,
     animation: Animation,
     deck: Deck,
+    virtuel: Virtuel,
 }
 
 impl Coeur {
-    pub fn nouveau(demo: bool, reglages: Reglages, appareils: Vec<Box<dyn Appareil>>, mut source: Box<dyn Source>, deck: Deck) -> Coeur {
+    pub fn nouveau(demo: bool, reglages: Reglages, appareils: Vec<Box<dyn Appareil>>, mut source: Box<dyn Source>, deck: Deck, virtuel: Virtuel) -> Coeur {
         let reglages = assainir(reglages);
         let mut appareils = appareils;
         for a in &mut appareils {
@@ -211,11 +228,12 @@ impl Coeur {
             source,
             animation: Animation::nouvelle(),
             deck,
+            virtuel,
         }
     }
 
     pub fn demo(reglages: Reglages) -> Coeur {
-        Coeur::nouveau(true, reglages, vec![crate::demo::souris()], Box::new(crate::demo::FauxIcue::nouveau()), Deck::demo())
+        Coeur::nouveau(true, reglages, vec![crate::demo::souris()], Box::new(crate::demo::FauxIcue::nouveau()), Deck::demo(), Virtuel::nouveau(None))
     }
 
     /// Le vrai matériel : iCUE en lecture seule, depuis la DLL de `dossier`, et la souris.
@@ -224,8 +242,9 @@ impl Coeur {
         let reglages = assainir(reglages);
         let source = Mixte { dossier, commandes: commandes.clone(), journaux: journal.with_file_name(""), source: None, natif: false };
         let deck = Deck::demarrer(commandes.clone());
+        let virtuel = Virtuel::nouveau(Some(commandes.clone()));
         let souris = crate::pilote::PiloteSouris::demarrer(&reglages.souris, reglages.palier_dpi, commandes, journal);
-        Coeur::nouveau(false, reglages, vec![Box::new(souris)], Box::new(source), deck)
+        Coeur::nouveau(false, reglages, vec![Box::new(souris)], Box::new(source), deck, virtuel)
     }
 
     pub fn reglages(&self) -> &Reglages {
@@ -238,7 +257,7 @@ impl Coeur {
         // Une touche ou une page changée s'annule toute seule ; la luminosité, d'un geste entier.
         let glissement = (matches!(
             commande,
-            Commande::Luminosite { .. } | Commande::LuminositeEcart { .. } | Commande::CouleurFixe { .. } | Commande::ReglerSouris { .. } | Commande::ReglerAppareil { .. }
+            Commande::Luminosite { .. } | Commande::LuminositeEcart { .. } | Commande::CouleurFixe { .. } | Commande::ReglerSouris { .. } | Commande::ReglerAppareil { .. } | Commande::FormerDeckEcran { .. }
         ) || matches!(&commande, Commande::EnregistrerPreset { preset } if !preset.id.is_empty())
             || matches!(&commande, Commande::ReglerStreamDeck { reglages } if reglages.memes_touches(&r.stream_deck)))
         .then(|| discriminant(&commande));
@@ -250,6 +269,22 @@ impl Coeur {
             }
             Commande::NaviguerStreamDeck { aller } => {
                 self.deck.naviguer(aller, &self.reglages.stream_deck);
+                return Ok(self.etat());
+            }
+            Commande::NaviguerDeckEcran { aller } => {
+                self.virtuel.naviguer(aller, &self.reglages.deck_ecran);
+                return Ok(self.etat());
+            }
+            Commande::BasculerDeckEcran { visible } => {
+                self.virtuel.basculer(visible);
+                return Ok(self.etat());
+            }
+            Commande::AppuyerDeckEcran { touche, enfoncee } => {
+                self.virtuel.appuyer(touche, enfoncee, &self.reglages.deck_ecran, &self.reglages.forme_ecran);
+                return Ok(self.etat());
+            }
+            Commande::PlacerDeckEcran { x, y } => {
+                self.reglages.forme_ecran.place = Some((x, y));
                 return Ok(self.etat());
             }
             Commande::Precision { active } => {
@@ -269,6 +304,7 @@ impl Coeur {
                 let Some(mut ancien) = self.avant.pop() else { return Err("Il n'y a rien à annuler.".into()) };
                 self.dernier_glissement = None;
                 ancien.clair = self.reglages.clair;
+                ancien.forme_ecran.place = self.reglages.forme_ecran.place;
                 self.appliquer(ancien)?;
                 return Ok(self.etat());
             }
@@ -349,6 +385,14 @@ impl Coeur {
                 reglages.verifier()?;
                 r.stream_deck = ReglagesDeck { pilote: r.stream_deck.pilote, ..reglages.rangees() };
             }
+            Commande::ReglerDeckEcran { reglages } => {
+                reglages.verifier()?;
+                r.deck_ecran = ReglagesDeck { pilote: true, ..reglages.rangees() };
+            }
+            Commande::FormerDeckEcran { forme } => {
+                forme.verifier()?;
+                r.forme_ecran = Forme { place: r.forme_ecran.place, ..forme };
+            }
             Commande::ReglerSouris { souris } => {
                 souris.verifier()?;
                 r.souris = ReglagesSouris { pilotee: r.souris.pilotee, ..*souris };
@@ -415,11 +459,12 @@ impl Coeur {
         let peint = self.peindre(&mut suivis);
         // La batterie ou la souris ont pu changer depuis la dernière commande.
         self.deck.montrer(&self.reglages.stream_deck, &self.resumer());
+        let lueurs = self.eclairer_capteurs();
         for i in (0..self.appareils.len()).filter(|i| pilote(&*self.appareils[*i])).collect::<Vec<_>>() {
             let leds = self.image(i, &suivis);
             let _ = self.appareils[i].afficher(&leds);
         }
-        Duration::from_millis(if souris || peint { 50 } else { 500 })
+        Duration::from_millis(if souris || peint || lueurs { 50 } else { 500 })
     }
 
     /// Donne leurs couleurs aux appareils d'iCUE, et les reporte dans `suivis`. Rend `true` si
@@ -470,6 +515,26 @@ impl Coeur {
         self.deck.veille_du_pc(dort);
     }
 
+    /// La lumière des capteurs du Neo. Rend `true` si elle suit une ambiance qui bouge.
+    fn eclairer_capteurs(&mut self) -> bool {
+        let n = self.deck.capteurs();
+        if n == 0 {
+            return false;
+        }
+        let r = &self.reglages;
+        let zones = r.stream_deck.capteurs;
+        let suit = zones.contains(&Zone::Ambiance);
+        // Un rang à eux, loin de ceux des appareils : ils gardent leur place dans l'animation.
+        let vives = suit.then(|| ambiances::trouver(&r.ambiance, &r.presets)).flatten().and_then(|a| self.animation.image(&a, r.couleur, 60, n, &[]));
+        let couleurs = zones.iter().take(n).enumerate().map(|(i, z)| match z {
+            Zone::Ambiance => vives.as_ref().map_or(r.couleur, |v| v[i]),
+            Zone::Couleur { couleur } => *couleur,
+            Zone::Eteinte => Rgb::NOIR,
+        });
+        self.deck.eclairer(couleurs.map(|c| c.attenuer(if r.allumees { r.luminosite } else { 0 })).collect());
+        suit && r.allumees
+    }
+
     /// Les couleurs d'un appareil à cet instant.
     fn image(&mut self, i: usize, suivis: &[Suivi]) -> Vec<Rgb> {
         let (a, r) = (&self.appareils[i], &self.reglages);
@@ -515,8 +580,17 @@ impl Coeur {
         }
     }
 
+    /// Ce que la fenêtre du Stream Deck à l'écran doit montrer ; `None` : rien. À jour après chaque
+    /// commande.
+    pub fn panneau(&self) -> Option<Panneau> {
+        self.virtuel.panneau(&self.reglages.forme_ecran)
+    }
+
     fn etat(&mut self) -> Etat {
-        self.deck.montrer(&self.reglages.stream_deck, &self.resumer());
+        let resume = self.resumer();
+        self.deck.montrer(&self.reglages.stream_deck, &resume);
+        self.eclairer_capteurs();
+        self.virtuel.montrer(&self.reglages.deck_ecran, &self.reglages.forme_ecran, &resume);
         let mut message = None;
         let mut suivis = self.source.appareils(true).unwrap_or_else(|e| {
             message = Some(e);
@@ -561,6 +635,8 @@ impl Coeur {
             noms_boutons: &NOMS_BOUTONS,
             appareils,
             stream_deck: self.deck.vue(),
+            deck_ecran: self.virtuel.vue(),
+            deck_ecran_visible: self.virtuel.visible(),
             message,
             reglages: self.reglages.clone(),
         }
@@ -685,6 +761,13 @@ fn assainir(mut r: Reglages) -> Reglages {
     if r.stream_deck.verifier().is_err() {
         r.stream_deck = ReglagesDeck { pilote: r.stream_deck.pilote, ..Default::default() };
     }
+    r.deck_ecran.pilote = true;
+    if r.deck_ecran.verifier().is_err() {
+        r.deck_ecran = defaut.deck_ecran;
+    }
+    if r.forme_ecran.verifier().is_err() {
+        r.forme_ecran = defaut.forme_ecran;
+    }
     if r.palier_dpi >= r.souris.paliers.len() {
         r.palier_dpi = defaut.palier_dpi.min(r.souris.paliers.len() - 1);
     }
@@ -716,6 +799,9 @@ mod tests {
             r#"{"commande":"piloter-stream-deck","actif":true}"#,
             r##"{"commande":"enregistrer-preset","preset":{"nom":"Nuit","mouvement":"defile","couleurs":["#ff0000","#0000ff"],"vitesse":5}}"##,
             r#"{"commande":"supprimer-preset","id":"preset-1"}"#,
+            r#"{"commande":"basculer-deck-ecran","visible":null}"#,
+            r#"{"commande":"appuyer-deck-ecran","touche":3,"enfoncee":true}"#,
+            r#"{"commande":"former-deck-ecran","forme":{"grille":"5x3","taille":72,"fixe":true,"se_ferme":false}}"#,
             r#"{"commande":"naviguer-stream-deck","aller":{"vers":"page","numero":2}}"#,
             r#"{"commande":"regler-stream-deck","reglages":{"pages":[{"nom":"Jeux","touches":{"3":{"action":{"type":"deck","aller":{"vers":"dossier","id":7}}}}}],"dossiers":[{"id":7,"nom":"","touches":{}}],"epinglees":{"0":{"action":{"type":"lumieres"}}}}}"#,
             r#"{"commande":"regler-stream-deck","reglages":{"luminosite":40,"touches":{"3":{"action":{"type":"ambiance","id":"violet"},"titre":"Nuit"}}}}"#,
@@ -815,7 +901,7 @@ mod tests {
     #[test]
     fn en_suivant_icue_ses_appareils_gardent_leurs_couleurs() {
         let source = SourceEssai(Ok(vec![suivi("clavier", Rgb(255, 0, 0)), suivi("ram", Rgb(0, 0, 255))]));
-        let mut c = Coeur::nouveau(false, Reglages::default(), vec![Box::new(SourisEssai)], Box::new(source), Deck::demo());
+        let mut c = Coeur::nouveau(false, Reglages::default(), vec![Box::new(SourisEssai)], Box::new(source), Deck::demo(), Virtuel::nouveau(None));
         let e = c.executer(Commande::Etat).unwrap();
         assert_eq!(e.appareils.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(), ["souris", "clavier", "ram"]);
         assert_eq!((e.reglages.source.as_str(), e.appareils[0].couleur), ("clavier", Rgb(255, 0, 0)));
@@ -828,7 +914,7 @@ mod tests {
     #[test]
     fn icue_ferme_garde_la_source_et_dit_quoi_faire() {
         let r = Reglages { source: "ram".into(), ..Reglages::default() };
-        let mut c = Coeur::nouveau(false, r, vec![Box::new(SourisEssai)], Box::new(SourceEssai(Err("ouvre iCUE".into()))), Deck::demo());
+        let mut c = Coeur::nouveau(false, r, vec![Box::new(SourisEssai)], Box::new(SourceEssai(Err("ouvre iCUE".into()))), Deck::demo(), Virtuel::nouveau(None));
         let e = c.executer(Commande::Etat).unwrap();
         assert_eq!((e.message.as_deref(), e.reglages.source.as_str(), e.appareils.len()), (Some("ouvre iCUE"), "ram", 1));
     }

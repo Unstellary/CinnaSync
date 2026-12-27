@@ -96,12 +96,13 @@ impl Boutons {
     fn appuyer(&mut self, i: usize, a: &Action) {
         let s = &self.sortie;
         match a {
-            // Ces trois boutons ne font rien d'eux-mêmes en mode logiciel.
+            // Ces quatre boutons ne font rien d'eux-mêmes en mode logiciel.
             Action::Normal if !self.souris => {}
             Action::Normal => match i {
                 7 => s.commande(Commande::AmbianceSuivante),
                 8 => s.commande(Commande::PalierDpiEcart { ecart: 1 }),
                 9 => s.commande(Commande::PalierDpiEcart { ecart: -1 }),
+                10 => s.commande(Commande::BasculerDeckEcran { visible: None }),
                 _ => {}
             },
             Action::Rien => {}
@@ -124,6 +125,7 @@ impl Boutons {
             }
             Action::Deck { aller: Aller::Numero } => {}
             Action::Deck { aller } => s.commande(Commande::NaviguerStreamDeck { aller: *aller }),
+            Action::DeckEcran => s.commande(Commande::BasculerDeckEcran { visible: None }),
             Action::Texte { texte } => self.lancer(vec![Etape::Texte { texte: texte.clone() }], None),
             Action::Macro { etapes, repeter } => {
                 // Un nouveau témoin par appui : relâcher puis réappuyer ne relance pas l'ancien.

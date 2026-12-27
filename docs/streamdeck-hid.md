@@ -25,3 +25,5 @@ Le premier modèle (0060) a un autre protocole, non documenté.
 Lire toutes les 50 ms. Avant de fermer, afficher le logo. La doc ne dit rien sur l'appli Elgato ouverte en même temps ni sur l'ordre des touches (dans une image).
 
 Dessin des touches prévu : `resvg` 0.51 (SVG vers image, `text` et `raster-images`) et `jpeg-encoder` 0.7, avec les modèles de `streamdeck/src/images.ts`.
+
+Capteurs du Neo : `06 numéro r v b` avec les numéros 8 et 9, comme `set_key_color` de python-elgato-streamdeck (MIT), https://github.com/abcminiuser/python-elgato-streamdeck . Ni la doc ni ce code ne disent lequel est à gauche.

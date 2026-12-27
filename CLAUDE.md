@@ -33,7 +33,8 @@ Le détail (étapes, protocole, interface, Stream Deck) est dans **CAHIER-DES-CH
 - Stream Deck sans l'appli Elgato : `core/src/deck.rs` (le fil), `streamdeck.rs` (modèles, trames, réglages), `dessin.rs` (SVG puis JPEG, le même dessin dans la page). Rien ne part sans `stream_deck.pilote`, ni tant que StreamDeck.exe tourne. Rien qui reste dans la mémoire de l'appareil.
 - Avec l'appli Elgato : `src/canal.rs` (canal nommé, liste blanche des commandes permises) et `streamdeck/` (plugin TypeScript, embarqué dans l'exe par `build.rs`). Sa version suit Cargo.toml dans `package.json` et `manifest.json`.
 - `diag/` : CinnaSync-diag, lecture seule (appareils ouverts sans droit d'écriture, hub jamais ouvert).
-- `src/`, `web/index.html` : icône, fenêtre WebView2, page. Avec la DLL de Corsair à côté de l'exe : vrais appareils d'iCUE (`core/src/direct.rs`, par le SDK en mode partagé, jamais exclusif) et vraie souris ; sinon ou avec `--demo`, faux appareils.
+- `src/`, `web/index.html` : icône, fenêtre WebView2, page. L'exe suffit ; `--demo` : faux appareils. La DLL de Corsair à côté ne sert qu'à passer par iCUE (`core/src/direct.rs`, SDK en mode partagé, jamais exclusif) ; sa licence interdit de la distribuer.
+- Stream Deck à l'écran (bouton de la Nightsword) : `core/src/virtuel.rs` (état) et `src/virtuel.rs` (fenêtre Windows sans WebView2, qui ne prend jamais le clavier).
 - Le code d'origine du hub, des courbes, des écrans et de l'installeur est dans le premier commit (`git show 6a637df:src/hub/mod.rs`), à reprendre à l'étape 4.
 
 ## Commandes

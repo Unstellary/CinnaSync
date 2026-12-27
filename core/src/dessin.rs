@@ -176,6 +176,10 @@ pub fn touche(t: &Touche, r: &Resume, numero: usize, deck: &ReglagesDeck, lieu: 
         Action::Normal | Action::Rien if t.titre.is_empty() => cadre("", false),
         Action::Normal | Action::Rien => cadre(&nom(&t.titre, 80), false),
         Action::Ambiance { id } => ambiance(id, false),
+        Action::DeckEcran => {
+            let carres: String = (0..6).map(|i| format!(r#"<rect x="{}" y="{}" width="20" height="20" rx="5"/>"#, 34 + i % 3 * 28, 34 + i / 3 * 28)).collect();
+            cadre(&(format!(r#"<g fill="{ACCENT}">{carres}</g>"#) + &titre("À l'écran")), false)
+        }
         Action::AmbianceSuivante => ambiance(&r.ambiance, true),
         Action::Lumieres => cadre(&(soleil(72.0, 54.0, 16.0, if r.allumees { "#facc15" } else { ETEINT }) + &titre(if r.allumees { "Allumées" } else { "Éteintes" })), r.allumees),
         Action::LuminositePlus => luminosite("M92 42H120M106 28V56"),
@@ -221,6 +225,94 @@ fn nom_de_cible(cible: &str) -> String {
     }
     let hote = c.split_once("://").map_or(c, |(_, r)| r).split('/').next().unwrap_or(c).trim_start_matches("www.");
     hote.rsplit_once('.').map_or(hote, |(n, _)| n).to_string()
+}
+
+/// Les mesures du Stream Deck à l'écran, en pixels.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Grille {
+    pub colonnes: usize,
+    pub lignes: usize,
+    pub cote: u32,
+}
+
+impl Grille {
+    fn marge(&self) -> u32 {
+        self.cote / 6
+    }
+    fn pas(&self) -> u32 {
+        self.cote + self.cote / 10
+    }
+    pub fn taille(&self) -> (u32, u32) {
+        let un = |n: usize| 2 * self.marge() + n as u32 * self.pas() - self.cote / 10;
+        (un(self.colonnes), un(self.lignes))
+    }
+    fn coin(&self, i: usize) -> (u32, u32) {
+        (self.marge() + (i % self.colonnes) as u32 * self.pas(), self.marge() + (i / self.colonnes) as u32 * self.pas())
+    }
+    /// La touche sous ce point. `None` : le bord, ou entre deux touches.
+    pub fn touche(&self, x: i32, y: i32) -> Option<usize> {
+        let dans = |v: i32, c: u32| (c as i32..(c + self.cote) as i32).contains(&v);
+        (0..self.colonnes * self.lignes).find(|i| { let (a, b) = self.coin(*i); dans(x, a) && dans(y, b) })
+    }
+}
+
+/// Dessine le Stream Deck à l'écran. Ne refait que les touches qui ont changé.
+pub struct Dessinateur {
+    peintre: Peintre,
+    pretes: Vec<Option<(String, tiny_skia::Pixmap)>>,
+}
+
+impl Dessinateur {
+    pub fn nouveau() -> Dessinateur {
+        Dessinateur { peintre: Peintre::nouveau(), pretes: Vec::new() }
+    }
+
+    /// Bleu, vert, rouge, opacité, déjà multipliés par l'opacité, comme Windows les veut.
+    pub fn panneau(&mut self, dessins: &[String], g: &Grille, appuis: u64) -> Option<Vec<u8>> {
+        use tiny_skia::{Color, FillRule, FilterQuality, Paint, Pattern, SpreadMode, Stroke, Transform};
+        let (l, h) = g.taille();
+        let mut p = tiny_skia::Pixmap::new(l, h)?;
+        let fond = arrondi(0.75, 0.75, l as f32 - 1.5, h as f32 - 1.5, g.cote as f32 * 0.22)?;
+        let mut encre = Paint { anti_alias: true, ..Default::default() };
+        encre.set_color(Color::from_rgba8(20, 16, 32, 240));
+        p.fill_path(&fond, &encre, FillRule::Winding, Transform::identity(), None);
+        encre.set_color(Color::from_rgba8(139, 92, 246, 130));
+        p.stroke_path(&fond, &encre, &Stroke { width: 1.5, ..Default::default() }, Transform::identity(), None);
+        self.pretes.resize_with(dessins.len(), || None);
+        for (i, (svg, prete)) in dessins.iter().zip(&mut self.pretes).enumerate() {
+            if prete.as_ref().is_none_or(|(s, p)| s != svg || p.width() != g.cote) {
+                let m = Modele { pids: &[], nom: "", colonnes: 1, lignes: 1, image: g.cote as u16, rotation: Rotation::Aucune, capteurs: 0, ecran: None };
+                *prete = self.peintre.pixels(svg, &m).map(|p| (svg.clone(), p));
+            }
+            let Some((_, image)) = prete else { continue };
+            // Enfoncée, une touche rentre un peu.
+            let e = if appuis & (1 << i) != 0 { 0.92 } else { 1.0 };
+            let ((x, y), cote) = (g.coin(i), g.cote as f32);
+            let (x, y) = (x as f32 + cote * (1.0 - e) / 2.0, y as f32 + cote * (1.0 - e) / 2.0);
+            let motif = Pattern::new(image.as_ref(), SpreadMode::Pad, FilterQuality::Bilinear, 1.0, Transform::from_row(e, 0.0, 0.0, e, x, y));
+            let encre = Paint { shader: motif, anti_alias: true, ..Default::default() };
+            p.fill_path(&arrondi(x, y, cote * e, cote * e, cote * 0.15)?, &encre, FillRule::Winding, Transform::identity(), None);
+        }
+        let mut v = p.take();
+        v.chunks_exact_mut(4).for_each(|c| c.swap(0, 2));
+        Some(v)
+    }
+}
+
+fn arrondi(x: f32, y: f32, l: f32, h: f32, r: f32) -> Option<tiny_skia::Path> {
+    let mut b = tiny_skia::PathBuilder::new();
+    let (d, bas) = (x + l, y + h);
+    b.move_to(x + r, y);
+    b.line_to(d - r, y);
+    b.quad_to(d, y, d, y + r);
+    b.line_to(d, bas - r);
+    b.quad_to(d, bas, d - r, bas);
+    b.line_to(x + r, bas);
+    b.quad_to(x, bas, x, bas - r);
+    b.line_to(x, y + r);
+    b.quad_to(x, y, x + r, y);
+    b.close();
+    b.finish()
 }
 
 /// Transforme les SVG en images pour l'appareil. Garde la police en mémoire, et rien d'autre.
@@ -344,6 +436,19 @@ mod tests {
                 assert!(p.jpeg_ecran(&d(c.clone(), autre), (248, 58)).unwrap().starts_with(&[0xff, 0xd8]));
             }
         }
+    }
+
+    #[test]
+    fn le_panneau_a_l_ecran_se_dessine_et_se_vise() {
+        let g = Grille { colonnes: 4, lignes: 2, cote: 90 };
+        assert_eq!((g.taille(), g.touche(3, 3), g.touche(16, 16), g.touche(107, 20), g.touche(115, 115)), ((417, 219), None, Some(0), None, Some(5)));
+        let (r, d) = (resume(), ReglagesDeck::default());
+        let svg: Vec<String> = (0..8).map(|i| touche(d.touche(&Lieu::default(), i).unwrap(), &r, i as usize, &d, &Lieu::default())).collect();
+        let mut p = Dessinateur::nouveau();
+        let normal = p.panneau(&svg, &g, 0).unwrap();
+        assert_eq!((normal.len(), normal[3]), (417 * 219 * 4, 0), "le coin est transparent");
+        assert_ne!(p.panneau(&svg, &g, 2).unwrap(), normal);
+        assert_eq!(p.panneau(&svg, &g, 0).unwrap(), normal);
     }
 
     #[test]

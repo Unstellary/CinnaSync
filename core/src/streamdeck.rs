@@ -4,7 +4,8 @@
 //! qui suit n'écrit dans la mémoire de l'appareil : débranché, il redevient comme avant.
 
 use crate::reglages_appareil::par_numero;
-use crate::reglages_souris::{verifier_action, Action, Aller, Media};
+use crate::couleur::Rgb;
+use crate::reglages_souris::{verifier_action, Action, Aller, Media, Zone};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -97,6 +98,12 @@ fn fonction(debut: &[u8]) -> Vec<u8> {
 /// Le logo d'Elgato : ce qu'il montre quand personne ne s'en occupe.
 pub fn logo() -> Vec<u8> {
     fonction(&[0x02])
+}
+
+/// La couleur d'un capteur du Neo : la commande qui colore une touche (doc d'Elgato), les capteurs
+/// étant comptés après les touches. Même chose dans python-elgato-streamdeck (`set_key_color`).
+pub fn couleur_capteur(m: &Modele, capteur: usize, c: Rgb) -> Vec<u8> {
+    fonction(&[0x06, (m.touches() + capteur) as u8, c.0, c.1, c.2])
 }
 
 pub fn luminosite(pour_cent: u8) -> Vec<u8> {
@@ -196,6 +203,8 @@ pub struct ReglagesDeck {
     pub epinglees: Touches,
     /// Le petit écran du Neo : à gauche, à droite.
     pub ecran: [Contenu; 2],
+    /// La lumière des deux capteurs du Neo.
+    pub capteurs: [Zone; 2],
 }
 
 /// Ce que montre une moitié du petit écran. « Rien » laisse toute la place à l'autre.
@@ -227,6 +236,7 @@ struct Lus {
     #[serde(default, deserialize_with = "par_numero")]
     epinglees: Touches,
     ecran: Option<[Contenu; 2]>,
+    capteurs: Option<[Zone; 2]>,
 }
 
 fn peut_etre<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Touches>, D::Error> {
@@ -241,7 +251,7 @@ impl From<Lus> for ReglagesDeck {
             (true, Some(touches)) => vec![Page { touches, ..Default::default() }],
             (true, None) => depart.pages.clone(),
         };
-        ReglagesDeck { pilote: l.pilote, luminosite: l.luminosite.unwrap_or(depart.luminosite), pages, dossiers: l.dossiers, epinglees: l.epinglees, ecran: l.ecran.unwrap_or(depart.ecran) }
+        ReglagesDeck { pilote: l.pilote, luminosite: l.luminosite.unwrap_or(depart.luminosite), pages, dossiers: l.dossiers, epinglees: l.epinglees, ecran: l.ecran.unwrap_or(depart.ecran), capteurs: l.capteurs.unwrap_or(depart.capteurs) }
     }
 }
 
@@ -255,7 +265,7 @@ impl Default for ReglagesDeck {
             media(self::Media::VolumeMoins), media(self::Media::VolumePlus), media(self::Media::Muet),
         ];
         let touches = (0..).zip(depart.map(|action| Touche { action, titre: String::new() })).collect();
-        ReglagesDeck { pilote: false, luminosite: 70, pages: vec![Page { touches, ..Default::default() }], dossiers: Vec::new(), epinglees: BTreeMap::new(), ecran: [Contenu::Page, Contenu::Heure] }
+        ReglagesDeck { pilote: false, luminosite: 70, pages: vec![Page { touches, ..Default::default() }], dossiers: Vec::new(), epinglees: BTreeMap::new(), ecran: [Contenu::Page, Contenu::Heure], capteurs: [Zone::Ambiance; 2] }
     }
 }
 
@@ -413,6 +423,12 @@ mod tests {
     fn le_petit_ecran_a_sa_propre_commande() {
         let t = image_ecran(&[9; 1100]);
         assert_eq!((t.len(), &t[0][..9], &t[1][..8]), (2, &[2, 0x0b, 0, 0, 0xf8, 3, 0, 0, 9][..], &[2, 0x0b, 0, 1, 84, 0, 1, 0][..]));
+    }
+
+    #[test]
+    fn les_capteurs_se_colorent_apres_les_touches() {
+        let t = couleur_capteur(&MODELES[2], 1, Rgb(10, 20, 30));
+        assert_eq!((t.len(), &t[..7]), (32, &[3, 6, 9, 10, 20, 30, 0][..]));
     }
 
     #[test]

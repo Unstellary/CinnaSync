@@ -26,6 +26,7 @@ mod maj;
 mod ram;
 mod serveur;
 mod tache;
+mod virtuel;
 mod veille;
 
 fn main() {

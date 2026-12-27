@@ -169,8 +169,16 @@ struct Fichier {
 
 /// Cherche une version plus récente et la met en place. Rend son numéro.
 fn chercher() -> Result<Option<String>, Echec> {
-    let code = lire_code();
-    let r = demander(API, DERNIERE, "application/vnd.github+json", code.as_deref(), 1024 * 1024)?;
+    let mut code = lire_code();
+    let demande = |code: &Option<String>| demander(API, DERNIERE, "application/vnd.github+json", code.as_deref(), 1024 * 1024);
+    let mut r = demande(&code)?;
+    // Un vieux code ne doit pas bloquer les mises à jour si le dépôt est ouvert à tous.
+    if code.is_some() && matches!(r.statut, 401 | 404) {
+        let sans = demande(&None)?;
+        if sans.statut == 200 {
+            (r, code) = (sans, None);
+        }
+    }
     match r.statut {
         200 => {}
         401 => return Err(Echec::Code("Ton code GitHub n'est plus valable : crées-en un nouveau.".into())),

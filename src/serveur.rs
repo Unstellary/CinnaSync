@@ -6,9 +6,8 @@
 //! - `POST /api/maj` : les mises à jour de l'appli elle-même (voir `maj`) ;
 //! - `POST /api/streamdeck` : le plugin Stream Deck (voir `canal`).
 
-use crate::{app, canal, config, maj, ram};
+use crate::{app, canal, config, maj, ram, virtuel};
 use cinnasync_core::commandes::{Coeur, Commande, Etat, Reglages, Resume};
-use cinnasync_core::icue::NOM_DLL;
 use serde_json::json;
 use std::borrow::Cow;
 use std::sync::mpsc::channel;
@@ -26,11 +25,12 @@ type Reply = Response<Cow<'static, [u8]>>;
 
 static COEUR: Mutex<Option<Coeur>> = Mutex::new(None);
 
-/// Avec la DLL de Corsair à côté de l'exe, montre le vrai matériel ; sinon, la démo.
+/// Montre le vrai matériel, sauf si on demande la démo. L'exe suffit : la DLL de Corsair, qu'on n'a
+/// pas le droit de distribuer, ne sert qu'à passer par iCUE.
 /// Rend vrai pour la démo.
 pub fn demarrer(reglages: Reglages, demo: bool) -> bool {
     let dossier = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf()));
-    let direct = dossier.filter(|d| !demo && d.join(NOM_DLL).is_file());
+    let direct = dossier.filter(|_| !demo);
     log::info!("Mode {}", if direct.is_some() { "direct" } else { "démo" });
     let demo = direct.is_none();
     *COEUR.lock().unwrap() = Some(match direct {
@@ -73,6 +73,7 @@ pub fn veille_du_pc(dort: bool) {
 /// Rend la main à tous les appareils.
 pub fn arreter() {
     COEUR.lock().unwrap().take();
+    virtuel::suivre(None);
 }
 
 /// Passe une commande au coeur, d'où qu'elle vienne, puis garde les réglages et met
@@ -82,6 +83,7 @@ pub fn commander(commande: Commande) -> Result<Etat, String> {
     let coeur = verrou.as_mut().ok_or("CinnaSync se ferme.")?;
     let avant = coeur.reglages().clone();
     let etat = coeur.executer(commande)?;
+    virtuel::suivre(coeur.panneau());
     if etat.reglages != avant {
         config::enregistrer(&etat.reglages);
         app::etat_change();

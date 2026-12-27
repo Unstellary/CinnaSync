@@ -1,30 +1,20 @@
 CINNASYNC
 
-1. Mets le dossier CinnaSync où tu veux (par exemple dans Documents), avec ses deux fichiers ensemble.
-2. Laisse iCUE ouvert.
+1. Mets CinnaSync.exe où tu veux. Il se suffit à lui-même.
+2. Ferme iCUE, le Web Hub de Corsair et l'appli Stream Deck d'Elgato.
 3. Double-clique sur CinnaSync.exe.
    Si Windows affiche un écran bleu : Informations complémentaires, puis Exécuter quand même.
 
 Fermer la fenêtre laisse CinnaSync près de l'horloge. Pour l'arrêter : clic droit sur l'icône, Quitter.
 
 TES APPAREILS
-Clique sur ton clavier, ta RAM ou ton casque pour régler ses lumières, ses touches G ou son son.
-Avec l'ambiance Suivre iCUE, tes appareils gardent leurs couleurs d'iCUE.
-Quand tu quittes CinnaSync, iCUE reprend ses couleurs.
+Souris : page Souris, Connecter ma souris.
+Clavier et casque : page Clavier, Me passer d'iCUE.
+RAM : page RAM, Allumer ma RAM (Windows demande ton accord).
+Stream Deck : page Stream Deck, Utiliser avec CinnaSync.
 Les ventilos et la pompe restent à iCUE.
 
-TA SOURIS
-1. Ferme l'onglet du Web Hub de Corsair.
-2. Dans CinnaSync, clique sur la souris, puis sur Connecter ma souris.
-3. Règle ce que tu veux : vitesses, boutons, lumières, capteur.
-Pour revenir en arrière : Rendre la main à la souris, ou quitte CinnaSync.
-Si ça ne marche pas : appuie sur Windows + R, tape %APPDATA%\CinnaSync et envoie le fichier souris.log.
+STREAM DECK À L'ÉCRAN
+Le bouton Stream Deck de la souris l'ouvre et le ferme, sous le curseur.
 
-STREAM DECK
-1. Dans CinnaSync, clique sur Stream Deck, en bas à droite, puis sur Installer.
-2. Dis oui dans l'appli Stream Deck, puis cherche CinnaSync dans la liste à droite.
-3. Glisse ce que tu veux sur une touche ou une molette.
-
-Mises à jour : bouton en bas à droite de la fenêtre. Il faut un code GitHub, une seule fois par an.
-
-Usage personnel : ne donne pas ce dossier, il contient un fichier et des photos de Corsair.
+Si ça ne marche pas : appuie sur Windows + R, tape %APPDATA%\CinnaSync et envoie les fichiers .log.

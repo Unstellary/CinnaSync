@@ -55,7 +55,7 @@ fn permise(c: &Commande) -> bool {
     matches!(
         c,
         Ambiance { .. } | AmbianceSuivante | CouleurFixe { .. } | SuivreIcue { .. } | Lumieres { .. } | Luminosite { .. }
-            | LuminositeEcart { .. } | PalierDpi { .. } | PalierDpiSuivant | PalierDpiEcart { .. }
+            | LuminositeEcart { .. } | PalierDpi { .. } | PalierDpiSuivant | PalierDpiEcart { .. } | BasculerDeckEcran { .. }
     )
 }
 

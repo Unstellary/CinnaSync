@@ -116,7 +116,7 @@ pub enum Erreur {
 impl std::fmt::Display for Erreur {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Erreur::DllAbsente => write!(f, "Le fichier {NOM_DLL} n'est pas à côté de l'exe : remets les deux fichiers dans le même dossier."),
+            Erreur::DllAbsente => write!(f, "Pour le clavier et le casque : ferme iCUE, puis allume « Me passer d'iCUE » dans Réglages."),
             Erreur::DllInutilisable(e) => write!(f, "Le fichier {NOM_DLL} ne se charge pas ({e})."),
             Erreur::RuntimeAbsent => write!(
                 f,

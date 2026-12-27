@@ -37,7 +37,7 @@ Fait = dans CinnaSync. Le reste est à faire, dans l'ordre des lots.
 - [x] 0.10.0 : Neo, écran d'info (heure, date, page, batterie, lumières, texte), deux capteurs pour changer de page
 
 ## Lot 6 : au-delà
-- [ ] Stream Deck virtuel à l'écran, ouvert par le bouton Stream Deck de la Nightsword v2 (demandé par Luc : en premier)
+- [x] 0.11.0 : Stream Deck virtuel à l'écran, ouvert par le bouton Stream Deck de la Nightsword v2
 - [ ] Extensions (volume par programme, OBS, Spotify, Discord, météo, horloge…)
 
 ## Les extensions de la boutique d'Elgato
