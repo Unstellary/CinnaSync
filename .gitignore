@@ -1,0 +1,16 @@
+# Build output
+/target/
+/dist/
+
+# Editors
+.idea/
+.vscode/
+*.swp
+
+# Local / secrets / fichiers de tiers non redistribuables
+.env
+.claude/settings.local.json
+logs/
+*.log
+*.dll
+/run/

@@ -1,0 +1,24 @@
+# CinnaSync (nom provisoire)
+
+Appli Windows de Luc : **une seule appli pour tout son matériel Corsair** (souris, ventilos, pompe, clavier, RAM), avec les couleurs synchronisées. Née parce que Corsair a séparé iCUE et le Web Hub : la Nightsword v2 n'apparaît pas dans iCUE. Gratuite, sans compte, sans pub, sans abonnement.
+
+Le détail (étapes, protocole, interface, Stream Deck) est dans **CAHIER-DES-CHARGES.md**. L'avancement est dans **ETAT.md**. Les règles communes de `D:\work\CLAUDE.md` s'appliquent ; celles qui parlent de CurseForge et de Minecraft ne concernent pas ce projet.
+
+## Règles de sécurité matérielle (obligatoires)
+- **Jamais d'écriture de firmware**, jamais de réinitialisation d'usine, jamais d'appairage lancé tout seul.
+- N'envoyer que des commandes HID documentées dans le code d'OpenLinkHub. Pas de commande inventée ni d'essai au hasard sur un vrai appareil.
+- **La pompe et les ventilos restent à iCUE** tant que l'étape 4 n'est pas validée par Luc. Un seul programme à la fois peut piloter le hub iCUE LINK.
+- À la fermeture, au plantage rattrapé et à la mise en veille : rendre la main au matériel (mode matériel).
+- La souris doit rester utilisable quoi qu'il arrive : mouvement, clics, molette, boutons latéraux, DPI.
+
+## Règles d'appli
+- Interface en français, thème sombre épuré, couleur d'accent violette.
+- Légère : Luc joue avec. Rien de lourd en fond, l'interface libère sa mémoire quand on la ferme.
+- Aucun accès réseau, aucun port ouvert, aucune télémétrie.
+- Tourne sans droits administrateur.
+- Licence : le code vient de projets **GPL-3.0**. Garder les licences et les auteurs d'origine. Usage perso : rien à publier. Si l'appli est donnée ou publiée un jour, son code source doit l'être aussi.
+
+## Matériel et machines
+- La S30 (cette machine) n'a **ni la souris ni le hub** : on y code et on y compile, avec un mode démo.
+- La Nightsword v2 est sur le PC gamer de Luc (UNSTELLARY-PC). Le hub iCUE LINK et le Titan 360 RX RGB sont sur le PC de Yujin.
+- Tout essai réel est fait par Luc. Lui donner un exe prêt et des étapes courtes, à l'écran.
