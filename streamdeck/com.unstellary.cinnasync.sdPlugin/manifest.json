@@ -1,0 +1,159 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "com.unstellary.cinnasync",
+  "Name": "CinnaSync",
+  "Version": "0.5.0.0",
+  "Author": "Unstellary",
+  "Description": "Pilote CinnaSync : ambiances, luminosité, couleur et souris.",
+  "Category": "CinnaSync",
+  "CategoryIcon": "icones/categorie",
+  "Icon": "icones/plugin",
+  "CodePath": "bin/plugin.cjs",
+  "SDKVersion": 2,
+  "Software": {
+    "MinimumVersion": "7.1"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Nodejs": {
+    "Version": "24"
+  },
+  "Actions": [
+    {
+      "Name": "Ambiance",
+      "UUID": "com.unstellary.cinnasync.ambiance",
+      "Icon": "icones/ambiance",
+      "Tooltip": "Choisit une ambiance, ou passe à la suivante.",
+      "PropertyInspectorPath": "ui/reglages.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icones/touche",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Ma couleur",
+      "UUID": "com.unstellary.cinnasync.couleur",
+      "Icon": "icones/couleur",
+      "Tooltip": "Met tout dans une seule couleur.",
+      "PropertyInspectorPath": "ui/reglages.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icones/touche",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Suivre iCUE",
+      "UUID": "com.unstellary.cinnasync.icue",
+      "Icon": "icones/icue",
+      "Tooltip": "Suit les couleurs d'iCUE, ou revient à l'ambiance d'avant.",
+      "PropertyInspectorPath": "ui/reglages.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icones/touche",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Éteindre ou rallumer",
+      "UUID": "com.unstellary.cinnasync.lumieres",
+      "Icon": "icones/lumieres",
+      "Tooltip": "Éteint ou rallume toutes les lumières.",
+      "PropertyInspectorPath": "ui/reglages.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icones/touche",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Luminosité",
+      "UUID": "com.unstellary.cinnasync.luminosite",
+      "Icon": "icones/luminosite",
+      "Tooltip": "Règle la luminosité, avec une touche ou une molette.",
+      "PropertyInspectorPath": "ui/reglages.html",
+      "Controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "States": [
+        {
+          "Image": "icones/touche",
+          "ShowTitle": false
+        }
+      ],
+      "Encoder": {
+        "layout": "$B1",
+        "Icon": "icones/touche",
+        "TriggerDescription": {
+          "Rotate": "Régler",
+          "Push": "Éteindre ou rallumer",
+          "Touch": "Éteindre ou rallumer"
+        }
+      }
+    },
+    {
+      "Name": "Vitesse de la souris",
+      "UUID": "com.unstellary.cinnasync.vitesse",
+      "Icon": "icones/vitesse",
+      "Tooltip": "Change la vitesse (DPI) de la souris, avec une touche ou une molette.",
+      "PropertyInspectorPath": "ui/reglages.html",
+      "Controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "States": [
+        {
+          "Image": "icones/touche",
+          "ShowTitle": false
+        }
+      ],
+      "Encoder": {
+        "layout": "$B1",
+        "Icon": "icones/touche",
+        "TriggerDescription": {
+          "Rotate": "Changer",
+          "Push": "Vitesse suivante",
+          "Touch": "Vitesse suivante"
+        }
+      }
+    },
+    {
+      "Name": "Batterie de la souris",
+      "UUID": "com.unstellary.cinnasync.batterie",
+      "Icon": "icones/batterie",
+      "Tooltip": "Montre la batterie de la souris.",
+      "PropertyInspectorPath": "ui/reglages.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icones/touche",
+          "ShowTitle": false
+        }
+      ]
+    }
+  ]
+}

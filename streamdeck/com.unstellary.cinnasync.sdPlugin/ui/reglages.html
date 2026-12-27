@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<style>
+body { margin: 0; padding: 10px 12px; background: #2d2d2d; color: #d8d8d8; font: 13px "Segoe UI", Arial, sans-serif; }
+label { display: flex; align-items: center; gap: 12px; } label span { width: 92px; text-align: right; color: #a5a5a5; }
+select, input { flex: 1; height: 30px; background: #3d3d3d; color: #eee; border: 0; border-radius: 4px; padding: 0 8px; font: inherit; } input { padding: 2px; }
+p { margin: 10px 0 0 104px; color: #a5a5a5; line-height: 1.4; }
+</style>
+</head>
+<body>
+<label id="champ" hidden><span id="nom"></span></label>
+<p id="aide"></p>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const NIVEAUX = [["+10", "Plus fort (+10 %)"], ["-10", "Moins fort (−10 %)"], ...[10, 25, 50, 75, 100].map((n) => [String(n), `Toujours ${n} %`])];
+const AIDES = {
+  icue: "Suit les couleurs d'iCUE, ou revient à l'ambiance d'avant.",
+  lumieres: "Éteint ou rallume toutes les lumières.",
+  batterie: "Montre la batterie de la souris.",
+  luminosite: "Avec une molette : tourne pour régler, appuie pour éteindre ou rallumer.",
+  vitesse: "Avec une molette : tourne pour changer, appuie pour passer à la suivante.",
+};
+window.connectElgatoStreamDeckSocket = (port, uuid, event, _info, actionInfo) => {
+  const a = JSON.parse(actionInfo), type = a.action.split(".").pop(), molette = a.payload.controller === "Encoder";
+  let reglages = a.payload.settings || {};
+  const prise = new WebSocket(`ws://127.0.0.1:${port}`);
+  const garder = (cle, valeur) => { reglages = { ...reglages, [cle]: valeur }; prise.send(JSON.stringify({ event: "setSettings", context: uuid, payload: reglages })); };
+  const poser = (nom, e) => { $("nom").textContent = nom; $("champ").replaceChildren($("nom"), e); $("champ").hidden = false; };
+  const liste = (nom, cle, choix, depart) => {
+    const s = document.createElement("select"), v = reglages[cle] || depart;
+    for (const [id, texte] of choix) s.add(new Option(texte, id, false, id === v));
+    // Un choix que CinnaSync ne connaît plus, ou pas encore, reste visible.
+    if (!choix.some(([id]) => id === v)) s.add(new Option("Choix actuel", v, false, true));
+    s.onchange = () => garder(cle, s.value);
+    poser(nom, s);
+  };
+  const dessiner = (l) => {
+    $("aide").textContent = l.ferme ? "Ouvre CinnaSync pour voir tous les choix." : AIDES[type] || "";
+    if (type === "ambiance") liste("Ambiance", "ambiance", [["", "La suivante à chaque appui"], ...l.ambiances.map((x) => [x.id, x.nom])], "");
+    if (type === "vitesse" && !molette) liste("Vitesse", "palier", [["", "La suivante à chaque appui"], ...l.paliers.map((d, i) => [String(i), `${d} DPI`])], "");
+    if (type === "luminosite" && !molette) liste("Luminosité", "luminosite", NIVEAUX, "+10");
+    if (type === "couleur") { const c = Object.assign(document.createElement("input"), { type: "color", value: reglages.couleur || "#8b5cf6" }); c.onchange = () => garder("couleur", c.value); poser("Couleur", c); }
+  };
+  prise.onopen = () => { prise.send(JSON.stringify({ event, uuid })); };
+  prise.onmessage = (m) => { const d = JSON.parse(m.data); if (d.event === "sendToPropertyInspector") dessiner(d.payload); };
+  dessiner({ ambiances: [], paliers: [], ferme: false });
+};
+</script>
+</body>
+</html>

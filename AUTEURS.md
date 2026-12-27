@@ -9,6 +9,8 @@ Si l'appli est donnée ou publiée un jour, son code source doit l'être aussi.
 | [OpenLinkHub](https://github.com/jurkovic-nikola/OpenLinkHub), commit `4bf0a064de6a4540d3480e85c2b7d1e39951d601` | Nikola Jurkovic et contributeurs | GPL-3.0-or-later | Le protocole de la clé SLIPSTREAM v2 et de la Nightsword v2 ; les effets lumineux d'origine |
 | [icue-evga-sync](https://github.com/brents-org/icue-evga-sync), commit `50d560774f96ba14d274198cf3c349dba0d7ff42` | brents-org | MIT, © 2026 brents-org (texte dans `docs/LICENSE-icue-evga-sync.txt`) | Le principe du pont en lecture seule et la moyenne quadratique des couleurs |
 
+Le plugin Stream Deck (`streamdeck/`) embarque le SDK d'Elgato ([@elgato/streamdeck](https://github.com/elgatosf/streamdeck), MIT) et ses dépendances. Leurs licences sont dans le plugin (`LICENCES-BIBLIOTHEQUES.txt`), écrites à la construction.
+
 Le SDK iCUE (`iCUESDK.x64_2019.dll`, version 4.0.84) appartient à Corsair. Il n'est **pas** dans ce dépôt.
 
 Corsair et iCUE sont des marques de Corsair Gaming, Inc. Ce projet n'est ni affilié à Corsair, ni approuvé par Corsair.

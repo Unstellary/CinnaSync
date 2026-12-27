@@ -14,6 +14,7 @@ git fetch -q; if ((git rev-parse HEAD) -ne (git rev-parse '@{u}')) { throw 'Le d
 # L'exe contient les photos de Corsair : la publication doit rester privée.
 if ((gh repo view $depot --json visibility -q .visibility) -ne 'PRIVATE') { throw 'Le dépôt n''est plus privé : publication arrêtée.' }
 if (-not (Test-Path web\photos\k100.webp)) { throw 'Photos absentes : lance python outils/photos.py' }
+if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { throw 'Node.js absent : l''appli partirait sans le plugin Stream Deck.' }
 gh release view "v$version" -R $depot *> $null
 if ($LASTEXITCODE -eq 0) { throw "La version $version existe déjà : augmente-la dans Cargo.toml." }
 & .\build.ps1

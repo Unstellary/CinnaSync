@@ -25,6 +25,17 @@ function Lancer { cargo @args; if ($LASTEXITCODE -ne 0) { throw "cargo $args a �
 
 $gnu = $hote -like '*-gnu'
 
+# Le plugin Stream Deck, que l'appli embarque. Il demande Node.js ; sans lui, l'appli compile
+# quand même, sans le bouton d'installation.
+if (-not $Diag -and (Get-Command npm -ErrorAction SilentlyContinue)) {
+    Push-Location streamdeck
+    try {
+        if (-not (Test-Path node_modules)) { npm ci --ignore-scripts; if ($LASTEXITCODE) { throw 'npm ci a échoué' } }
+        npm run -s verifier; if ($LASTEXITCODE) { throw 'Le plugin Stream Deck a une erreur' }
+        node construire.mjs | Out-Null; if ($LASTEXITCODE) { throw 'Le plugin Stream Deck ne se construit pas' }
+    } finally { Pop-Location }
+}
+
 # Avec la chaîne gnu, l'exe de l'appli plante au démarrage (table des imports incomplète,
 # voir ETAT.md) : on teste le coeur et on vérifie seulement que l'appli compile.
 if (-not $SansTests) {
@@ -48,7 +59,7 @@ if ($Diag) {
     Write-Host '  rustup toolchain install stable-x86_64-pc-windows-msvc'
     Write-Host '  rustup override set stable-x86_64-pc-windows-msvc   # dans ce dossier seulement'
 } else {
-    Lancer build --locked --release
+    Lancer build --locked --release -p cinnasync
     New-Item -ItemType Directory -Force dist | Out-Null
     Copy-Item target\release\CinnaSync.exe dist -Force
     Get-Item dist\CinnaSync.exe

@@ -20,6 +20,11 @@ TA SOURIS
 Pour revenir en arrière : Rendre la main à la souris, ou quitte CinnaSync.
 Si ça ne marche pas : appuie sur Windows + R, tape %APPDATA%\CinnaSync et envoie le fichier souris.log.
 
+STREAM DECK
+1. Dans CinnaSync, clique sur Stream Deck, en bas à droite, puis sur Installer.
+2. Dis oui dans l'appli Stream Deck, puis cherche CinnaSync dans la liste à droite.
+3. Glisse ce que tu veux sur une touche ou une molette.
+
 Mises à jour : bouton en bas à droite de la fenêtre. Il faut un code GitHub, une seule fois par an.
 
 Usage personnel : ne donne pas ce dossier, il contient un fichier et des photos de Corsair.

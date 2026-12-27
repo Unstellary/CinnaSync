@@ -8,7 +8,7 @@ use crate::ambiances::{self, Ambiance, Animation, COULEUR_FIXE, SUIVRE_ICUE};
 use crate::appareil::{Appareil, Genre, Pilotage, Source, Suivi};
 use crate::couleur::{moyenne, repartir, Rgb};
 use crate::reglages_appareil::{Lumiere, ReglagesAppareil, Son, VueSon};
-use crate::reglages_souris::{ReglagesSouris, Zone, NOMS_BOUTONS};
+use crate::reglages_souris::{Palier, ReglagesSouris, Zone, NOMS_BOUTONS};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::mem::{discriminant, Discriminant};
@@ -122,6 +122,22 @@ pub struct VueSource {
     pub nom: String,
 }
 
+/// L'essentiel, pour les touches du Stream Deck.
+#[derive(Debug, Serialize)]
+pub struct Resume {
+    pub ambiance: String,
+    pub ambiances: &'static [Ambiance],
+    pub couleur: Rgb,
+    pub luminosite: u8,
+    pub allumees: bool,
+    pub palier_dpi: usize,
+    pub paliers: Vec<Palier>,
+    /// CinnaSync pilote la souris : la vitesse affichée est la vraie.
+    pub souris: bool,
+    pub batterie: Option<u8>,
+}
+
+/// Tout ce que la page montre.
 #[derive(Debug, Serialize)]
 pub struct Etat {
     pub demo: bool,
@@ -393,6 +409,23 @@ impl Coeur {
     }
 
     /// Calcule l'image du moment, l'envoie aux appareils, et décrit le tout.
+    /// L'essentiel, sans rien lire sur les appareils : peut se demander souvent.
+    pub fn resumer(&self) -> Resume {
+        let r = &self.reglages;
+        let souris = self.appareils.iter().find(|a| a.genre() == Genre::Souris);
+        Resume {
+            ambiance: r.ambiance.clone(),
+            ambiances: ambiances::toutes(),
+            couleur: r.couleur,
+            luminosite: r.luminosite,
+            allumees: r.allumees,
+            palier_dpi: r.palier_dpi,
+            paliers: r.souris.paliers.clone(),
+            souris: souris.is_some_and(|a| a.pilotage() == Some(Pilotage::Ok)),
+            batterie: souris.and_then(|a| a.batterie()),
+        }
+    }
+
     fn etat(&mut self) -> Etat {
         let mut message = None;
         let mut suivis = self.source.appareils(true).unwrap_or_else(|e| {

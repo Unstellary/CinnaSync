@@ -3,10 +3,11 @@
 //! n'est ouvert et rien ne passe par le réseau.
 //!
 //! - `POST /api/commande` : tout ce qui touche au matériel et aux ambiances ;
-//! - `POST /api/maj` : les mises à jour de l'appli elle-même (voir `maj`).
+//! - `POST /api/maj` : les mises à jour de l'appli elle-même (voir `maj`) ;
+//! - `POST /api/streamdeck` : le plugin Stream Deck (voir `canal`).
 
-use crate::{app, config, maj};
-use cinnasync_core::commandes::{Coeur, Commande, Etat, Reglages};
+use crate::{app, canal, config, maj};
+use cinnasync_core::commandes::{Coeur, Commande, Etat, Reglages, Resume};
 use cinnasync_core::icue::NOM_DLL;
 use serde_json::json;
 use std::borrow::Cow;
@@ -52,7 +53,7 @@ pub fn demarrer(reglages: Reglages, demo: bool) {
     });
 }
 
-fn fil(nom: &str, f: impl FnOnce() + Send + 'static) {
+pub fn fil(nom: &str, f: impl FnOnce() + Send + 'static) {
     if let Err(e) = std::thread::Builder::new().name(nom.into()).spawn(f) {
         log::error!("Fil « {nom} » impossible à lancer : {e}");
     }
@@ -85,6 +86,11 @@ pub fn commander(commande: Commande) -> Result<Etat, String> {
     Ok(etat)
 }
 
+/// L'essentiel de l'état, pour le Stream Deck. `None` si CinnaSync se ferme.
+pub fn resumer() -> Option<Resume> {
+    COEUR.lock().unwrap().as_ref().map(Coeur::resumer)
+}
+
 fn reply(status: u16, content_type: &str, body: Vec<u8>) -> Reply {
     Response::builder()
         .status(status)
@@ -99,6 +105,11 @@ fn fail(status: u16, message: &str) -> Reply {
     reply(status, "application/json", json!({ "erreur": message }).to_string().into_bytes())
 }
 
+fn agir<A: serde::de::DeserializeOwned, V: serde::Serialize>(corps: &[u8], f: fn(A) -> Result<V, String>) -> Result<Vec<u8>, String> {
+    let v = f(serde_json::from_slice(corps).map_err(|e| e.to_string())?)?;
+    serde_json::to_vec(&v).map_err(|e| e.to_string())
+}
+
 pub fn handle(request: Request<Vec<u8>>) -> Reply {
     match (request.method(), request.uri().path()) {
         (&Method::GET, "/") => reply(200, "text/html; charset=utf-8", INDEX_HTML.as_bytes().to_vec()),
@@ -106,7 +117,7 @@ pub fn handle(request: Request<Vec<u8>>) -> Reply {
             Some((_, octets)) => reply(200, "image/webp", octets.to_vec()),
             None => fail(404, "Page introuvable."),
         },
-        (&Method::POST, chemin @ ("/api/commande" | "/api/maj")) => {
+        (&Method::POST, chemin @ ("/api/commande" | "/api/maj" | "/api/streamdeck")) => {
             // Défense en plus : seule la page de l'appli met cet en-tête.
             if !request.headers().contains_key("X-CinnaSync") {
                 return fail(403, "Demande refusée.");
@@ -114,9 +125,14 @@ pub fn handle(request: Request<Vec<u8>>) -> Reply {
             if request.body().len() > MAX_BODY {
                 return fail(413, "Demande trop longue.");
             }
-            if chemin == "/api/maj" {
-                return match serde_json::from_slice(request.body()).map_err(|e| e.to_string()).and_then(maj::agir) {
-                    Ok(v) => reply(200, "application/json", json!(v).to_string().into_bytes()),
+            let autre = match chemin {
+                "/api/maj" => Some(agir(request.body(), maj::agir)),
+                "/api/streamdeck" => Some(agir(request.body(), canal::agir)),
+                _ => None,
+            };
+            if let Some(r) = autre {
+                return match r {
+                    Ok(v) => reply(200, "application/json", v),
                     Err(e) => fail(400, &e),
                 };
             }
@@ -133,6 +149,10 @@ pub fn handle(request: Request<Vec<u8>>) -> Reply {
     }
 }
 
+/// Le coeur est unique : les tests qui le démarrent passent un par un.
+#[cfg(test)]
+pub static SEUL: Mutex<()> = Mutex::new(());
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -147,6 +167,7 @@ mod tests {
 
     #[test]
     fn sert_la_page_et_refuse_le_reste() {
+        let _seul = SEUL.lock().unwrap();
         let get = |u: &str| handle(Request::get(u).body(Vec::new()).unwrap());
         assert_eq!(get("http://cinnasync.localhost/").status(), 200);
         assert_eq!(get("http://cinnasync.localhost/autre").status(), 404);

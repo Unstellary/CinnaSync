@@ -1,6 +1,6 @@
 # État de CinnaSync
 
-Mis à jour le 27/12/2026. Étape 1 livrée, étape 2 (souris) écrite mais **jamais essayée sur la vraie souris**.
+Mis à jour le 27/12/2026. Étape 1 livrée. Étapes 2 (souris) et 3 (Stream Deck) écrites, mais **jamais essayées sur le vrai matériel**.
 
 ## Fait
 - Base OpenLinkHubWindows reprise (commit ff8c391b), licences et auteurs dans AUTEURS.md. Dépôt privé Unstellary/CinnaSync.
@@ -13,11 +13,14 @@ Mis à jour le 27/12/2026. Étape 1 livrée, étape 2 (souris) écrite mais **ja
 - **Réglage complet de la souris** (0.3.0) : 1 à 5 vitesses avec leur couleur, mode précision, 10 boutons sur 11 (touche, clic, son, programme, texte, macro enregistrable), couleur par zone, fréquence, veille, capteur. Tout est essayable en démo.
 - **Pilote de la souris** (`core/src/pilote.rs`) : rien n'est ouvert ni envoyé avant un clic sur « Connecter ma souris ». Il lit la liste de la clé et s'arrête si la 2B1C n'y est pas. Souris rendue à la fermeture, à l'arrêt de Windows, à la veille et après un plantage du programme (`panic`).
 - **Clavier, RAM, casque et tout appareil connu d'iCUE** (0.4.0) : suivent l'ambiance, ont leur propre couleur, ou se peignent touche par touche ; touches G programmables ; micro, retour de voix, surround et égaliseur du casque. Passe par le SDK d'iCUE en mode partagé. Rien n'est envoyé aux ventilos ni à la pompe, pas même une couleur.
+- **Plugin Stream Deck** (0.5.0) : ambiance, ma couleur, suivre iCUE, éteindre ou rallumer, luminosité et vitesse (touche ou molette), batterie de la souris. Les touches montrent l'état réel, ou « CinnaSync fermé ». Il s'installe depuis la fenêtre (bouton « Stream Deck ») et passe par un canal nommé réservé à l'utilisateur courant. Une touche ne peut ni connecter la souris ni changer ses réglages.
 - `outils/faux-icue` : un faux iCUE compilé avec le vrai `iCUESDK.h`, pour essayer tout ça sur la S30.
 - Échanges avec la clé notés dans `%APPDATA%\CinnaSync\souris.log`, sur le PC seulement.
-- 72 tests automatiques (66 pour le cœur, 6 pour l'appli), dont le pilote contre une fausse clé. Les frappes simulées sont vérifiées pour de vrai (test `vraie_touche`, à lancer à la main).
+- 73 tests automatiques (66 pour le cœur, 7 pour l'appli), dont le pilote contre une fausse clé. Les frappes simulées sont vérifiées pour de vrai (test `vraie_touche`, à lancer à la main).
 
 ## Pas testé
+- Le plugin dans la **vraie appli Stream Deck** : installation, aspect sur l'appareil, molettes. Essayé seulement avec un faux Stream Deck (`streamdeck/essai.mjs`) et validé par l'outil d'Elgato.
+- Le bouton Stream Deck de la Nightsword v2 : CinnaSync n'y touche pas tant que la souris n'est pas connectée ; à vérifier ensuite.
 - Peindre, régler le son et suivre les touches G avec un **vrai** iCUE : seulement chez Luc. Les changements de son dépendent de ce qu'iCUE autorise pour chaque casque.
 - Les couleurs en direct avec un vrai iCUE : seulement chez Luc. La S30 dit bien « iCUE ne répond pas ». À vérifier : la place des LED du K100, l'ordre des LED de la RAM et du casque.
 - Le menu de l'icône près de l'horloge, à la main.
@@ -26,7 +29,7 @@ Mis à jour le 27/12/2026. Étape 1 livrée, étape 2 (souris) écrite mais **ja
 
 ## Reste à faire
 1. Luc connecte sa souris et dit ce qui marche. En cas de souci : lire son `souris.log`.
-2. « Tout pouvoir configurer comme Corsair, voire plus », la suite : Stream Deck (canal nommé, étape 3), puis profils (un par jeu, changés tout seuls).
+2. « Tout pouvoir configurer comme Corsair, voire plus », la suite : profils (un par jeu, changés tout seuls).
 3. Premier lancement en 3 écrans, installeur.
 4. Hub, pompe et ventilos (étape 4) : pas sans la validation de Luc.
 

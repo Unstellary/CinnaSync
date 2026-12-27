@@ -20,6 +20,22 @@ fn photos(root: &Path, out: &str) {
     std::fs::write(Path::new(out).join("photos.rs"), format!("&[\n{lignes}]")).unwrap();
 }
 
+/// Embarque le plugin Stream Deck construit par `streamdeck/construire.mjs`.
+fn plugin(root: &Path, out: &str) {
+    let fichier = root.join("streamdeck/sortie/com.unstellary.cinnasync.streamDeckPlugin");
+    println!("cargo:rerun-if-changed={}", fichier.display());
+    println!("cargo:rerun-if-changed=streamdeck/package.json");
+    let version = std::fs::read_to_string(root.join("streamdeck/package.json")).ok().and_then(|t| Some(t.split("\"version\": \"").nth(1)?.split('"').next()?.to_string()));
+    let code = match version.filter(|_| fichier.is_file()) {
+        Some(v) => format!("Some(({v:?}, include_bytes!({:?})))", fichier.display().to_string()),
+        None => {
+            println!("cargo:warning=pas de plugin Stream Deck : lance pwsh -File build.ps1");
+            "None".into()
+        }
+    };
+    std::fs::write(Path::new(out).join("plugin.rs"), code).unwrap();
+}
+
 fn main() {
     for f in ["assets/CinnaSync.ico", "app.manifest", "build.rs"] {
         println!("cargo:rerun-if-changed={f}");
@@ -28,6 +44,7 @@ fn main() {
     let root = Path::new(&root);
     let out = std::env::var("OUT_DIR").unwrap();
     photos(root, &out);
+    plugin(root, &out);
     let version = std::env::var("CARGO_PKG_VERSION").unwrap();
     let mut parts: Vec<u16> = version.split('.').map(|p| p.parse().unwrap_or(0)).collect();
     parts.resize(4, 0);

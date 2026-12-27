@@ -6,8 +6,9 @@
 //! - `--redemarrer` : ferme l'instance en cours et prend sa place, après une mise à jour
 //! - `--stop` : demande à CinnaSync de se fermer, et attend que ce soit fait
 //!
-//! L'appli lit les couleurs d'iCUE. Elle n'écrit que sur la souris, et seulement une fois que
-//! l'utilisateur a cliqué sur « Connecter ma souris ».
+//! L'appli règle les appareils d'iCUE à travers iCUE, sauf les ventilos et la pompe. Elle
+//! n'écrit elle-même que sur la souris, et seulement une fois que l'utilisateur a cliqué sur
+//! « Connecter ma souris ».
 //!
 //! Dérivé d'OpenLinkHubWindows (CodeCat04, GPL-3.0), voir AUTEURS.md.
 
@@ -15,6 +16,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod canal;
 mod config;
 mod icon;
 mod logging;
@@ -53,6 +55,7 @@ fn main() {
         habituel(p);
     }));
     serveur::demarrer(config::charger(), flag("--demo"));
+    canal::demarrer();
     veille::surveiller();
     maj::demarrer();
     let _ = ctrlc::set_handler(app::request_shutdown);

@@ -20,3 +20,11 @@ logs/
 
 # Photos officielles : elles appartiennent à Corsair (outils/photos.py les prépare)
 /web/photos/
+
+# Plugin Stream Deck
+/streamdeck/node_modules/
+/streamdeck/sortie/
+/streamdeck/*.sdPlugin/bin/
+/streamdeck/*.sdPlugin/LICENSE
+/streamdeck/*.sdPlugin/LICENCES-BIBLIOTHEQUES.txt
+/streamdeck/*.sdPlugin/logs/

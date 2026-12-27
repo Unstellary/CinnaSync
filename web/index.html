@@ -139,7 +139,7 @@ dialog ol { padding-left: 20px; font-size: 13.5px; color: var(--doux); } dialog 
     <label id="opt-couleur">Choisis ta couleur <input type="color" id="couleur"></label>
   </div>
   <div id="ambiances"></div>
-  <footer><span id="version"></span><button class="bouton" id="maj-ouvrir">Mises à jour</button></footer>
+  <footer><span id="version"></span><button class="bouton" id="sd-ouvrir">Stream Deck</button><button class="bouton" id="maj-ouvrir">Mises à jour</button></footer>
 </main>
 <dialog id="maj">
   <div class="tete"><h2>Mises à jour</h2><button class="bouton" id="maj-fermer">Fermer</button></div>
@@ -155,6 +155,19 @@ dialog ol { padding-left: 20px; font-size: 13.5px; color: var(--doux); } dialog 
       <li>Copie le code et colle-le ici :</li>
     </ol>
     <form id="maj-form"><input type="password" id="maj-champ" aria-label="Code GitHub" autocomplete="off" spellcheck="false" placeholder="github_pat_…"><button class="bouton fort">Valider</button></form>
+  </section>
+</dialog>
+<dialog id="sd">
+  <div class="tete"><h2>Stream Deck</h2><button class="bouton" id="sd-fermer">Fermer</button></div>
+  <p id="sd-etat" role="status"></p>
+  <section><button class="bouton fort" id="sd-installer">Installer dans Stream Deck</button></section>
+  <section id="sd-aide">
+    <h3>Comment faire</h3>
+    <ol>
+      <li>Clique sur le bouton au-dessus : l'appli Stream Deck s'ouvre et demande si tu veux installer CinnaSync. Dis oui.</li>
+      <li>Dans l'appli Stream Deck, cherche <b>CinnaSync</b> dans la liste à droite.</li>
+      <li>Glisse ce que tu veux sur une touche ou une molette.</li>
+    </ol>
   </section>
 </dialog>
 <dialog id="fiche">
@@ -746,6 +759,27 @@ $("maj-creer").onclick = () => maj({ action: "creer-code" });
 $("maj-form").onsubmit = async (ev) => { ev.preventDefault(); if (await maj({ action: "code", code: $("maj-champ").value })) $("maj-champ").value = ""; };
 setInterval(() => { if (!document.hidden) maj({ action: "etat" }); }, 5000);
 maj({ action: "etat" });
+
+// ---------------------------------------------------------------- Stream Deck
+let sdErreur = 0;
+async function streamDeck(action) {
+  try {
+    const r = await fetch("/api/streamdeck", { method: "POST", headers: { "X-CinnaSync": "1" }, body: JSON.stringify({ action }) });
+    const v = await r.json();
+    if (!r.ok) throw new Error(v.erreur);
+    const vieux = v.connecte && v.livre && v.connecte !== v.livre;
+    $("sd-ouvrir").textContent = vieux ? "Stream Deck à mettre à jour" : "Stream Deck";
+    if (Date.now() > sdErreur) $("sd-etat").textContent = vieux ? "Tes touches marchent, mais une version plus récente est prête." : v.connecte ? "Connecté : tes touches parlent à CinnaSync." : action === "installer" ? "Regarde l'appli Stream Deck : elle te demande si tu veux installer CinnaSync." : "Pas encore connecté. Il faut l'appli Stream Deck d'Elgato, version 7.1 ou plus.";
+    $("sd-installer").textContent = vieux ? "Mettre à jour" : v.connecte ? "Réinstaller" : "Installer dans Stream Deck";
+    $("sd-installer").classList.toggle("fort", !v.connecte || !!vieux);
+    $("sd-aide").hidden = !!v.connecte;
+  } catch (e) { sdErreur = Date.now() + 8000; $("sd-etat").textContent = e.message; }
+}
+$("sd-ouvrir").onclick = () => { streamDeck("etat"); $("sd").showModal(); };
+$("sd-fermer").onclick = () => $("sd").close();
+$("sd-installer").onclick = () => streamDeck("installer");
+setInterval(() => { if (!document.hidden) streamDeck("etat"); }, 5000);
+streamDeck("etat");
 
 // Dix fois par seconde quand la fenêtre se voit, jamais sinon.
 async function battre() {

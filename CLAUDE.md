@@ -27,6 +27,7 @@ Le détail (étapes, protocole, interface, Stream Deck) est dans **CAHIER-DES-CH
 - `core/` (cinnasync-core) : tout sauf l'interface. `commandes.rs` est **la seule entrée** (`Coeur::executer`) pour la page, l'icône et plus tard le Stream Deck ; ne pas la contourner. Une famille d'appareils = un module qui respecte `appareil.rs`.
 - Souris : `pilote.rs` (connexion, réglages), `lien.rs` (**seul** accès en écriture, limité à la clé 2B1B), `souris.rs` (trames), `actions.rs` et `touches.rs` (boutons). Rien ne part sans `souris.pilotee`, que seul le bouton « Connecter ma souris » active.
 - Appareils d'iCUE : `icue.rs` (`Icue` lit, `Controle` agit), `reglages_appareil.rs`, `touches_g.rs`. `Genre::laisse_a_icue` bloque ventilos et pompe.
+- Stream Deck : `src/canal.rs` (canal nommé, liste blanche des commandes permises) et `streamdeck/` (plugin TypeScript, embarqué dans l'exe par `build.rs`). Sa version suit Cargo.toml dans `package.json` et `manifest.json`.
 - `diag/` : CinnaSync-diag, lecture seule (appareils ouverts sans droit d'écriture, hub jamais ouvert).
 - `src/`, `web/index.html` : icône, fenêtre WebView2, page. Avec la DLL de Corsair à côté de l'exe : vrais appareils d'iCUE (`core/src/direct.rs`, par le SDK en mode partagé, jamais exclusif) et vraie souris ; sinon ou avec `--demo`, faux appareils.
 - Le code d'origine du hub, des courbes, des écrans et de l'installeur est dans le premier commit (`git show 6a637df:src/hub/mod.rs`), à reprendre à l'étape 4.
@@ -34,5 +35,6 @@ Le détail (étapes, protocole, interface, Stream Deck) est dans **CAHIER-DES-CH
 ## Commandes
 - `pwsh -File build.ps1` : tests, puis l'appli. `-Diag` : diagnostic et son zip dans `dist\`.
 - `pwsh -File publier.ps1` : teste, compile et publie la version de Cargo.toml sur GitHub ; l'appli de Luc se met à jour toute seule. Augmenter la version avant.
+- `node essai.mjs` dans `streamdeck/` : faux Stream Deck, avec `CinnaSync.exe --demo` lancé à côté.
 - `python outils/photos.py` : prépare les photos des produits (à Corsair, jamais dans le dépôt).
 - Essayer les commandes sans interface : exemple `core/examples/commande.rs`, avec `--direct` et `outils/faux-icue/compiler.ps1` pour un faux iCUE.
