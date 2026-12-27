@@ -382,7 +382,7 @@ function afficher(e) {
     const app = $("app-" + a.id), autre = $("autre-" + a.id);
     if (autre) autre.firstChild.style.background = a.couleur;
     if (!app) continue;
-    app.querySelector("small").textContent = a.batterie != null ? `Batterie ${a.batterie} %` : a.etat;
+    app.querySelector("small").textContent = a.batterie != null && !a.probleme ? `Batterie ${a.batterie} %` : a.etat;
   }
   if (fiche) remplirFiche();
 }

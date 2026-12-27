@@ -14,6 +14,7 @@ Mis à jour le 27/12/2026. Étape 1 livrée. Étapes 2 (souris) et 3 (Stream Dec
 - **Pilote de la souris** (`core/src/pilote.rs`) : rien n'est ouvert ni envoyé avant un clic sur « Connecter ma souris ». Il lit la liste de la clé et s'arrête si la 2B1C n'y est pas. Souris rendue à la fermeture, à l'arrêt de Windows, à la veille et après un plantage du programme (`panic`).
 - **Clavier, RAM, casque et tout appareil connu d'iCUE** (0.4.0) : suivent l'ambiance, ont leur propre couleur, ou se peignent touche par touche ; touches G programmables ; micro, retour de voix, surround et égaliseur du casque. Passe par le SDK d'iCUE en mode partagé. Rien n'est envoyé aux ventilos ni à la pompe, pas même une couleur.
 - **Plugin Stream Deck** (0.5.0) : ambiance, ma couleur, suivre iCUE, éteindre ou rallumer, luminosité et vitesse (touche ou molette), batterie de la souris. Les touches montrent l'état réel, ou « CinnaSync fermé ». Il s'installe depuis la fenêtre (bouton « Stream Deck ») et passe par un canal nommé réservé à l'utilisateur courant. Une touche ne peut ni connecter la souris ni changer ses réglages.
+- **Relecture** (0.5.1) : CinnaSync relit les couleurs toutes les 2 s après les avoir envoyées. Si iCUE montre autre chose, c'est écrit sous l'appareil et dans `%APPDATA%\CinnaSync\icue.log`.
 - `outils/faux-icue` : un faux iCUE compilé avec le vrai `iCUESDK.h`, pour essayer tout ça sur la S30.
 - Échanges avec la clé notés dans `%APPDATA%\CinnaSync\souris.log`, sur le PC seulement.
 - 73 tests automatiques (66 pour le cœur, 7 pour l'appli), dont le pilote contre une fausse clé. Les frappes simulées sont vérifiées pour de vrai (test `vraie_touche`, à lancer à la main).
@@ -28,6 +29,7 @@ Mis à jour le 27/12/2026. Étape 1 livrée. Étapes 2 (souris) et 3 (Stream Dec
 - **Toute la souris réelle** : connexion, couleurs, vitesses, boutons, changement de fréquence, réveil, veille du PC, main rendue. Aucune trame n'a été envoyée à un appareil. Les tests comparent à une recopie de `transfer()` lue dans le code Go, pas au programme Go exécuté.
 
 ## Reste à faire
+1. **Retour de Luc (27/12/2026) : ni le Virtuoso Max ni la RAM** ne marchent avec la 0.5.0. Même code que le clavier, cause inconnue : lire son `icue.log`. Pistes non prouvées : option « contrôle logiciel complet » de la RAM dans iCUE, luminosité du casque à zéro (ses LED étaient noires dans le premier rapport).
 1. Luc connecte sa souris et dit ce qui marche. En cas de souci : lire son `souris.log`.
 2. « Tout pouvoir configurer comme Corsair, voire plus », la suite : profils (un par jeu, changés tout seuls).
 3. Premier lancement en 3 écrans, installeur.

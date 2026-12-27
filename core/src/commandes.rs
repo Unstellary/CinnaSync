@@ -114,6 +114,8 @@ pub struct VueAppareil {
     pub sons: Vec<VueSon>,
     /// Géré par iCUE, et CinnaSync peut changer ses lumières.
     pub reglable: bool,
+    /// `etat` dit ce qui ne va pas.
+    pub probleme: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -191,7 +193,7 @@ impl Coeur {
     /// Ce que demandent ses boutons arrive dans `commandes`, à repasser à [`Coeur::executer`].
     pub fn direct(reglages: Reglages, dossier: PathBuf, commandes: Sender<Commande>, journal: PathBuf) -> Coeur {
         let reglages = assainir(reglages);
-        let icue = crate::direct::Direct::demarrer(dossier, commandes.clone());
+        let icue = crate::direct::Direct::demarrer(dossier, commandes.clone(), journal.with_file_name("icue.log"));
         let souris = crate::pilote::PiloteSouris::demarrer(&reglages.souris, reglages.palier_dpi, commandes, journal);
         Coeur::nouveau(false, reglages, vec![Box::new(souris)], Box::new(icue))
     }
@@ -457,6 +459,7 @@ impl Coeur {
                 touches_g: Vec::new(),
                 sons: Vec::new(),
                 reglable: false,
+                probleme: false,
             });
         }
         let sources = suivis.iter().map(|s| VueSource { id: s.id.clone(), nom: s.nom.clone() }).collect();
@@ -482,6 +485,7 @@ fn vue_directe(s: Suivi, r: &Reglages) -> VueAppareil {
     let reglable = !s.genre.laisse_a_icue();
     let lumiere = r.appareils.get(&s.nom).map_or(Lumiere::Ambiance, |p| p.lumiere);
     let a_icue = lumiere == Lumiere::Icue || (lumiere == Lumiere::Ambiance && r.ambiance == SUIVRE_ICUE);
+    let probleme = s.probleme.is_some();
     let etat = match s.probleme {
         Some(p) => p,
         None if !reglable || (a_icue && r.allumees) => "Couleurs d'iCUE".into(),
@@ -502,6 +506,7 @@ fn vue_directe(s: Suivi, r: &Reglages) -> VueAppareil {
         touches_g: s.touches_g,
         sons: s.sons,
         reglable,
+        probleme,
     }
 }
 

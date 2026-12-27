@@ -63,7 +63,9 @@ CorsairError CorsairGetLedPositions(const CorsairDeviceId id, int, CorsairLedPos
 	return CE_Success;
 }
 CorsairError CorsairGetLedColors(const CorsairDeviceId id, int n, CorsairLedColor *c) {
-	auto &m = peint[id]; // iCUE montre du vert partout ; CinnaSync passe par-dessus.
+	const char *sourd = getenv("FAUX_SOURD"); // accepte les couleurs de cet appareil sans les montrer
+	static std::map<unsigned, CorsairLedColor> rien;
+	auto &m = sourd && !strcmp(sourd, id) ? rien : peint[id]; // iCUE montre du vert partout ; CinnaSync passe par-dessus.
 	for (int i = 0; i < n; i++) { auto f = m.find(c[i].id); unsigned luid = c[i].id; c[i] = f != m.end() && f->second.a ? f->second : CorsairLedColor{luid, 0, 200, 0, 255}; }
 	return CE_Success;
 }

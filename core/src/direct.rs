@@ -10,6 +10,7 @@ use crate::icue::{Appareil as AppareilIcue, Controle, Erreur, Icue};
 use crate::reglages_appareil::Son;
 use crate::touches_g::{self, Actions, Message};
 use std::collections::{HashMap, HashSet};
+use std::io::Write;
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex, Weak};
@@ -21,6 +22,11 @@ const REPOS: Duration = Duration::from_millis(250);
 const REGARDE: Duration = Duration::from_secs(1);
 const NOUVELLE_LISTE: Duration = Duration::from_secs(5);
 const NOUVEL_ESSAI: Duration = Duration::from_secs(4);
+
+/// Vérifie qu'iCUE montre bien ce qu'on lui a envoyé.
+const CONTROLE_VISUEL: Duration = Duration::from_secs(2);
+/// Contrôles ratés de suite avant de le dire : iCUE peut avoir un instant de retard.
+const RATES: u32 = 3;
 
 type Peinture = Vec<Option<Rgb>>;
 
@@ -40,7 +46,8 @@ pub struct Direct {
 
 impl Direct {
     /// `dossier` : là où se trouve la DLL de Corsair. `commandes` : ce que demandent les touches G.
-    pub fn demarrer(dossier: PathBuf, commandes: Sender<Commande>) -> Direct {
+    /// `journal` : ce qu'iCUE répond, pour comprendre un appareil qui ne suit pas.
+    pub fn demarrer(dossier: PathBuf, commandes: Sender<Commande>, journal: PathBuf) -> Direct {
         let partage = Arc::new(Mutex::new(Partage {
             resultat: Err("Connexion à iCUE…".into()),
             demande: Instant::now(),
@@ -53,10 +60,12 @@ impl Direct {
         let (en_cours, fini) = channel();
         let fil = std::thread::Builder::new().name("icue".into()).spawn(move || {
             let _en_cours: Sender<()> = en_cours;
+            let mut journal = Journal::nouveau(&journal);
             while faible.strong_count() > 0 {
-                let r = suivre(&dossier, &faible, &vers_touches);
+                let r = suivre(&dossier, &faible, &vers_touches, &mut journal);
                 let _ = vers_touches.send(Message::ToutRelacher);
                 if let Err(e) = r {
+                    journal.noter("iCUE", e.to_string());
                     publier(&faible, Err(e.to_string()));
                     std::thread::sleep(NOUVEL_ESSAI);
                 }
@@ -118,15 +127,46 @@ fn relayer(faible: Weak<Mutex<Partage>>, vers: Sender<Message>) -> Sender<crate:
     tx
 }
 
+/// Une ligne par nouveauté, jamais deux fois la même de suite pour un appareil.
+struct Journal {
+    fichier: Option<std::fs::File>,
+    dernier: HashMap<String, String>,
+    debut: Instant,
+}
+
+impl Journal {
+    fn nouveau(chemin: &std::path::Path) -> Journal {
+        Journal { fichier: std::fs::File::create(chemin).ok(), dernier: HashMap::new(), debut: Instant::now() }
+    }
+
+    fn noter(&mut self, qui: &str, quoi: String) {
+        if self.dernier.get(qui) == Some(&quoi) {
+            return;
+        }
+        if let Some(f) = &mut self.fichier {
+            let _ = writeln!(f, "{:>7.1} s  {qui} : {quoi}", self.debut.elapsed().as_secs_f32());
+        }
+        self.dernier.insert(qui.into(), quoi);
+    }
+}
+
+/// Ce que donnent les relectures d'un appareil peint.
+struct Verdict {
+    quand: Instant,
+    rates: u32,
+}
+
 struct Ligne {
     appareil: AppareilIcue,
     suivi: Suivi,
 }
 
 /// Suit iCUE jusqu'à la fermeture de l'appli (`Ok`) ou jusqu'à une erreur.
-fn suivre(dossier: &std::path::Path, faible: &Weak<Mutex<Partage>>, touches: &Sender<Message>) -> Result<(), Erreur> {
+fn suivre(dossier: &std::path::Path, faible: &Weak<Mutex<Partage>>, touches: &Sender<Message>, journal: &mut Journal) -> Result<(), Erreur> {
     let icue = Icue::connecter(dossier, Duration::from_secs(7))?;
+    journal.noter("iCUE", format!("connecté, {}", icue.versions()));
     let controle = icue.controle()?;
+    let mut verdicts: HashMap<String, Verdict> = HashMap::new();
     // Sans les touches G, le reste marche quand même.
     let sans_touches = controle.suivre_touches(relayer(faible.clone(), touches.clone())).err();
     let mut liste: Vec<Ligne> = Vec::new();
@@ -155,12 +195,21 @@ fn suivre(dossier: &std::path::Path, faible: &Weak<Mutex<Partage>>, touches: &Se
             if let Some(e) = &sans_touches {
                 liste.iter_mut().filter(|l| !l.suivi.touches_g.is_empty()).for_each(|l| l.suivi.probleme = Some(format!("Touches G : {e}")));
             }
+            for l in &liste {
+                let (a, s) = (&l.appareil, &l.suivi);
+                let sons: Vec<_> = s.sons.iter().map(|x| format!("{:?} {}{}", x.son, x.valeur, if x.reglable { "" } else { " (lecture seule)" })).collect();
+                journal.noter(
+                    &format!("{} (fiche)", s.nom),
+                    format!("{}, {} LED annoncées, {} placées, numéros {:?} à {:?}, sons : {}", crate::icue::nom_genre(a.genre), a.nb_led, s.ids.len(), s.ids.first(), s.ids.last(), sons.join(", ")),
+                );
+            }
             liste_le = Some(Instant::now());
             // Un appareil rebranché a perdu ses couleurs : on les redit.
             applique.clear();
         }
         for l in &mut liste {
             peindre(&controle, l, voulu.get(&l.suivi.id), &mut applique, &mut peints)?;
+            relire(&icue, l, applique.get(&l.suivi.id), &mut verdicts, journal)?;
             if regarde {
                 lire(&icue, l, voulu.get(&l.suivi.id))?;
             }
@@ -213,6 +262,49 @@ fn peindre(c: &Controle, l: &mut Ligne, voulu: Option<&Peinture>, applique: &mut
     Ok(())
 }
 
+/// Relit de temps en temps un appareil peint en entier : iCUE accepte parfois des couleurs sans
+/// les montrer, et sans le dire.
+fn relire(icue: &Icue, l: &mut Ligne, envoye: Option<&Peinture>, verdicts: &mut HashMap<String, Verdict>, journal: &mut Journal) -> Result<(), Erreur> {
+    let s = &mut l.suivi;
+    if let Some(p) = &s.probleme {
+        journal.noter(&s.nom, p.clone());
+    }
+    let Some(envoye) = envoye.and_then(|v| v.iter().copied().collect::<Option<Vec<Rgb>>>()).filter(|v| !v.is_empty()) else {
+        verdicts.remove(&s.id);
+        return Ok(());
+    };
+    // Le premier contrôle attend un tour complet : iCUE a le temps d'appliquer.
+    let v = verdicts.entry(s.id.clone()).or_insert(Verdict { quand: Instant::now(), rates: 0 });
+    if s.probleme.is_none() && v.quand.elapsed() >= CONTROLE_VISUEL {
+        v.quand = Instant::now();
+        let lues: Vec<Rgb> = match icue.couleurs(&l.appareil, &s.ids) {
+            Ok(c) => c.into_iter().map(|[r, v, b]| Rgb(r, v, b)).collect(),
+            Err(Erreur::PasDeReponse) => return Err(Erreur::PasDeReponse),
+            Err(e) => {
+                journal.noter(&s.nom, format!("relecture impossible : {e}"));
+                return Ok(());
+            }
+        };
+        let bonnes = envoye.iter().zip(&lues).filter(|(a, b)| proches(**a, **b)).count();
+        let suit = bonnes * 2 >= envoye.len();
+        v.rates = if suit { 0 } else { v.rates + 1 };
+        if suit {
+            journal.noter(&s.nom, "iCUE dit montrer nos couleurs".into());
+        } else if v.rates == RATES {
+            journal.noter(&s.nom, format!("iCUE accepte nos couleurs mais montre autre chose : {bonnes} LED bonnes sur {}, envoyé {:?}, relu {:?}", envoye.len(), envoye[0], lues[0]));
+        }
+    }
+    if v.rates >= RATES && s.probleme.is_none() {
+        s.probleme = Some("iCUE ne montre pas nos couleurs".into());
+    }
+    Ok(())
+}
+
+/// Assez semblables, avec de la marge pour une animation qui avance entre-temps.
+fn proches(a: Rgb, b: Rgb) -> bool {
+    a.0.abs_diff(b.0).max(a.1.abs_diff(b.1)).max(a.2.abs_diff(b.2)) <= 60
+}
+
 fn lire(icue: &Icue, l: &mut Ligne, voulu: Option<&Peinture>) -> Result<(), Erreur> {
     let s = &mut l.suivi;
     if voulu.is_some_and(|v| v.len() == s.ids.len() && v.iter().all(|c| c.is_some())) {
@@ -250,7 +342,7 @@ mod tests {
 
     #[test]
     fn sans_dll_un_message_et_pas_de_plantage() {
-        let mut d = Direct::demarrer(PathBuf::from(r"C:\dossier-qui-n-existe-pas"), channel().0);
+        let mut d = Direct::demarrer(PathBuf::from(r"C:\dossier-qui-n-existe-pas"), channel().0, std::env::temp_dir().join("cinnasync-essai-icue.log"));
         let debut = Instant::now();
         loop {
             let e = d.appareils(true).unwrap_err();
