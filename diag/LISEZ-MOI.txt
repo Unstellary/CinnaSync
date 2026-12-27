@@ -1,0 +1,10 @@
+CinnaSync-diag : lecture seule, ne change rien sur ton matériel.
+
+1. Branche la souris avec son câble USB, en laissant aussi la clé sans fil branchée.
+2. Ouvre iCUE, puis Réglages > Général : active le SDK.
+3. Ferme les onglets Corsair Web Hub.
+4. Extrais ce zip dans un dossier (les deux fichiers doivent rester ensemble), puis double-clique sur CinnaSync-diag.exe.
+5. Envoie à Claude le fichier CinnaSync-rapport-....txt créé à côté.
+
+Si Windows affiche « Windows a protégé votre ordinateur » : Informations complémentaires, puis Exécuter quand même.
+iCUESDK.x64_2019.dll appartient à Corsair (SDK iCUE 4.0.84) : usage personnel, ne pas redistribuer.
