@@ -4,13 +4,14 @@
 //! tant que l'appli d'Elgato tourne. Un seul fil lit et écrit : entre deux lectures, il renvoie
 //! les touches dont le dessin a changé.
 
-use crate::actions::{Boutons, Windows};
+use crate::actions::{Boutons, Sortie, Windows};
 use crate::commandes::{Commande, Resume};
+use crate::reglages_souris::{Aller, Clic, Media};
 use crate::dessin::{self, Peintre};
 use crate::hid::{self, Interface};
 use crate::lien::{Hid, Panne};
 use crate::natif::programme_ouvert;
-use crate::streamdeck::{self, Modele, ReglagesDeck, MAX_TOUCHES, MODELES};
+use crate::streamdeck::{self, Lieu, Modele, ReglagesDeck, MAX_TOUCHES, MODELES};
 use serde::Serialize;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
@@ -52,6 +53,7 @@ pub struct VueDeck {
     pub dessins: Vec<String>,
     /// Un bit par touche appuyée.
     pub appuis: u64,
+    pub lieu: Lieu,
 }
 
 struct Partage {
@@ -61,6 +63,7 @@ struct Partage {
     dessins: Vec<String>,
     appuis: u64,
     reglages: ReglagesDeck,
+    lieu: Lieu,
 }
 
 enum Ordre {
@@ -86,7 +89,7 @@ pub fn rendre_en_urgence() {
 }
 
 fn partage(situation: Situation, modele: Option<&'static Modele>) -> Arc<Mutex<Partage>> {
-    Arc::new(Mutex::new(Partage { situation, message: String::new(), modele, dessins: Vec::new(), appuis: 0, reglages: ReglagesDeck::default() }))
+    Arc::new(Mutex::new(Partage { situation, message: String::new(), modele, dessins: Vec::new(), appuis: 0, reglages: ReglagesDeck::default(), lieu: Lieu::default() }))
 }
 
 impl Deck {
@@ -108,6 +111,7 @@ impl Deck {
         let mut p = self.partage.lock().unwrap();
         if p.reglages != *r {
             p.reglages = r.clone();
+            p.lieu.corriger(r);
         }
         if self.ordres.is_none() {
             p.situation = if r.pilote { Situation::Connecte } else { Situation::Pret };
@@ -115,7 +119,11 @@ impl Deck {
         let vide = streamdeck::Touche { action: crate::reglages_souris::Action::Normal, titre: String::new() };
         // Rien à dessiner tant qu'il n'est pas à nous.
         let n = p.modele.filter(|_| r.pilote).map_or(0, Modele::touches);
-        p.dessins = (0..n).map(|i| dessin::touche(r.touches.get(&(i as u8)).unwrap_or(&vide), resume, i)).collect();
+        p.dessins = (0..n).map(|i| dessin::touche(r.touche(&p.lieu, i as u8).unwrap_or(&vide), resume, i, r, &p.lieu)).collect();
+    }
+
+    pub fn naviguer(&self, aller: Aller, r: &ReglagesDeck) {
+        self.partage.lock().unwrap().lieu.aller(aller, r);
     }
 
     pub fn vue(&self) -> VueDeck {
@@ -128,6 +136,7 @@ impl Deck {
             lignes: p.modele.map_or(0, |m| m.lignes),
             dessins: p.dessins.clone(),
             appuis: p.appuis,
+            lieu: p.lieu.clone(),
         }
     }
 
@@ -153,6 +162,43 @@ impl Drop for Deck {
     }
 }
 
+/// Windows, sauf pour changer de page : ça se fait tout de suite, sans attendre le coeur. Une
+/// touche pressée juste après est déjà celle de la nouvelle page.
+struct SortieDeck {
+    windows: Windows,
+    partage: Arc<Mutex<Partage>>,
+}
+
+impl Sortie for SortieDeck {
+    fn touches(&self, noms: &[String], appuyer: bool) {
+        self.windows.touches(noms, appuyer);
+    }
+    fn clic(&self, c: Clic, appuyer: bool) {
+        self.windows.clic(c, appuyer);
+    }
+    fn media(&self, m: Media) {
+        self.windows.media(m);
+    }
+    fn texte(&self, t: &str) {
+        self.windows.texte(t);
+    }
+    fn ouvrir(&self, cible: &str) {
+        self.windows.ouvrir(cible);
+    }
+    fn commande(&self, c: Commande) {
+        match c {
+            Commande::NaviguerStreamDeck { aller } => {
+                let p = &mut *self.partage.lock().unwrap();
+                p.lieu.aller(aller, &p.reglages);
+            }
+            c => self.windows.commande(c),
+        }
+    }
+    fn precision(&self, active: bool) {
+        self.windows.precision(active);
+    }
+}
+
 // ------------------------------------------------------------------ le fil
 
 struct Ouvert {
@@ -162,7 +208,8 @@ struct Ouvert {
     /// Ce que l'appareil montre déjà.
     montre: Vec<Option<String>>,
     luminosite: Option<u8>,
-    reglages: ReglagesDeck,
+    /// Les réglages et l'endroit dont les actions sont en place.
+    en_place: Option<(ReglagesDeck, Lieu)>,
 }
 
 struct Fil {
@@ -267,10 +314,10 @@ impl Fil {
         self.ouvert = Some(Ouvert {
             tuyau,
             modele,
-            boutons: Boutons::nouveaux(Arc::new(sortie), MAX_TOUCHES, false),
+            boutons: Boutons::nouveaux(Arc::new(SortieDeck { windows: sortie, partage: self.partage.clone() }), MAX_TOUCHES, false),
             montre: vec![None; modele.touches()],
             luminosite: None,
-            reglages: ReglagesDeck { touches: Default::default(), ..Default::default() },
+            en_place: None,
         });
         self.dire(Situation::Connecte, "");
     }
@@ -305,18 +352,18 @@ impl Ouvert {
             Err(Panne::Muet) => {}
             Err(e) => return Err(e),
         }
-        let (dessins, reglages) = {
+        let (dessins, nouveau) = {
             let p = partage.lock().unwrap();
             let memes = p.dessins.len() == self.montre.len() && p.dessins.iter().zip(&self.montre).all(|(a, b)| Some(a) == b.as_ref());
-            (if memes { Vec::new() } else { p.dessins.clone() }, (p.reglages != self.reglages).then(|| p.reglages.clone()))
+            (if memes { Vec::new() } else { p.dessins.clone() }, self.en_place.as_ref().is_none_or(|(r, l)| *r != p.reglages || *l != p.lieu).then(|| (p.reglages.clone(), p.lieu.clone())))
         };
-        if let Some(r) = reglages {
-            self.boutons.definir(&r.actions(MAX_TOUCHES));
-            self.reglages = r;
-        }
-        if self.luminosite != Some(self.reglages.luminosite) {
-            self.tuyau.regler(&streamdeck::luminosite(self.reglages.luminosite))?;
-            self.luminosite = Some(self.reglages.luminosite);
+        if let Some((r, lieu)) = nouveau {
+            self.boutons.definir(&r.actions(&lieu, MAX_TOUCHES));
+            if self.luminosite != Some(r.luminosite) {
+                self.tuyau.regler(&streamdeck::luminosite(r.luminosite))?;
+                self.luminosite = Some(r.luminosite);
+            }
+            self.en_place = Some((r, lieu));
         }
         for (i, (d, m)) in dessins.into_iter().zip(&mut self.montre).enumerate() {
             if m.as_ref() == Some(&d) {
@@ -407,7 +454,7 @@ mod tests {
     fn une_touche_agit_a_l_appui_puis_se_relache() {
         let (mut fil, carnet, rx, deck) = essai();
         let mut r = ReglagesDeck { pilote: true, ..Default::default() };
-        r.touches.insert(14, streamdeck::Touche { action: Action::Precision, titre: String::new() });
+        r.pages[0].touches.insert(14, streamdeck::Touche { action: Action::Precision, titre: String::new() });
         deck.montrer(&r, &Coeur::demo(Reglages::default()).resumer());
         fil.tour();
         carnet.lock().unwrap().entrees = vec![appui(&[0]), appui(&[0]), appui(&[14]), appui(&[])];
@@ -420,15 +467,37 @@ mod tests {
     #[test]
     fn debranche_pendant_un_appui_tout_est_relache() {
         let (mut fil, carnet, rx, deck) = essai();
-        let r = ReglagesDeck { pilote: true, touches: [(0, streamdeck::Touche { action: Action::Precision, titre: String::new() })].into(), ..Default::default() };
+        let r = ReglagesDeck { pilote: true, epinglees: [(12, streamdeck::Touche { action: Action::Precision, titre: String::new() })].into(), ..Default::default() };
         deck.montrer(&r, &Coeur::demo(Reglages::default()).resumer());
         fil.tour();
-        carnet.lock().unwrap().entrees = vec![appui(&[0])];
+        carnet.lock().unwrap().entrees = vec![appui(&[12])];
         fil.tour();
         carnet.lock().unwrap().panne = true;
         fil.tour();
         assert_eq!(rx.try_iter().last(), Some(Commande::Precision { active: false }));
         assert_eq!((deck.vue().situation, deck.vue().appuis), (Situation::Probleme, 0));
+    }
+
+    /// Changer de page tout en gardant le doigt dessus : la touche d'en dessous ne part pas, et
+    /// l'appui suivant est déjà celui de la nouvelle page, sans attendre les nouveaux dessins.
+    #[test]
+    fn la_page_change_sans_attendre_le_coeur() {
+        let (mut fil, carnet, rx, deck) = essai();
+        let t = |action| streamdeck::Touche { action, titre: String::new() };
+        let page = |a: Action| streamdeck::Page { touches: [(4, t(a))].into(), ..Default::default() };
+        let r = ReglagesDeck { pilote: true, pages: vec![page(Action::Deck { aller: Aller::PageSuivante }), page(Action::Lumieres)], ..Default::default() };
+        let resume = Coeur::demo(Reglages::default()).resumer();
+        deck.montrer(&r, &resume);
+        fil.tour();
+        carnet.lock().unwrap().entrees = vec![appui(&[4]), appui(&[4]), appui(&[]), appui(&[4])];
+        (0..3).for_each(|_| fil.tour());
+        assert_eq!((deck.vue().lieu.page, rx.try_iter().count()), (1, 0));
+        fil.tour();
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), [Commande::Lumieres { allumees: None }]);
+        carnet.lock().unwrap().images.clear();
+        deck.montrer(&r, &resume);
+        fil.tour();
+        assert_eq!(carnet.lock().unwrap().images, [4]);
     }
 
     #[test]

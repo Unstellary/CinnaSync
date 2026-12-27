@@ -88,6 +88,23 @@ pub enum Action {
     Ouvrir { cible: String },
     Texte { texte: String },
     Macro { etapes: Vec<Etape>, repeter: bool },
+    /// Se déplacer dans les pages et les dossiers du Stream Deck.
+    Deck { aller: Aller },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
+#[serde(tag = "vers", rename_all = "kebab-case")]
+pub enum Aller {
+    Dossier { id: u32 },
+    /// Sort du dossier.
+    Retour,
+    /// Après la dernière page, la première.
+    PageSuivante,
+    PagePrecedente,
+    /// À partir de 1.
+    Page { numero: u8 },
+    /// Montre seulement où on est.
+    Numero,
 }
 
 /// `None` = CinnaSync n'envoie rien, la souris garde son réglage.

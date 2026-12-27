@@ -3,8 +3,8 @@
 
 use crate::ambiances;
 use crate::commandes::Resume;
-use crate::reglages_souris::{Action, Clic, Media};
-use crate::streamdeck::{Modele, Rotation, Touche};
+use crate::reglages_souris::{Action, Aller, Clic, Media};
+use crate::streamdeck::{Lieu, Modele, ReglagesDeck, Rotation, Touche};
 use resvg::{tiny_skia, usvg};
 
 const COTE: f32 = 144.0;
@@ -54,7 +54,7 @@ fn plein(d: &str) -> String {
 }
 
 /// Ce que la touche montre. `numero` évite que deux dégradés d'une même page se mélangent.
-pub fn touche(t: &Touche, r: &Resume, numero: usize) -> String {
+pub fn touche(t: &Touche, r: &Resume, numero: usize, deck: &ReglagesDeck, lieu: &Lieu) -> String {
     let titre = |propose: &str| nom(if t.titre.is_empty() { propose } else { &t.titre }, 122);
     let vif = if r.allumees { "1" } else { "0.35" };
     let ambiance = |id: &str, suivante: bool| {
@@ -83,7 +83,24 @@ pub fn touche(t: &Touche, r: &Resume, numero: usize) -> String {
         let points: String = r.paliers.iter().enumerate().map(|(i, p)| format!(r#"<circle cx="{:.0}" cy="86" r="6" fill="{}"/>"#, 72.0 + (i as f32 - milieu) * 20.0, if i == r.palier_dpi { p.couleur.hex() } else { ETEINT.into() })).collect();
         cadre(&(texte(&haut, 64, 40, if r.souris { BLANC } else { GRIS }) + &points + &trait_(fleche, ACCENT) + &titre(bas)), false)
     };
+    let nom_de_page = |p: usize| deck.pages.get(p).map(|p| p.nom.as_str()).filter(|n| !n.is_empty()).map_or_else(|| format!("Page {}", p + 1), String::from);
+    // Un point par page, celui de la page affichée en violet.
+    let points = || {
+        let (n, pas) = (deck.pages.len(), (100.0 / deck.pages.len() as f32).min(18.0));
+        (0..n).map(|i| format!(r#"<circle cx="{:.1}" cy="92" r="{:.1}" fill="{}"/>"#, 72.0 + (i as f32 - (n as f32 - 1.0) / 2.0) * pas, pas / 3.2, if i == lieu.page { ACCENT } else { ETEINT })).collect::<String>()
+    };
     match &t.action {
+        Action::Deck { aller } => match aller {
+            Aller::Dossier { id } => {
+                let n = deck.dossier(*id).map(|d| d.nom.as_str()).filter(|n| !n.is_empty()).unwrap_or("Dossier");
+                cadre(&(format!(r#"<path d="M32 34Q32 26 40 26H62L72 36H104Q112 36 112 44V80Q112 88 104 88H40Q32 88 32 80Z" fill="{ACCENT}"/><path d="M32 50H112" stroke="{FOND}" stroke-width="4"/>"#) + &titre(n)), false)
+            }
+            Aller::Retour => cadre(&(trait_("M62 32L38 56L62 80M40 56H92Q108 56 108 72V84", BLANC) + &titre("Retour")), false),
+            Aller::PageSuivante => cadre(&(trait_("M60 26L84 50L60 74", BLANC) + &points() + &titre("Page suivante")), false),
+            Aller::PagePrecedente => cadre(&(trait_("M84 26L60 50L84 74", BLANC) + &points() + &titre("Page précédente")), false),
+            Aller::Page { numero } => cadre(&(texte(&numero.to_string(), 78, 56, BLANC) + &titre(&nom_de_page((*numero as usize).saturating_sub(1)))), lieu.page + 1 == *numero as usize),
+            Aller::Numero => cadre(&(texte(&format!("{}/{}", lieu.page + 1, deck.pages.len()), 72, 44, BLANC) + &points() + &titre(&nom_de_page(lieu.page))), false),
+        },
         Action::Normal | Action::Rien if t.titre.is_empty() => cadre("", false),
         Action::Normal | Action::Rien => cadre(&nom(&t.titre, 80), false),
         Action::Ambiance { id } => ambiance(id, false),
@@ -200,15 +217,17 @@ mod tests {
     fn chaque_action_se_dessine_meme_avec_un_texte_piege() {
         let (r, p) = (resume(), Peintre::nouveau());
         let piege = r#"<b>&"' é☃ très très long titre"#;
+        let aller = |aller| Action::Deck { aller };
         let actions = [
             Action::Normal, Action::Lumieres, Action::AmbianceSuivante, Action::Ambiance { id: "arc-en-ciel".into() }, Action::Ambiance { id: "couleur-fixe".into() },
             Action::LuminositePlus, Action::LuminositeMoins, Action::VitessePlus, Action::VitesseMoins, Action::VitesseSuivante, Action::Precision,
             Action::Media { media: Media::Muet }, Action::Clic { clic: Clic::Double }, Action::Ouvrir { cible: piege.into() }, Action::Texte { texte: piege.into() },
             Action::Touches { touches: vec![], nom: "Ctrl + Maj + <".into() }, Action::Macro { etapes: vec![], repeter: false },
+            aller(Aller::Dossier { id: 1 }), aller(Aller::Retour), aller(Aller::PageSuivante), aller(Aller::PagePrecedente), aller(Aller::Page { numero: 1 }), aller(Aller::Page { numero: 0 }), aller(Aller::Numero),
         ];
         for a in actions {
             for titre in ["", piege] {
-                let svg = touche(&t(a.clone(), titre), &r, 3);
+                let svg = touche(&t(a.clone(), titre), &r, 3, &ReglagesDeck::default(), &Lieu::default());
                 let j = p.jpeg(&svg, &MODELES[0]).unwrap_or_else(|| panic!("{a:?} : {svg}"));
                 assert!(j.starts_with(&[0xff, 0xd8]) && j.len() < 20_000);
             }

@@ -4,7 +4,7 @@
 //! si la souris disparaît : aucune touche ne reste coincée.
 
 use crate::commandes::Commande;
-use crate::reglages_souris::{Action, Clic, Etape, Media};
+use crate::reglages_souris::{Action, Aller, Clic, Etape, Media};
 use crate::touches;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Sender};
@@ -122,6 +122,8 @@ impl Boutons {
                 let (s, cible) = (s.clone(), cible.clone());
                 let _ = std::thread::Builder::new().name("ouvrir".into()).spawn(move || s.ouvrir(&cible));
             }
+            Action::Deck { aller: Aller::Numero } => {}
+            Action::Deck { aller } => s.commande(Commande::NaviguerStreamDeck { aller: *aller }),
             Action::Texte { texte } => self.lancer(vec![Etape::Texte { texte: texte.clone() }], None),
             Action::Macro { etapes, repeter } => {
                 // Un nouveau témoin par appui : relâcher puis réappuyer ne relance pas l'ancien.

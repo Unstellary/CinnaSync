@@ -9,7 +9,7 @@ use crate::appareil::{Appareil, Genre, Pilotage, Source, Suivi};
 use crate::couleur::{moyenne, repartir, Rgb};
 use crate::deck::{Deck, VueDeck};
 use crate::reglages_appareil::{Lumiere, ReglagesAppareil, Son, VueSon};
-use crate::reglages_souris::{Palier, ReglagesSouris, Zone, NOMS_BOUTONS};
+use crate::reglages_souris::{Aller, Palier, ReglagesSouris, Zone, NOMS_BOUTONS};
 use crate::streamdeck::ReglagesDeck;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -63,6 +63,8 @@ pub enum Commande {
     PiloterStreamDeck { actif: bool },
     /// Toutes ses touches d'un coup. `pilote` n'est pas pris en compte ici.
     ReglerStreamDeck { reglages: Box<ReglagesDeck> },
+    /// Change la page ou le dossier affiché. Rien n'est enregistré.
+    NaviguerStreamDeck { aller: Aller },
     /// Thème clair ou sombre. « Annuler » n'y touche pas.
     Theme { clair: bool },
     Annuler,
@@ -227,15 +229,20 @@ impl Coeur {
     /// Le seul point d'entrée. En cas d'erreur, rien n'a changé.
     pub fn executer(&mut self, commande: Commande) -> Result<Etat, String> {
         let mut r = self.reglages.clone();
-        let glissement = matches!(
+        // Une touche ou une page changée s'annule toute seule ; la luminosité, d'un geste entier.
+        let glissement = (matches!(
             commande,
-            Commande::Luminosite { .. } | Commande::LuminositeEcart { .. } | Commande::CouleurFixe { .. } | Commande::ReglerSouris { .. } | Commande::ReglerAppareil { .. } | Commande::ReglerStreamDeck { .. }
-        )
+            Commande::Luminosite { .. } | Commande::LuminositeEcart { .. } | Commande::CouleurFixe { .. } | Commande::ReglerSouris { .. } | Commande::ReglerAppareil { .. }
+        ) || matches!(&commande, Commande::ReglerStreamDeck { reglages } if reglages.memes_touches(&r.stream_deck)))
         .then(|| discriminant(&commande));
         match commande {
             Commande::Etat => return Ok(self.etat()),
             Commande::Theme { clair } => {
                 self.reglages.clair = clair;
+                return Ok(self.etat());
+            }
+            Commande::NaviguerStreamDeck { aller } => {
+                self.deck.naviguer(aller, &self.reglages.stream_deck);
                 return Ok(self.etat());
             }
             Commande::Precision { active } => {
@@ -307,7 +314,7 @@ impl Coeur {
             Commande::PiloterStreamDeck { actif } => r.stream_deck.pilote = actif,
             Commande::ReglerStreamDeck { reglages } => {
                 reglages.verifier()?;
-                r.stream_deck = ReglagesDeck { pilote: r.stream_deck.pilote, ..*reglages };
+                r.stream_deck = ReglagesDeck { pilote: r.stream_deck.pilote, ..reglages.rangees() };
             }
             Commande::ReglerSouris { souris } => {
                 souris.verifier()?;
@@ -671,6 +678,8 @@ mod tests {
             r#"{"commande":"source-icue","id":"clavier"}"#,
             r#"{"commande":"lumieres","allumees":false}"#,
             r#"{"commande":"piloter-stream-deck","actif":true}"#,
+            r#"{"commande":"naviguer-stream-deck","aller":{"vers":"page","numero":2}}"#,
+            r#"{"commande":"regler-stream-deck","reglages":{"pages":[{"nom":"Jeux","touches":{"3":{"action":{"type":"deck","aller":{"vers":"dossier","id":7}}}}}],"dossiers":[{"id":7,"nom":"","touches":{}}],"epinglees":{"0":{"action":{"type":"lumieres"}}}}}"#,
             r#"{"commande":"regler-stream-deck","reglages":{"luminosite":40,"touches":{"3":{"action":{"type":"ambiance","id":"violet"},"titre":"Nuit"}}}}"#,
             r#"{"commande":"lumieres"}"#,
             r#"{"commande":"luminosite","valeur":60}"#,
