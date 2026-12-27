@@ -115,6 +115,7 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
 #sd-grille { display: grid; gap: 10px; background: #0a090f; border: 1px solid var(--trait); border-radius: 18px; padding: 16px; margin: 12px 0; width: fit-content; max-width: 100%; }
 #sd-grille button { padding: 0; border: 2px solid transparent; border-radius: 14px; background: none; overflow: hidden; aspect-ratio: 1; max-width: 92px; } #sd-grille svg { display: block; width: 100%; height: auto; }
 #sd-grille button[aria-pressed=true] { border-color: var(--accent); } #sd-grille button.appuyee { transform: scale(.93); } #sd-grille button.dessus-de { border-color: var(--texte); }
+#sd-cote { display: flex; flex-wrap: wrap; gap: 0 14px; align-items: flex-start; } #sd-cote .editeur { flex: 1 1 290px; margin-top: 12px; }
 #sd-elgato { margin-top: 24px; } #sd-elgato summary { cursor: pointer; color: var(--doux); }
 .editeur > select, .editeur > .champ { width: 100%; margin-top: 10px; }
 .capture { display: block; width: 100%; margin-top: 10px; padding: 16px 10px; border: 1px dashed var(--survol); border-radius: 10px; background: var(--carte-2); text-align: center; }
@@ -208,8 +209,7 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
     <div id="sd-natif" style="margin-top:12px" hidden>
       <div class="rangee"><div class="large">Luminosité des touches</div><input type="range" id="sd-lum" min="5" max="100" step="5" style="width:180px" aria-label="Luminosité des touches"><span id="sd-lum-valeur" style="width:46px;text-align:right"></span></div>
       <div class="serre" id="sd-pages" style="margin-top:14px"></div>
-      <div id="sd-grille"></div>
-      <div class="editeur" id="sd-editeur"></div>
+      <div id="sd-cote"><div id="sd-grille"></div><div class="editeur" id="sd-editeur"></div></div>
     </div>
     <details id="sd-elgato">
       <summary>Je préfère garder l'appli d'Elgato</summary>

@@ -6,10 +6,11 @@ Relevé fait le 27/12/2026 sur la version 7.6.1 (notes de version, elgato.com, d
 Fait = dans CinnaSync. Le reste est à faire, dans l'ordre des lots.
 
 ## Lot 1 : ranger
-- [ ] Pages (10 au plus par profil chez Elgato [?]), nom de page, page suivante, précédente, aller à une page, numéro de page
-- [ ] Dossiers, dans des dossiers aussi ; touche retour ; retour tout seul après un délai
-- [ ] Touches épinglées sur toutes les pages
-- [ ] Glisser-déposer, copier, coller, supprimer
+- [x] 0.9.0 : pages (20 au plus ; 10 par profil chez Elgato [?]), nom de page, page suivante, précédente, aller à une page, numéro de page
+- [x] 0.9.0 : dossiers, dans des dossiers aussi ; touche retour
+- [x] 0.9.0 : touches épinglées sur toutes les pages
+- [x] 0.9.0 : glisser-déposer, copier (avec le contenu du dossier), coller, vider
+- [ ] Sortir d'un dossier tout seul après un délai ; appui long sur Retour pour tout remonter
 
 ## Lot 2 : l'apparence
 - [ ] Ses propres images : PNG, JPEG, GIF, BMP, WEBP, animées aussi ; icône du programme
@@ -18,8 +19,8 @@ Fait = dans CinnaSync. Le reste est à faire, dans l'ordre des lots.
 - [ ] Image de fond étalée sur les touches, par page ; écran de veille (image, GIF)
 
 ## Lot 3 : les actions
-- Fait : raccourci, ouvrir un programme, multimédia, ambiance (à vérifier contre `core/src/actions.rs`)
-- [ ] Raccourci à deux états ; ouvrir un fichier ou un dossier ; site web ; fermer un programme ; texte (tapé ou collé, avec Entrée)
+- [x] Raccourci, ouvrir un programme, un fichier, un dossier ou un site, multimédia, texte tapé, macro avec pauses, ambiances et lumières
+- [ ] Raccourci à deux états ; fermer un programme ; texte collé, avec Entrée
 - [ ] Appui long sur un programme : rien, fermer, forcer
 - [ ] Action multiple avec délais ; action multiple à deux états ; action au hasard ; appui / double appui / appui long
 - [ ] Minuteur ; luminosité ; mise en veille
