@@ -1,9 +1,13 @@
 //! Les ambiances : ce que Luc choisit d'un clic.
 
 use crate::couleur::Rgb;
+use crate::nebuleuse;
 use crate::rgb::{run_effect, ActiveRgb, FrameInputs, Profile, RgbState};
 use serde::Serialize;
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
+
+/// Finesse d'une ambiance sur un appareil dont on connaît la place des LED.
+pub(crate) const TRANCHES: usize = 48;
 
 pub const SUIVRE_ICUE: &str = "suivre-icue";
 pub const COULEUR_FIXE: &str = "couleur-fixe";
@@ -18,6 +22,8 @@ enum Recette {
     Respiration(Rgb, f64),
     /// Effet d'OpenLinkHub et sa durée (plus grand = plus lent).
     Effet(&'static str, f64),
+    /// La seule à deux dimensions : elle a besoin de la place de chaque lumière.
+    Nebuleuse,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -34,7 +40,7 @@ pub struct Ambiance {
 const TOUTES: &[Ambiance] = &[
     Ambiance { id: SUIVRE_ICUE, nom: "Suivre iCUE", aide: "Les couleurs choisies dans iCUE", apercu: &["#8b5cf6", "#ec4899", "#22d3ee"], recette: Recette::SuivreIcue },
     Ambiance { id: "violet", nom: "Violet", aide: "Une couleur calme et unie", apercu: &["#7c3aed", "#7c3aed"], recette: Recette::Fixe(Rgb(0x7c, 0x3a, 0xed)) },
-    Ambiance { id: "nebuleuse", nom: "Nébuleuse", aide: "Bleu et violet, lentement", apercu: &["#1e3a8a", "#7e22ce", "#0891b2"], recette: Recette::Effet("nebula", 5.0) },
+    Ambiance { id: "nebuleuse", nom: "Nébuleuse", aide: "Des nuages de couleurs qui dérivent", apercu: &["#1d4ed8", "#7e22ce", "#db2777", "#0891b2"], recette: Recette::Nebuleuse },
     Ambiance { id: "respiration", nom: "Respiration", aide: "Le violet va et vient", apercu: &["#2e1065", "#a855f7", "#2e1065"], recette: Recette::Respiration(Rgb(0xa8, 0x55, 0xf7), 4.0) },
     Ambiance { id: "arc-en-ciel", nom: "Arc-en-ciel", aide: "Toutes les couleurs, en mouvement", apercu: &["#ef4444", "#eab308", "#22c55e", "#3b82f6", "#a855f7"], recette: Recette::Effet("rainbow", 8.0) },
     Ambiance { id: "pastel", nom: "Pastel", aide: "Un arc-en-ciel tout doux", apercu: &["#fbcfe8", "#ddd6fe", "#bae6fd", "#bbf7d0"], recette: Recette::Effet("watercolor", 40.0) },
@@ -53,21 +59,33 @@ pub fn trouver(id: &str) -> Option<&'static Ambiance> {
 /// Avancement d'une animation. À recréer quand l'ambiance change.
 pub struct Animation {
     debut: Instant,
+    /// Secondes déjà passées dans la Nébuleuse : elle ne recommence jamais au même endroit.
+    ciel: f64,
     /// Certains effets remettent leur propre départ à zéro : un état par appareil.
     par_appareil: Vec<(Instant, RgbState)>,
 }
 
 impl Animation {
     pub fn nouvelle() -> Animation {
-        Animation { debut: Instant::now(), par_appareil: Vec::new() }
+        let maintenant = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        Animation { debut: Instant::now(), ciel: (maintenant % 1_000_000) as f64, par_appareil: Vec::new() }
     }
 
-    /// Couleurs d'un appareil à cet instant, avant luminosité. `None` pour « Suivre iCUE »,
-    /// dont les couleurs viennent d'ailleurs.
-    pub fn image(&mut self, a: &Ambiance, choisie: Rgb, appareil: usize, nb_led: usize) -> Option<Vec<Rgb>> {
+    /// Une couleur par lumière, avant luminosité. `None` pour « Suivre iCUE », dont les couleurs
+    /// viennent d'ailleurs. Sans positions, l'appareil est une ligne.
+    pub fn image(&mut self, a: &Ambiance, choisie: Rgb, appareil: usize, nb_led: usize, positions: &[[f32; 2]]) -> Option<Vec<Rgb>> {
+        if a.recette == Recette::Nebuleuse {
+            return Some(nebuleuse::image(positions, nb_led, appareil, self.ciel + self.debut.elapsed().as_secs_f64()));
+        }
+        // Un clavier se colore de gauche à droite, pas touche après touche.
+        let n = if positions.is_empty() { nb_led } else { TRANCHES };
+        self.bande(a, choisie, appareil, n).map(|b| etaler(&b, positions))
+    }
+
+    fn bande(&mut self, a: &Ambiance, choisie: Rgb, appareil: usize, nb_led: usize) -> Option<Vec<Rgb>> {
         let unie = |c| Some(vec![c; nb_led]);
         match a.recette {
-            Recette::SuivreIcue => None,
+            Recette::SuivreIcue | Recette::Nebuleuse => None,
             Recette::AuChoix => unie(choisie),
             Recette::Fixe(c) => unie(c),
             Recette::Respiration(c, duree) => unie(c.attenuer(respiration(self.debut.elapsed().as_secs_f64(), duree))),
@@ -84,6 +102,16 @@ impl Animation {
         run_effect(nom, &mut r, FrameInputs { start, state, profile: &Profile::default(), temperature: 0.0 });
         r.output.chunks_exact(3).map(|c| Rgb(c[0], c[1], c[2])).collect()
     }
+}
+
+/// Étale une bande de couleurs sur des LED, de gauche à droite, ou de haut en bas pour une
+/// barrette debout. Sans positions, une couleur par LED.
+pub(crate) fn etaler(bande: &[Rgb], positions: &[[f32; 2]]) -> Vec<Rgb> {
+    if positions.is_empty() || bande.is_empty() {
+        return bande.to_vec();
+    }
+    let axe = if positions.iter().all(|p| p[0] == positions[0][0]) { 1 } else { 0 };
+    positions.iter().map(|p| bande[(p[axe].clamp(0.0, 1.0) * (bande.len() - 1) as f32).round() as usize]).collect()
 }
 
 /// De 10 % à 100 % et retour, en `duree` secondes.
@@ -113,7 +141,7 @@ mod tests {
         let mut anim = Animation::nouvelle();
         for a in toutes().iter().filter(|a| a.id != SUIVRE_ICUE) {
             for (i, n) in [3, 34, 1].into_iter().enumerate() {
-                let image = anim.image(a, Rgb(1, 2, 3), i, n).unwrap();
+                let image = anim.image(a, Rgb(1, 2, 3), i, n, &[]).unwrap();
                 assert_eq!(image.len(), n, "{}", a.id);
                 assert!(image.iter().any(|c| *c != Rgb::NOIR), "{} est tout noir", a.id);
             }

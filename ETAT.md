@@ -18,13 +18,13 @@ Mis à jour le 27/12/2026. Étape 1 livrée. La souris se connecte chez Luc (0.5
 - **Relecture** (0.5.1) : CinnaSync relit les couleurs toutes les 2 s après les avoir envoyées. Si iCUE montre autre chose, c'est écrit sous l'appareil et dans `%APPDATA%\CinnaSync\icue.log`.
 - `outils/faux-icue` : un faux iCUE compilé avec le vrai `iCUESDK.h`, pour essayer tout ça sur la S30.
 - Échanges avec la clé notés dans `%APPDATA%\CinnaSync\souris.log`, sur le PC seulement.
-- 115 tests automatiques (102 pour le cœur, 13 pour l'appli), dont le pilote contre une fausse clé. Les frappes simulées sont vérifiées pour de vrai (test `vraie_touche`, à lancer à la main).
+- 118 tests automatiques (105 pour le cœur, 13 pour l'appli), dont le pilote contre une fausse clé. Les frappes simulées sont vérifiées pour de vrai (test `vraie_touche`, à lancer à la main).
 
 - **Souris réelle** (journal de Luc, 0.5.2) : la clé donne bien la 2B1C, mode logiciel accepté, batterie lue (91 %), main rendue à la fermeture. Reste à savoir si couleurs, boutons et vitesses font ce qu'il faut.
 - **Sans iCUE** (0.6.0) : le K100 (1B7C) et le VIRTUOSO MAX (2A02) pilotés directement, trames d'OpenLinkHub (`core/src/k100.rs`, `casque.rs`, fil dans `natif.rs`). Lumières touche par touche, touches G, molette = volume, cadenas = touche Windows coupée, réduction de bruit, retour de voix, veille, batterie. Rien ne part sans le bouton « Me passer d'iCUE », ni tant qu'iCUE.exe tourne. Échanges dans `%APPDATA%\CinnaSync\sans-icue.log`.
 - **Nouvelle interface** (0.6.0) : catégories à gauche, une page par catégorie, thème sombre ou clair, plus violet et plus sobre.
 - **Couleur du produit** (0.6.0) : K100 doré (Midnight Gold, proposé d'office) ou noir, VIRTUOSO MAX carbone ou argent. Elle se choisit dans l'onglet Lumières : ni le protocole d'OpenLinkHub ni le SDK d'iCUE ne la donnent.
-- **Nébuleuse** (0.6.1) : retour de Luc, flashs sur le clavier. C'étaient les étincelles au hasard de l'effet d'origine, retirées. Les autres animations marchent chez lui.
+- **Nébuleuse** (refaite en 0.8.2, `core/src/nebuleuse.rs`) : Luc trouvait l'ancienne fixe et sans intérêt. De vrais nuages, d'après la place de chaque lumière, qui dérivent, se déforment et ne se répètent pas ; un test vérifie qu'aucune touche ne saute. Aperçu en images : exemple `nebuleuse`.
 - **RAM sans iCUE** (0.6.2 puis 0.7.0) : la page RAM montre les barrettes vues par Windows. « Allumer ma RAM » installe le pilote signé PawnIO (accord de Windows demandé), cherche les barrettes, puis leur envoie les couleurs. Elles suivent l'ambiance, ont leur propre couleur ou se peignent LED par LED. À refaire à chaque démarrage de CinnaSync. Résultat de la recherche dans `%APPDATA%\CinnaSync\ram.json`. **Chez Luc, la 0.6.2 a installé le pilote et trouvé ses 2 barrettes sur 2** : DOMINATOR PLATINUM RGB, DDR4, CMT16GX4M2C3600C18 (un seul modèle, pas deux kits).
 - **Stream Deck sans l'appli Elgato** (0.8.0) : bouton « Utiliser avec CinnaSync », grille de touches réglable, dessinée pareil dans la page et sur l'appareil, luminosité, nom de touche au choix. Actions : les mêmes que la souris et les touches G, plus une ambiance précise. Modèles : 15 touches, XL, Neo, + et + XL (reconnus tout seuls). Message si l'appli Elgato est ouverte. Logo remis à la fermeture, à la veille et après un plantage.
 - **RAM allumée toute seule** (0.8.1) : interrupteur sur la page RAM. Une question de Windows, une fois : copie dans `Program Files\CinnaSync\CinnaSync-RAM.exe` et tâche « CinnaSync RAM », sans déclencheur, que seul un administrateur peut changer. CinnaSync la lance à son démarrage, si « Me passer d'iCUE » est allumé et iCUE fermé. L'éteindre retire tout. Si le protocole change (`PROTOCOLE` dans `src/ram.rs`), l'appli demande d'éteindre et rallumer l'interrupteur.
@@ -70,6 +70,7 @@ Mis à jour le 27/12/2026. Étape 1 livrée. La souris se connecte chez Luc (0.5
 - CinnaSync remplace l'appli Elgato, pour faire plus que l'origine (27/12/2026).
 - CinnaSync doit tout faire marcher sans iCUE (27/12/2026).
 - D'accord pour le pilote PawnIO et les droits administrateur sur son PC gamer, uniquement pour la RAM (27/12/2026).
+- Stream Deck : il veut toutes les options d'Elgato, « sinon pas d'intérêt » (27/12/2026). Liste et avancement dans `docs/streamdeck-parite.md`.
 - D'accord pour la tâche planifiée et la copie dans Program Files, sur son PC gamer, uniquement pour la RAM (27/12/2026).
 - Son K100 n'est pas noir (27/12/2026). La seule autre couleur trouvée est la Midnight Gold : à confirmer par Luc.
 - Interface par catégories, plus sobre, thème sombre ou clair, plus violette (27/12/2026).

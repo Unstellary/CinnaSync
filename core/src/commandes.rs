@@ -4,7 +4,7 @@
 //! En JSON, une commande s'écrit `{"commande":"luminosite","valeur":60}`. La réponse est
 //! toujours l'état complet, pour que chacun affiche la réalité.
 
-use crate::ambiances::{self, Ambiance, Animation, COULEUR_FIXE, SUIVRE_ICUE};
+use crate::ambiances::{self, etaler, Ambiance, Animation, COULEUR_FIXE, SUIVRE_ICUE, TRANCHES};
 use crate::appareil::{Appareil, Genre, Pilotage, Source, Suivi};
 use crate::couleur::{moyenne, repartir, Rgb};
 use crate::deck::{Deck, VueDeck};
@@ -18,8 +18,6 @@ use std::path::PathBuf;
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
-/// Finesse d'une ambiance sur un appareil dont on connaît la place des LED.
-const TRANCHES: usize = 48;
 const SANS_ICUE: &str = "CinnaSync se passe d'iCUE : choisis une autre ambiance.";
 const MAX_ANNULER: usize = 50;
 /// Une glissade de curseur ou un tour de molette compte pour un seul « Annuler ».
@@ -413,9 +411,7 @@ impl Coeur {
             Lumiere::Ambiance if r.ambiance == SUIVRE_ICUE => vec![None; n],
             Lumiere::Ambiance | Lumiere::Icue => {
                 let ambiance = ambiances::trouver(&r.ambiance).unwrap_or(&ambiances::toutes()[0]);
-                let tranches = if s.positions.is_empty() { n } else { TRANCHES };
-                let bande = self.animation.image(ambiance, r.couleur, rang, tranches).unwrap_or_default();
-                etaler(&bande, &s.positions).into_iter().map(Some).collect()
+                self.animation.image(ambiance, r.couleur, rang, n, &s.positions).unwrap_or_default().into_iter().map(Some).collect()
             }
         };
         if let Some(p) = propre.filter(|p| !p.leds.is_empty()) {
@@ -438,12 +434,12 @@ impl Coeur {
     fn image(&mut self, i: usize, suivis: &[Suivi]) -> Vec<Rgb> {
         let (a, r) = (&self.appareils[i], &self.reglages);
         let positions = a.positions();
-        // Un clavier se colore de gauche à droite, pas touche après touche.
-        let n = if positions.is_empty() { a.nb_led() } else { TRANCHES };
         let ambiance = ambiances::trouver(&r.ambiance).unwrap_or(&ambiances::toutes()[0]);
         let suivie = || suivis.iter().find(|s| s.id == r.source).or(suivis.first()).map(|s| s.leds.as_slice()).unwrap_or_default();
-        let mut leds = self.animation.image(ambiance, r.couleur, i, n).unwrap_or_else(|| repartir(suivie(), n));
-        leds = etaler(&leds, positions);
+        let mut leds = self.animation.image(ambiance, r.couleur, i, a.nb_led(), positions).unwrap_or_else(|| {
+            let n = if positions.is_empty() { a.nb_led() } else { TRANCHES };
+            etaler(&repartir(suivie(), n), positions)
+        });
         if a.genre() == Genre::Souris {
             for (c, z) in leds.iter_mut().zip(&r.souris.zones) {
                 match z {
@@ -609,16 +605,6 @@ fn vue_directe(s: Suivi, r: &Reglages) -> VueAppareil {
         probleme,
         natif: s.natif,
     }
-}
-
-/// Étale une bande de couleurs sur des LED, de gauche à droite, ou de haut en bas pour une
-/// barrette debout. Sans positions, une couleur par LED.
-fn etaler(bande: &[Rgb], positions: &[[f32; 2]]) -> Vec<Rgb> {
-    if positions.is_empty() || bande.is_empty() {
-        return bande.to_vec();
-    }
-    let axe = if positions.iter().all(|p| p[0] == positions[0][0]) { 1 } else { 0 };
-    positions.iter().map(|p| bande[(p[axe].clamp(0.0, 1.0) * (bande.len() - 1) as f32).round() as usize]).collect()
 }
 
 impl Drop for Coeur {

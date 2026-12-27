@@ -38,6 +38,7 @@ pub mod k100;
 pub mod lien;
 pub mod micro;
 pub mod natif;
+pub mod nebuleuse;
 pub mod pilote;
 pub mod pawnio;
 pub mod ram;
