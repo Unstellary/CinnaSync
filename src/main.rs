@@ -6,7 +6,8 @@
 //! - `--redemarrer` : ferme l'instance en cours et prend sa place, après une mise à jour
 //! - `--stop` : demande à CinnaSync de se fermer, et attend que ce soit fait
 //!
-//! Pour l'instant, l'appli lit les couleurs d'iCUE mais n'écrit sur aucun appareil.
+//! L'appli lit les couleurs d'iCUE. Elle n'écrit que sur la souris, et seulement une fois que
+//! l'utilisateur a cliqué sur « Connecter ma souris ».
 //!
 //! Dérivé d'OpenLinkHubWindows (CodeCat04, GPL-3.0), voir AUTEURS.md.
 
@@ -19,6 +20,7 @@ mod icon;
 mod logging;
 mod maj;
 mod serveur;
+mod veille;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -43,7 +45,15 @@ fn main() {
 
     logging::init(cfg!(debug_assertions));
     log::info!("CinnaSync {} démarre", env!("CARGO_PKG_VERSION"));
+    // Un plantage ne doit pas laisser la souris en mode logiciel, sans personne aux commandes.
+    let habituel = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |p| {
+        cinnasync_core::pilote::rendre_en_urgence();
+        log::error!("Plantage : {p}");
+        habituel(p);
+    }));
     serveur::demarrer(config::charger(), flag("--demo"));
+    veille::surveiller();
     maj::demarrer();
     let _ = ctrlc::set_handler(app::request_shutdown);
     app::run(instance, !flag("--background"));

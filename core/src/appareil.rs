@@ -2,6 +2,7 @@
 //! clavier...), c'est écrire un module qui respecte ces deux contrats, sans toucher au reste.
 
 use crate::couleur::Rgb;
+use crate::reglages_souris::ReglagesSouris;
 use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -31,6 +32,17 @@ impl Genre {
     }
 }
 
+/// Où en est la connexion d'un appareil que CinnaSync pilote lui-même.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Pilotage {
+    /// L'utilisateur ne l'a pas demandé : on n'y touche pas.
+    Non,
+    Attente,
+    Ok,
+    Erreur,
+}
+
 pub trait Appareil: Send {
     fn id(&self) -> &str;
     fn nom(&self) -> &str;
@@ -44,6 +56,13 @@ pub trait Appareil: Send {
     fn etat(&self) -> String {
         "Connecté".into()
     }
+    fn pilotage(&self) -> Option<Pilotage> {
+        None
+    }
+    /// Boutons enfoncés depuis la dernière question, un bit chacun.
+    fn boutons_vus(&mut self) -> u16 {
+        0
+    }
     /// Batterie en pour cent, si l'appareil en a une et qu'elle est connue.
     fn batterie(&self) -> Option<u8> {
         None
@@ -52,9 +71,12 @@ pub trait Appareil: Send {
     fn afficher(&mut self, leds: &[Rgb]) -> Result<(), String>;
     /// Revient aux réglages internes de l'appareil.
     fn rendre_la_main(&mut self) -> Result<(), String>;
-    fn regler_dpi(&mut self, _dpi: u16) -> Result<(), String> {
-        Err("cet appareil n'a pas de vitesse de curseur".into())
+    /// Pour une souris. Ne doit jamais attendre le matériel.
+    fn regler_souris(&mut self, _r: &ReglagesSouris, _palier: usize) -> Result<(), String> {
+        Ok(())
     }
+    /// Le PC s'endort (rendre la main avant de revenir), ou se réveille.
+    fn veille_du_pc(&mut self, _dort: bool) {}
 }
 
 /// Un appareil piloté par iCUE, avec ce qu'il affiche en ce moment.

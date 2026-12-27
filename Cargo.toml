@@ -3,7 +3,7 @@ members = ["core", "diag"]
 
 [package]
 name = "cinnasync"
-version = "0.2.1"
+version = "0.3.0"
 edition = "2021"
 description = "Tout le matériel Corsair de Luc dans une seule appli"
 license = "GPL-3.0-or-later"
@@ -26,6 +26,7 @@ windows-sys = { version = "0.61.2", features = [
     "Win32_Networking_WinHttp",
     "Win32_Security",
     "Win32_Security_Cryptography",
+    "Win32_System_Power",
     "Win32_System_Threading",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",

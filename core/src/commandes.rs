@@ -5,17 +5,22 @@
 //! toujours l'état complet, pour que chacun affiche la réalité.
 
 use crate::ambiances::{self, Ambiance, Animation, COULEUR_FIXE, SUIVRE_ICUE};
-use crate::appareil::{Appareil, Genre, Source, Suivi};
+use crate::appareil::{Appareil, Genre, Pilotage, Source, Suivi};
 use crate::couleur::{moyenne, repartir, Rgb};
+use crate::reglages_souris::{ReglagesSouris, Zone, NOMS_BOUTONS};
 use serde::{Deserialize, Serialize};
+use std::mem::{discriminant, Discriminant};
+use std::path::PathBuf;
+use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
-pub const PALIERS_DPI: [u16; 5] = [400, 800, 1200, 1600, 3200];
 /// Finesse d'une ambiance sur un appareil dont on connaît la place des LED.
 const TRANCHES: usize = 48;
 const MAX_ANNULER: usize = 50;
 /// Une glissade de curseur ou un tour de molette compte pour un seul « Annuler ».
 const MEME_GESTE: Duration = Duration::from_millis(800);
+/// Temps pendant lequel la souris montre la couleur de sa nouvelle vitesse.
+const MONTRER_PALIER: Duration = Duration::from_millis(1200);
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(tag = "commande", rename_all = "kebab-case", deny_unknown_fields)]
@@ -23,6 +28,7 @@ pub enum Commande {
     /// Ne change rien, renvoie l'état.
     Etat,
     Ambiance { id: String },
+    AmbianceSuivante,
     CouleurFixe { couleur: Rgb },
     /// `false` revient à l'ambiance d'avant.
     SuivreIcue { actif: bool },
@@ -36,8 +42,12 @@ pub enum Commande {
     /// Compté à partir de 0.
     PalierDpi { palier: usize },
     PalierDpiSuivant,
-    /// Remet la souris sur ses réglages internes, jusqu'au prochain choix d'ambiance.
-    RendreLaMain,
+    /// Monte ou descend, sans revenir au début.
+    PalierDpiEcart { ecart: i8 },
+    /// `true` : CinnaSync prend la souris en main. `false` : elle revient à ses réglages internes.
+    PiloterSouris { actif: bool },
+    /// Tous les réglages de la souris d'un coup. `pilotee` n'est pas pris en compte ici.
+    ReglerSouris { souris: Box<ReglagesSouris> },
     Annuler,
 }
 
@@ -53,7 +63,7 @@ pub struct Reglages {
     pub allumees: bool,
     pub luminosite: u8,
     pub palier_dpi: usize,
-    pub main_rendue: bool,
+    pub souris: ReglagesSouris,
 }
 
 impl Default for Reglages {
@@ -66,7 +76,7 @@ impl Default for Reglages {
             allumees: true,
             luminosite: 100,
             palier_dpi: 1,
-            main_rendue: false,
+            souris: ReglagesSouris::default(),
         }
     }
 }
@@ -77,6 +87,10 @@ pub struct VueAppareil {
     pub nom: String,
     pub genre: Genre,
     pub etat: String,
+    /// Seulement pour ce que CinnaSync pilote lui-même.
+    pub pilotage: Option<Pilotage>,
+    /// Boutons enfoncés à l'instant, un bit chacun.
+    pub boutons: u16,
     pub batterie: Option<u8>,
     /// Couleur d'ensemble, puis LED par LED.
     pub couleur: Rgb,
@@ -98,7 +112,7 @@ pub struct Etat {
     pub peut_annuler: bool,
     pub ambiances: &'static [Ambiance],
     pub sources: Vec<VueSource>,
-    pub paliers_dpi: &'static [u16],
+    pub noms_boutons: &'static [&'static str],
     pub appareils: Vec<VueAppareil>,
     /// Un problème à montrer, avec ce qu'il faut faire.
     pub message: Option<String>,
@@ -108,7 +122,9 @@ pub struct Coeur {
     demo: bool,
     reglages: Reglages,
     avant: Vec<Reglages>,
-    dernier_glissement: Option<Instant>,
+    dernier_glissement: Option<(Discriminant<Commande>, Instant)>,
+    /// Couleur de vitesse à montrer, et jusqu'à quand.
+    palier_montre: Option<(Rgb, Instant)>,
     appareils: Vec<Box<dyn Appareil>>,
     source: Box<dyn Source>,
     animation: Animation,
@@ -116,11 +132,17 @@ pub struct Coeur {
 
 impl Coeur {
     pub fn nouveau(demo: bool, reglages: Reglages, appareils: Vec<Box<dyn Appareil>>, source: Box<dyn Source>) -> Coeur {
+        let reglages = assainir(reglages);
+        let mut appareils = appareils;
+        for a in &mut appareils {
+            let _ = a.regler_souris(&reglages.souris, reglages.palier_dpi);
+        }
         Coeur {
             demo,
-            reglages: assainir(reglages),
+            reglages,
             avant: Vec::new(),
             dernier_glissement: None,
+            palier_montre: None,
             appareils,
             source,
             animation: Animation::nouvelle(),
@@ -131,9 +153,12 @@ impl Coeur {
         Coeur::nouveau(true, reglages, crate::demo::appareils(), Box::new(crate::demo::FauxIcue::nouveau()))
     }
 
-    /// Le vrai matériel : iCUE en lecture seule, depuis la DLL de `dossier`.
-    pub fn direct(reglages: Reglages, dossier: std::path::PathBuf) -> Coeur {
-        Coeur::nouveau(false, reglages, vec![Box::new(crate::direct::SourisApercu)], Box::new(crate::direct::Direct::demarrer(dossier)))
+    /// Le vrai matériel : iCUE en lecture seule, depuis la DLL de `dossier`, et la souris.
+    /// Ce que demandent ses boutons arrive dans `commandes`, à repasser à [`Coeur::executer`].
+    pub fn direct(reglages: Reglages, dossier: PathBuf, commandes: Sender<Commande>, journal: PathBuf) -> Coeur {
+        let reglages = assainir(reglages);
+        let souris = crate::pilote::PiloteSouris::demarrer(&reglages.souris, reglages.palier_dpi, commandes, journal);
+        Coeur::nouveau(false, reglages, vec![Box::new(souris)], Box::new(crate::direct::Direct::demarrer(dossier)))
     }
 
     pub fn reglages(&self) -> &Reglages {
@@ -143,7 +168,11 @@ impl Coeur {
     /// Le seul point d'entrée. En cas d'erreur, rien n'a changé.
     pub fn executer(&mut self, commande: Commande) -> Result<Etat, String> {
         let mut r = self.reglages.clone();
-        let glissement = matches!(commande, Commande::Luminosite { .. } | Commande::LuminositeEcart { .. } | Commande::CouleurFixe { .. });
+        let glissement = matches!(
+            commande,
+            Commande::Luminosite { .. } | Commande::LuminositeEcart { .. } | Commande::CouleurFixe { .. } | Commande::ReglerSouris { .. }
+        )
+        .then(|| discriminant(&commande));
         match commande {
             Commande::Etat => return Ok(self.etat()),
             Commande::Annuler => {
@@ -153,6 +182,11 @@ impl Coeur {
                 return Ok(self.etat());
             }
             Commande::Ambiance { id } => choisir(&mut r, &id)?,
+            Commande::AmbianceSuivante => {
+                let toutes = ambiances::toutes();
+                let i = toutes.iter().position(|a| a.id == r.ambiance).map_or(0, |i| (i + 1) % toutes.len());
+                choisir(&mut r, toutes[i].id)?;
+            }
             Commande::CouleurFixe { couleur } => {
                 r.couleur = couleur;
                 choisir(&mut r, COULEUR_FIXE)?;
@@ -174,18 +208,26 @@ impl Coeur {
             Commande::Luminosite { valeur } => r.luminosite = valeur.min(100),
             Commande::LuminositeEcart { ecart } => r.luminosite = (r.luminosite as i32 + ecart as i32).clamp(0, 100) as u8,
             Commande::PalierDpi { palier } => {
-                if palier >= PALIERS_DPI.len() {
-                    return Err(format!("Il y a {} vitesses de curseur.", PALIERS_DPI.len()));
+                if palier >= r.souris.paliers.len() {
+                    return Err(format!("Il y a {} vitesses de curseur.", r.souris.paliers.len()));
                 }
                 r.palier_dpi = palier;
             }
-            Commande::PalierDpiSuivant => r.palier_dpi = (r.palier_dpi + 1) % PALIERS_DPI.len(),
-            Commande::RendreLaMain => r.main_rendue = true,
+            Commande::PalierDpiSuivant => r.palier_dpi = (r.palier_dpi + 1) % r.souris.paliers.len(),
+            Commande::PalierDpiEcart { ecart } => {
+                r.palier_dpi = (r.palier_dpi as i32 + ecart as i32).clamp(0, r.souris.paliers.len() as i32 - 1) as usize;
+            }
+            Commande::PiloterSouris { actif } => r.souris.pilotee = actif,
+            Commande::ReglerSouris { souris } => {
+                souris.verifier()?;
+                r.souris = ReglagesSouris { pilotee: r.souris.pilotee, ..*souris };
+                r.palier_dpi = r.palier_dpi.min(r.souris.paliers.len() - 1);
+            }
         }
         if r != self.reglages {
             let ancien = self.reglages.clone();
             self.appliquer(r)?;
-            let meme_geste = glissement && self.dernier_glissement.is_some_and(|t| t.elapsed() < MEME_GESTE);
+            let meme_geste = self.dernier_glissement.is_some_and(|(quoi, t)| Some(quoi) == glissement && t.elapsed() < MEME_GESTE);
             if !meme_geste {
                 self.avant.push(ancien);
                 if self.avant.len() > MAX_ANNULER {
@@ -193,25 +235,73 @@ impl Coeur {
                 }
             }
         }
-        self.dernier_glissement = glissement.then(Instant::now);
+        self.dernier_glissement = glissement.map(|g| (g, Instant::now()));
         Ok(self.etat())
     }
 
     fn appliquer(&mut self, nouveaux: Reglages) -> Result<(), String> {
-        if nouveaux.palier_dpi != self.reglages.palier_dpi {
-            let souris = self.appareils.iter_mut().find(|a| a.genre() == Genre::Souris).ok_or("Aucune souris n'est connectée.")?;
-            souris.regler_dpi(PALIERS_DPI[nouveaux.palier_dpi])?;
-        }
-        if nouveaux.main_rendue && !self.reglages.main_rendue {
+        if nouveaux.palier_dpi != self.reglages.palier_dpi || nouveaux.souris != self.reglages.souris {
             for a in self.appareils.iter_mut().filter(|a| a.genre() == Genre::Souris) {
-                a.rendre_la_main()?;
+                a.regler_souris(&nouveaux.souris, nouveaux.palier_dpi)?;
             }
+        }
+        if nouveaux.palier_dpi != self.reglages.palier_dpi && nouveaux.souris.montrer_palier {
+            self.palier_montre = Some((nouveaux.souris.paliers[nouveaux.palier_dpi].couleur, Instant::now() + MONTRER_PALIER));
         }
         if nouveaux.ambiance != self.reglages.ambiance {
             self.animation = Animation::nouvelle();
         }
         self.reglages = nouveaux;
         Ok(())
+    }
+
+    /// À appeler en boucle, fenêtre ouverte ou non : garde la souris en couleurs. Ne calcule
+    /// rien si CinnaSync ne pilote rien. Rend le temps à attendre avant la prochaine fois.
+    pub fn battre(&mut self) -> Duration {
+        if !self.appareils.iter().any(|a| pilote(&**a)) {
+            return Duration::from_millis(500);
+        }
+        // iCUE n'est lu en arrière-plan que si la souris le suit.
+        let suivis = if self.reglages.ambiance == SUIVRE_ICUE { self.source.appareils().unwrap_or_default() } else { Vec::new() };
+        for i in (0..self.appareils.len()).filter(|i| pilote(&*self.appareils[*i])).collect::<Vec<_>>() {
+            let leds = self.image(i, &suivis);
+            let _ = self.appareils[i].afficher(&leds);
+        }
+        Duration::from_millis(50)
+    }
+
+    /// Le PC s'endort ou se réveille.
+    pub fn veille_du_pc(&mut self, dort: bool) {
+        self.appareils.iter_mut().for_each(|a| a.veille_du_pc(dort));
+    }
+
+    /// Les couleurs d'un appareil à cet instant.
+    fn image(&mut self, i: usize, suivis: &[Suivi]) -> Vec<Rgb> {
+        let (a, r) = (&self.appareils[i], &self.reglages);
+        let positions = a.positions();
+        // Un clavier se colore de gauche à droite, pas touche après touche.
+        let n = if positions.is_empty() { a.nb_led() } else { TRANCHES };
+        let ambiance = ambiances::trouver(&r.ambiance).unwrap_or(&ambiances::toutes()[0]);
+        let suivie = || suivis.iter().find(|s| s.id == r.source).or(suivis.first()).map(|s| s.leds.as_slice()).unwrap_or_default();
+        let mut leds = self.animation.image(ambiance, r.couleur, i, n).unwrap_or_else(|| repartir(suivie(), n));
+        if !positions.is_empty() {
+            leds = positions.iter().map(|p| leds[(p[0].clamp(0.0, 1.0) * (n - 1) as f32).round() as usize]).collect();
+        }
+        if a.genre() == Genre::Souris {
+            for (c, z) in leds.iter_mut().zip(&r.souris.zones) {
+                match z {
+                    Zone::Ambiance => {}
+                    Zone::Couleur { couleur } => *c = *couleur,
+                    Zone::Eteinte => *c = Rgb::NOIR,
+                }
+            }
+            if let Some((couleur, _)) = self.palier_montre.filter(|(_, fin)| Instant::now() < *fin) {
+                leds.fill(couleur);
+            }
+        }
+        let luminosite = if r.allumees { r.luminosite } else { 0 };
+        leds.iter_mut().for_each(|c| *c = c.attenuer(luminosite));
+        leds
     }
 
     /// Calcule l'image du moment, l'envoie aux appareils, et décrit le tout.
@@ -225,37 +315,22 @@ impl Coeur {
         if let Some(premier) = suivis.first().filter(|_| !suivis.iter().any(|s| s.id == self.reglages.source)) {
             self.reglages.source = premier.id.clone();
         }
-        let r = self.reglages.clone();
-        let ambiance = ambiances::trouver(&r.ambiance).unwrap_or(&ambiances::toutes()[0]);
-        let suivie = suivis.iter().find(|s| s.id == r.source).map(|s| s.leds.as_slice()).unwrap_or_default();
         let mut appareils = Vec::new();
-        for (i, a) in self.appareils.iter_mut().enumerate() {
-            let positions = a.positions().to_vec();
-            // Un clavier se colore de gauche à droite, pas touche après touche.
-            let n = if positions.is_empty() { a.nb_led() } else { TRANCHES };
-            let rendu = r.main_rendue && a.genre() == Genre::Souris;
-            let mut leds = self.animation.image(ambiance, r.couleur, i, n).unwrap_or_else(|| repartir(suivie, n));
-            if !positions.is_empty() {
-                leds = positions.iter().map(|p| leds[(p[0].clamp(0.0, 1.0) * (n - 1) as f32).round() as usize]).collect();
-            }
-            let luminosite = if r.allumees { r.luminosite } else { 0 };
-            leds.iter_mut().for_each(|c| *c = c.attenuer(luminosite));
-            let mut etat = a.etat();
-            if rendu {
-                etat = "Sur ses réglages internes".into();
-                leds.fill(Rgb(0x55, 0x55, 0x60));
-            } else if let Err(e) = a.afficher(&leds) {
-                etat = e;
-            }
+        for i in 0..self.appareils.len() {
+            let leds = self.image(i, &suivis);
+            let a = &mut self.appareils[i];
+            let etat = a.afficher(&leds).err().unwrap_or_else(|| a.etat());
             appareils.push(VueAppareil {
                 id: a.id().into(),
                 nom: a.nom().into(),
                 genre: a.genre(),
                 etat,
+                pilotage: a.pilotage(),
+                boutons: a.boutons_vus(),
                 batterie: a.batterie(),
                 couleur: moyenne(&leds),
                 leds,
-                positions,
+                positions: a.positions().to_vec(),
             });
         }
         let sources = suivis.iter().map(|s| VueSource { id: s.id.clone(), nom: s.nom.clone() }).collect();
@@ -267,12 +342,16 @@ impl Coeur {
             peut_annuler: !self.avant.is_empty(),
             ambiances: ambiances::toutes(),
             sources,
-            paliers_dpi: &PALIERS_DPI,
+            noms_boutons: &NOMS_BOUTONS,
             appareils,
             message,
-            reglages: r,
+            reglages: self.reglages.clone(),
         }
     }
+}
+
+fn pilote(a: &dyn Appareil) -> bool {
+    a.pilotage() == Some(Pilotage::Ok)
 }
 
 fn vue_directe(s: Suivi) -> VueAppareil {
@@ -282,6 +361,8 @@ fn vue_directe(s: Suivi) -> VueAppareil {
         nom: s.nom,
         genre: s.genre,
         etat: "En direct d'iCUE".into(),
+        pilotage: None,
+        boutons: 0,
         batterie: None,
         leds: s.leds,
         positions: s.positions,
@@ -303,7 +384,6 @@ fn choisir(r: &mut Reglages, id: &str) -> Result<(), String> {
     if a.id != SUIVRE_ICUE {
         r.ambiance_perso = a.id.into();
     }
-    r.main_rendue = false;
     Ok(())
 }
 
@@ -317,8 +397,11 @@ fn assainir(mut r: Reglages) -> Reglages {
         r.ambiance_perso = defaut.ambiance_perso;
     }
     r.luminosite = r.luminosite.min(100);
-    if r.palier_dpi >= PALIERS_DPI.len() {
-        r.palier_dpi = defaut.palier_dpi;
+    if r.souris.verifier().is_err() {
+        r.souris = ReglagesSouris { pilotee: r.souris.pilotee, ..defaut.souris };
+    }
+    if r.palier_dpi >= r.souris.paliers.len() {
+        r.palier_dpi = defaut.palier_dpi.min(r.souris.paliers.len() - 1);
     }
     r
 }
@@ -350,7 +433,10 @@ mod tests {
             r#"{"commande":"luminosite-ecart","ecart":-10}"#,
             r#"{"commande":"palier-dpi","palier":3}"#,
             r#"{"commande":"palier-dpi-suivant"}"#,
-            r#"{"commande":"rendre-la-main"}"#,
+            r#"{"commande":"palier-dpi-ecart","ecart":1}"#,
+            r#"{"commande":"ambiance-suivante"}"#,
+            r#"{"commande":"regler-souris","souris":{"hauteur":2}}"#,
+            r#"{"commande":"piloter-souris","actif":true}"#,
             r#"{"commande":"annuler"}"#,
         ] {
             json(&mut c, s).unwrap_or_else(|e| panic!("{s} : {e}"));
@@ -368,6 +454,9 @@ mod tests {
             r#"{"commande":"ambiance","id":"disco"}"#,
             r#"{"commande":"couleur-fixe","couleur":"rouge"}"#,
             r#"{"commande":"palier-dpi","palier":9}"#,
+            r#"{"commande":"regler-souris","souris":{"paliers":[]}}"#,
+            r#"{"commande":"regler-souris","souris":{"hauteur":9}}"#,
+            r#"{"commande":"rendre-la-main"}"#,
             r#"{"commande":"source-icue","id":"grille-pain"}"#,
             r#"{"commande":"luminosite","valeur":60,"extra":1}"#,
             r#"{"commande":"annuler"}"#,
@@ -386,6 +475,28 @@ mod tests {
         assert_ne!(e.appareils[0].couleur, Rgb::NOIR);
     }
 
+    struct SourisEssai;
+    impl Appareil for SourisEssai {
+        fn id(&self) -> &str {
+            "souris"
+        }
+        fn nom(&self) -> &str {
+            "SOURIS"
+        }
+        fn genre(&self) -> Genre {
+            Genre::Souris
+        }
+        fn nb_led(&self) -> usize {
+            3
+        }
+        fn afficher(&mut self, _leds: &[Rgb]) -> Result<(), String> {
+            Ok(())
+        }
+        fn rendre_la_main(&mut self) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
     /// Une fausse connexion à iCUE, qui peut tomber.
     struct SourceEssai(Result<Vec<Suivi>, String>);
     impl Source for SourceEssai {
@@ -401,7 +512,7 @@ mod tests {
     #[test]
     fn en_direct_les_appareils_d_icue_gardent_leurs_couleurs() {
         let source = SourceEssai(Ok(vec![suivi("clavier", Rgb(255, 0, 0)), suivi("ram", Rgb(0, 0, 255))]));
-        let mut c = Coeur::nouveau(false, Reglages::default(), vec![Box::new(crate::direct::SourisApercu)], Box::new(source));
+        let mut c = Coeur::nouveau(false, Reglages::default(), vec![Box::new(SourisEssai)], Box::new(source));
         let e = c.executer(Commande::Etat).unwrap();
         assert_eq!(e.appareils.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(), ["souris", "clavier", "ram"]);
         assert_eq!((e.reglages.source.as_str(), e.appareils[0].couleur), ("clavier", Rgb(255, 0, 0)));
@@ -415,7 +526,7 @@ mod tests {
     #[test]
     fn icue_ferme_garde_la_source_et_dit_quoi_faire() {
         let r = Reglages { source: "ram".into(), ..Reglages::default() };
-        let mut c = Coeur::nouveau(false, r, vec![Box::new(crate::direct::SourisApercu)], Box::new(SourceEssai(Err("ouvre iCUE".into()))));
+        let mut c = Coeur::nouveau(false, r, vec![Box::new(SourisEssai)], Box::new(SourceEssai(Err("ouvre iCUE".into()))));
         let e = c.executer(Commande::Etat).unwrap();
         assert_eq!((e.message.as_deref(), e.reglages.source.as_str(), e.appareils.len()), (Some("ouvre iCUE"), "ram", 1));
     }
@@ -452,10 +563,36 @@ mod tests {
     }
 
     #[test]
-    fn rendre_la_main_puis_reprendre() {
+    fn connecter_la_souris_demande_un_vrai_oui() {
         let mut c = coeur();
-        assert!(c.executer(Commande::RendreLaMain).unwrap().reglages.main_rendue);
-        assert!(!c.executer(Commande::Ambiance { id: "violet".into() }).unwrap().reglages.main_rendue);
+        assert_eq!(c.executer(Commande::Etat).unwrap().appareils[0].pilotage, Some(Pilotage::Non));
+        // Un réglage envoyé avec `pilotee` ne suffit pas.
+        let souris = Box::new(ReglagesSouris { pilotee: true, veille: Some(5), ..Default::default() });
+        let e = c.executer(Commande::ReglerSouris { souris }).unwrap();
+        assert_eq!((e.reglages.souris.pilotee, e.reglages.souris.veille, e.appareils[0].pilotage), (false, Some(5), Some(Pilotage::Non)));
+        assert_eq!(c.battre(), Duration::from_millis(500));
+        let e = c.executer(Commande::PiloterSouris { actif: true }).unwrap();
+        assert_eq!(e.appareils[0].pilotage, Some(Pilotage::Ok));
+        assert_eq!(c.battre(), Duration::from_millis(50));
+        assert_eq!(c.executer(Commande::PiloterSouris { actif: false }).unwrap().appareils[0].pilotage, Some(Pilotage::Non));
+    }
+
+    #[test]
+    fn zones_et_couleur_de_la_vitesse() {
+        let mut c = coeur();
+        c.executer(Commande::Ambiance { id: "violet".into() }).unwrap();
+        let mut souris = Box::new(ReglagesSouris { zones: [Zone::Ambiance, Zone::Couleur { couleur: Rgb(0, 255, 0) }, Zone::Eteinte], ..Default::default() });
+        let leds = |c: &mut Coeur| c.executer(Commande::Etat).unwrap().appareils[0].leds.clone();
+        c.executer(Commande::ReglerSouris { souris: souris.clone() }).unwrap();
+        assert_eq!(leds(&mut c), [Rgb(0x7c, 0x3a, 0xed), Rgb(0, 255, 0), Rgb::NOIR]);
+        c.executer(Commande::PalierDpi { palier: 4 }).unwrap();
+        assert_eq!(leds(&mut c), [souris.paliers[4].couleur; 3]);
+        c.palier_montre = None;
+        // Moins de vitesses : le choix reste dans la liste, et la molette ne déborde pas.
+        souris.paliers.truncate(2);
+        assert_eq!(c.executer(Commande::ReglerSouris { souris }).unwrap().reglages.palier_dpi, 1);
+        assert_eq!(c.executer(Commande::PalierDpiEcart { ecart: 1 }).unwrap().reglages.palier_dpi, 1);
+        assert_eq!(c.executer(Commande::PalierDpiEcart { ecart: -9 }).unwrap().reglages.palier_dpi, 0);
     }
 
     #[test]

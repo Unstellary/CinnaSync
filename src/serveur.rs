@@ -10,13 +10,15 @@ use cinnasync_core::commandes::{Coeur, Commande, Etat, Reglages};
 use cinnasync_core::icue::NOM_DLL;
 use serde_json::json;
 use std::borrow::Cow;
+use std::sync::mpsc::channel;
 use std::sync::Mutex;
 use wry::http::{Method, Request, Response};
 
 const INDEX_HTML: &str = include_str!("../web/index.html");
 /// Nom et contenu de chaque photo (voir build.rs).
 static PHOTOS: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/photos.rs"));
-const MAX_BODY: usize = 4 * 1024;
+/// De quoi envoyer onze boutons avec de longues macros.
+const MAX_BODY: usize = 256 * 1024;
 const CSP: &str = "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'";
 
 type Reply = Response<Cow<'static, [u8]>>;
@@ -27,11 +29,41 @@ static COEUR: Mutex<Option<Coeur>> = Mutex::new(None);
 pub fn demarrer(reglages: Reglages, demo: bool) {
     let dossier = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf()));
     let direct = dossier.filter(|d| !demo && d.join(NOM_DLL).is_file());
-    log::info!("Mode {}", if direct.is_some() { "direct (iCUE en lecture seule)" } else { "démo" });
+    log::info!("Mode {}", if direct.is_some() { "direct" } else { "démo" });
     *COEUR.lock().unwrap() = Some(match direct {
-        Some(d) => Coeur::direct(reglages, d),
+        Some(d) => {
+            // Les boutons de la souris passent par la même porte que la page.
+            let (tx, rx) = channel();
+            fil("commandes", move || {
+                for c in rx {
+                    if let Err(e) = commander(c) {
+                        log::warn!("Bouton de la souris : {e}");
+                    }
+                }
+            });
+            Coeur::direct(reglages, d, tx, config::path("souris.log"))
+        }
         None => Coeur::demo(reglages),
     });
+    // Garde la souris en couleurs quand la fenêtre est fermée.
+    fil("rythme", || loop {
+        let Some(attente) = COEUR.lock().unwrap().as_mut().map(Coeur::battre) else { return };
+        std::thread::sleep(attente);
+    });
+}
+
+fn fil(nom: &str, f: impl FnOnce() + Send + 'static) {
+    if let Err(e) = std::thread::Builder::new().name(nom.into()).spawn(f) {
+        log::error!("Fil « {nom} » impossible à lancer : {e}");
+    }
+}
+
+/// Le PC s'endort ou se réveille. Ne revient qu'une fois la souris rendue.
+pub fn veille_du_pc(dort: bool) {
+    log::info!("{}", if dort { "Le PC s'endort" } else { "Le PC se réveille" });
+    if let Some(c) = COEUR.lock().unwrap().as_mut() {
+        c.veille_du_pc(dort);
+    }
 }
 
 /// Rend la main à tous les appareils.

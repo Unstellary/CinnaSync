@@ -1,6 +1,6 @@
 # État de CinnaSync
 
-Mis à jour le 27/12/2026. Étape 1 en cours.
+Mis à jour le 27/12/2026. Étape 1 livrée, étape 2 (souris) écrite mais **jamais essayée sur la vraie souris**.
 
 ## Fait
 - Base OpenLinkHubWindows reprise (commit ff8c391b), licences et auteurs dans AUTEURS.md. Dépôt privé Unstellary/CinnaSync.
@@ -10,19 +10,22 @@ Mis à jour le 27/12/2026. Étape 1 en cours.
 - **Couleurs d'iCUE en direct**, en lecture seule, quand la DLL de Corsair est à côté de l'exe (`core/src/direct.rs`).
 - **Mise à jour par GitHub** (`src/maj.rs`, `publier.ps1`). Essai réel réussi sur la S30 : une 0.1.9 s'est remplacée par la 0.2.0 et a redémarré.
 - La fenêtre et l'arrêt marchent sur la S30. Fenêtre fermée : 5 Mo, 0 % de processeur. Ouverte : environ 290 Mo (WebView2) et 4 % du processeur de la S30.
-- 48 tests automatiques (42 pour le cœur, 6 pour l'appli).
+- **Réglage complet de la souris** (0.3.0) : 1 à 5 vitesses avec leur couleur, mode précision, 10 boutons sur 11 (touche, clic, son, programme, texte, macro enregistrable), couleur par zone, fréquence, veille, capteur. Tout est essayable en démo.
+- **Pilote de la souris** (`core/src/pilote.rs`) : rien n'est ouvert ni envoyé avant un clic sur « Connecter ma souris ». Il lit la liste de la clé et s'arrête si la 2B1C n'y est pas. Souris rendue à la fermeture, à l'arrêt de Windows, à la veille et après un plantage du programme (`panic`).
+- Échanges avec la clé notés dans `%APPDATA%\CinnaSync\souris.log`, sur le PC seulement.
+- 69 tests automatiques (63 pour le cœur, 6 pour l'appli), dont le pilote contre une fausse clé. Les frappes simulées sont vérifiées pour de vrai (test `vraie_touche`, à lancer à la main).
 
 ## Pas testé
 - Les couleurs en direct avec un vrai iCUE : seulement chez Luc. La S30 dit bien « iCUE ne répond pas ». À vérifier : la place des LED du K100, l'ordre des LED de la RAM et du casque.
 - Le menu de l'icône près de l'horloge, à la main.
 - La création du code GitHub depuis l'appli (page préremplie), et le bouton Redémarrer.
-- Aucune trame n'a été envoyée à un appareil. Les tests comparent à une recopie de `transfer()` lue dans le code Go, pas au programme Go exécuté.
+- **Toute la souris réelle** : connexion, couleurs, vitesses, boutons, changement de fréquence, réveil, veille du PC, main rendue. Aucune trame n'a été envoyée à un appareil. Les tests comparent à une recopie de `transfer()` lue dans le code Go, pas au programme Go exécuté.
 
-## Reste à faire dans l'étape 1
-1. Confirmer le modèle de la souris (2B1C). Luc ne l'a qu'en sans fil : il faut demander à la clé la liste de ses appareils (`souris::demander_appareils`), **avec son accord**.
-2. Pilote de la souris et pont iCUE. Rendre la main à la fermeture, à la veille et au plantage (la version finale est en `panic = "abort"` : prévoir ce cas).
-3. Canal nommé, premier lancement en 3 écrans, casque dans la vue du setup (Luc a un VIRTUOSO MAX).
-4. Installeur.
+## Reste à faire
+1. Luc connecte sa souris et dit ce qui marche. En cas de souci : lire son `souris.log`.
+2. « Tout pouvoir configurer comme Corsair, voire plus », la suite : profils (un par jeu, changés tout seuls), puis Stream Deck (canal nommé, étape 3), puis clavier, RAM et casque.
+3. Premier lancement en 3 écrans, installeur.
+4. Hub, pompe et ventilos (étape 4) : pas sans la validation de Luc.
 
 ## Machine S30
 - Installés le 27/12/2026 à la demande de Luc : Visual Studio Build Tools 2022 (C++), Inno Setup 6. Rust msvc, pour ce dossier seulement (`rustup override`).
@@ -35,11 +38,11 @@ Mis à jour le 27/12/2026. Étape 1 en cours.
 - La souris n'est utilisée qu'en sans fil.
 - Vrais visuels des produits, avec leurs couleurs en direct (27/12/2026).
 - Appli en Rust qui se met à jour par GitHub (27/12/2026).
+- Il remettra lui-même ses vitesses et ses boutons : on part de 400/800/1200/1600/3200, modifiables (27/12/2026).
+- Tout doit pouvoir se régler comme chez Corsair, voire plus (27/12/2026).
 
 ## À décider avec Luc
 - Le dépôt reste privé, donc chaque PC a besoin d'un code GitHub en lecture seule. Le passer en public demanderait d'abord de retirer les photos de Corsair de l'exe.
-- Poser la question à la clé (point 1).
-- Vitesses de curseur (DPI) de la souris, à remettre en mode logiciel.
 - Tant qu'iCUE garde le clavier et la RAM (étapes 1 à 3), une ambiance autre que « Suivre iCUE », la luminosité et « tout éteindre » n'agiront que sur la souris. Est-ce que ça convient ?
 - Le nom définitif (« CinnaSync » est provisoire).
 - La DLL du SDK iCUE : la licence de Corsair n'autorise pas à la transmettre à quelqu'un d'autre. Usage perso seulement.

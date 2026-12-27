@@ -1,7 +1,8 @@
 //! Faux appareils, pour travailler l'interface sur un PC sans matériel Corsair.
 
-use crate::appareil::{Appareil, Genre, Source, Suivi};
+use crate::appareil::{Appareil, Genre, Pilotage, Source, Suivi};
 use crate::couleur::Rgb;
+use crate::reglages_souris::ReglagesSouris;
 use std::time::Instant;
 
 pub struct Faux {
@@ -11,6 +12,7 @@ pub struct Faux {
     leds: Vec<Rgb>,
     positions: Vec<[f32; 2]>,
     batterie: Option<u8>,
+    pilotee: bool,
 }
 
 impl Appareil for Faux {
@@ -29,6 +31,12 @@ impl Appareil for Faux {
     fn positions(&self) -> &[[f32; 2]] {
         &self.positions
     }
+    fn etat(&self) -> String {
+        if self.genre == Genre::Souris && !self.pilotee { "Pas encore connectée à CinnaSync" } else { "Connecté" }.into()
+    }
+    fn pilotage(&self) -> Option<Pilotage> {
+        (self.genre == Genre::Souris).then_some(if self.pilotee { Pilotage::Ok } else { Pilotage::Non })
+    }
     fn batterie(&self) -> Option<u8> {
         self.batterie
     }
@@ -39,12 +47,9 @@ impl Appareil for Faux {
     fn rendre_la_main(&mut self) -> Result<(), String> {
         Ok(())
     }
-    fn regler_dpi(&mut self, _dpi: u16) -> Result<(), String> {
-        if self.genre == Genre::Souris {
-            Ok(())
-        } else {
-            Err("cet appareil n'a pas de vitesse de curseur".into())
-        }
+    fn regler_souris(&mut self, r: &ReglagesSouris, _palier: usize) -> Result<(), String> {
+        self.pilotee = r.pilotee;
+        Ok(())
     }
 }
 
@@ -65,7 +70,7 @@ pub fn appareils() -> Vec<Box<dyn Appareil>> {
         .map(|&(id, nom, genre, n)| {
             let positions = if genre == Genre::Clavier { touches_k100() } else { Vec::new() };
             let batterie = (genre == Genre::Souris).then_some(84);
-            Box::new(Faux { id, nom, genre, leds: vec![Rgb::NOIR; n.max(positions.len())], positions, batterie }) as Box<dyn Appareil>
+            Box::new(Faux { id, nom, genre, leds: vec![Rgb::NOIR; n.max(positions.len())], positions, batterie, pilotee: false }) as Box<dyn Appareil>
         })
         .collect()
 }

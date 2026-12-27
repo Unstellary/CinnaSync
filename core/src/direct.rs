@@ -3,7 +3,7 @@
 //! Un seul fil parle à iCUE : si iCUE se fige, l'interface et la souris continuent. Il ne
 //! lit les couleurs que si quelqu'un les regarde, et se reconnecte tout seul.
 
-use crate::appareil::{Appareil, Genre, Source, Suivi};
+use crate::appareil::{Genre, Source, Suivi};
 use crate::couleur::Rgb;
 use crate::icue::{Appareil as AppareilIcue, Erreur, Icue};
 use std::path::PathBuf;
@@ -110,36 +110,6 @@ fn normaliser(p: &[(f64, f64)]) -> Vec<[f32; 2]> {
     };
     let ((x0, l), (y0, h)) = (bornes(|p| p.0), bornes(|p| p.1));
     p.iter().map(|(x, y)| [((x - x0) / l) as f32, ((y - y0) / h) as f32]).collect()
-}
-
-/// La souris, tant que CinnaSync ne la pilote pas : montre la couleur qu'elle prendrait.
-pub struct SourisApercu;
-
-impl Appareil for SourisApercu {
-    fn id(&self) -> &str {
-        "souris"
-    }
-    fn nom(&self) -> &str {
-        "NIGHTSWORD v2 WIRELESS SD"
-    }
-    fn genre(&self) -> Genre {
-        Genre::Souris
-    }
-    fn nb_led(&self) -> usize {
-        crate::souris::NB_LED
-    }
-    fn etat(&self) -> String {
-        "Aperçu, pas encore pilotée".into()
-    }
-    fn afficher(&mut self, _leds: &[Rgb]) -> Result<(), String> {
-        Ok(())
-    }
-    fn rendre_la_main(&mut self) -> Result<(), String> {
-        Ok(())
-    }
-    fn regler_dpi(&mut self, _dpi: u16) -> Result<(), String> {
-        Err("CinnaSync ne règle pas encore la vitesse de ta souris.".into())
-    }
 }
 
 #[cfg(test)]

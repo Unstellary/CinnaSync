@@ -46,6 +46,8 @@ pub struct Rapports {
 
 #[derive(Debug, Clone, Default)]
 pub struct Interface {
+    /// Adresse Windows de l'interface.
+    pub chemin: String,
     pub vid: u16,
     pub pid: u16,
     /// Numéro d'interface USB (`mi_XX`) et de collection HID (`colXX`), s'ils existent.
@@ -90,6 +92,7 @@ fn decrire(chemin: &str) -> Option<Interface> {
         return None;
     }
     let mut i = Interface {
+        chemin: chemin.to_string(),
         vid,
         pid,
         interface: champ_hex(chemin, "&mi_"),

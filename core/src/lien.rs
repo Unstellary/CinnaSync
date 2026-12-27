@@ -1,0 +1,136 @@
+//! Le fil avec la clé de la souris : envoyer une trame et lire sa réponse, avec délai.
+//!
+//! C'est le seul endroit qui ouvre un appareil en écriture, et il n'ouvre **que** la clé
+//! SLIPSTREAM v2 (1B1C:2B1B), sur son interface de commande. Le hub ne passe jamais ici.
+
+use crate::hid::{self, Interface};
+use crate::souris::Trame;
+use std::ptr::{null, null_mut};
+use windows_sys::Win32::Devices::HumanInterfaceDevice::HidD_FlushQueue;
+use windows_sys::Win32::Foundation::{
+    CloseHandle, GetLastError, ERROR_ACCESS_DENIED, ERROR_IO_PENDING, ERROR_SHARING_VIOLATION, GENERIC_READ, GENERIC_WRITE, HANDLE,
+    INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
+};
+use windows_sys::Win32::Storage::FileSystem::{
+    CreateFileW, ReadFile, WriteFile, FILE_FLAG_OVERLAPPED, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+};
+use windows_sys::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
+use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
+
+const DELAI_ECRITURE: u32 = 500;
+const DELAI_REPONSE: u32 = 300;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Panne {
+    /// Pas de réponse à temps : la souris dort ou est éteinte.
+    Muet,
+    /// La clé n'est plus là, ou Windows refuse.
+    Perdu(String),
+}
+
+/// Remplaçable par un faux dans les tests.
+pub trait Lien {
+    /// La réponse est rendue sans numéro de rapport, comme dans OpenLinkHub.
+    fn echanger(&mut self, t: &Trame) -> Result<Vec<u8>, Panne>;
+}
+
+pub struct Hid {
+    h: HANDLE,
+    evenement: HANDLE,
+    entree: usize,
+    sortie: usize,
+}
+
+unsafe impl Send for Hid {}
+
+/// Les deux interfaces de la clé : commandes, puis écoute des boutons.
+pub fn trouver_cle() -> Result<(Interface, Interface), String> {
+    let inventaire = hid::inventaire()?;
+    let chercher = |usage: u16| {
+        inventaire.corsair.iter().find(|i| i.pid == hid::PID_CLE && i.rapports.as_ref().is_some_and(|r| (r.usage_page, r.usage) == (0xff42, usage))).cloned()
+    };
+    match (chercher(1), chercher(2)) {
+        (Some(c), Some(e)) => Ok((c, e)),
+        _ => Err("La clé USB de la souris n'est pas branchée.".into()),
+    }
+}
+
+impl Hid {
+    pub fn ouvrir(i: &Interface, ecrire: bool) -> Result<Hid, String> {
+        let r = i.rapports.as_ref().ok_or("interface illisible")?;
+        if i.vid != hid::VID_CORSAIR || i.pid != hid::PID_CLE {
+            return Err("Cet appareil n'est pas la clé de la souris.".into());
+        }
+        let chemin: Vec<u16> = i.chemin.encode_utf16().chain(std::iter::once(0)).collect();
+        let acces = if ecrire { GENERIC_READ | GENERIC_WRITE } else { GENERIC_READ };
+        unsafe {
+            let h = CreateFileW(chemin.as_ptr(), acces, FILE_SHARE_READ | FILE_SHARE_WRITE, null(), OPEN_EXISTING, FILE_FLAG_OVERLAPPED, null_mut());
+            if h == INVALID_HANDLE_VALUE {
+                return Err(match GetLastError() {
+                    ERROR_ACCESS_DENIED | ERROR_SHARING_VIOLATION => "Un autre programme utilise la souris : ferme l'onglet du Web Hub de Corsair.".into(),
+                    e => format!("Windows refuse l'accès à la clé (erreur {e})."),
+                });
+            }
+            let evenement = CreateEventW(null(), 1, 0, null());
+            Ok(Hid { h, evenement, entree: r.entree as usize, sortie: r.sortie as usize })
+        }
+    }
+
+    /// Lance une lecture ou une écriture et attend au plus `delai` ms.
+    unsafe fn attendre(&self, delai: u32, lancer: impl FnOnce(*mut OVERLAPPED) -> i32) -> Result<usize, Panne> {
+        let perdu = |e: u32| Panne::Perdu(format!("La clé ne répond plus (erreur Windows {e})."));
+        let mut o: OVERLAPPED = std::mem::zeroed();
+        o.hEvent = self.evenement;
+        let mut n = 0u32;
+        if lancer(&mut o) == 0 {
+            let e = GetLastError();
+            if e != ERROR_IO_PENDING {
+                return Err(perdu(e));
+            }
+            if WaitForSingleObject(self.evenement, delai) != WAIT_OBJECT_0 {
+                CancelIoEx(self.h, &o);
+                // `o` et le tampon doivent vivre jusqu'à la fin réelle de l'opération.
+                if GetOverlappedResult(self.h, &o, &mut n, 1) == 0 {
+                    return Err(Panne::Muet);
+                }
+                return Ok(n as usize);
+            }
+        }
+        if GetOverlappedResult(self.h, &o, &mut n, 1) == 0 {
+            return Err(perdu(GetLastError()));
+        }
+        Ok(n as usize)
+    }
+
+    pub fn lire(&mut self, delai: u32) -> Result<Vec<u8>, Panne> {
+        let mut b = vec![0u8; self.entree];
+        let (h, p, l) = (self.h, b.as_mut_ptr(), b.len() as u32);
+        let n = unsafe { self.attendre(delai, |o| ReadFile(h, p, l, null_mut(), o))? };
+        b.truncate(n);
+        Ok(b.split_off(1.min(b.len())))
+    }
+
+    fn ecrire(&mut self, octets: &[u8]) -> Result<(), Panne> {
+        let (h, p, l) = (self.h, octets.as_ptr(), octets.len() as u32);
+        unsafe { self.attendre(DELAI_ECRITURE, |o| WriteFile(h, p, l, null_mut(), o)).map(|_| ()) }
+    }
+}
+
+impl Lien for Hid {
+    fn echanger(&mut self, t: &Trame) -> Result<Vec<u8>, Panne> {
+        let octets = t.a_la_taille(self.sortie).map_err(Panne::Perdu)?;
+        // Une vieille réponse en attente ne doit pas être prise pour la nouvelle.
+        unsafe { HidD_FlushQueue(self.h) };
+        self.ecrire(&octets)?;
+        self.lire(DELAI_REPONSE)
+    }
+}
+
+impl Drop for Hid {
+    fn drop(&mut self) {
+        unsafe {
+            CloseHandle(self.h);
+            CloseHandle(self.evenement);
+        }
+    }
+}

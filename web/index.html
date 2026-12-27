@@ -12,6 +12,7 @@
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
+html:has(dialog[open]) { overflow: hidden; }
 body { margin: 0; background: var(--fond); color: var(--texte); font: 15px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; user-select: none; }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
@@ -72,11 +73,40 @@ dialog p { color: var(--doux); margin: 4px 0 0; font-size: 13.5px; }
 dialog section { margin-top: 24px; }
 dialog h3 { font-size: 15px; font-weight: 600; margin: 0; }
 .pastille { height: 10px; border-radius: 99px; margin-top: 16px; }
-.paliers { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 10px; }
-.paliers button { background: var(--carte-2); border: 1px solid var(--trait); border-radius: 9px; padding: 9px 0; font-variant-numeric: tabular-nums; }
-.paliers button:hover { border-color: #51467a; }
-.paliers button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); font-weight: 600; }
 dialog section .bouton { margin-top: 10px; }
+#fiche.large { width: 780px; }
+.carte { background: var(--fond); border: 1px solid var(--trait); border-radius: 12px; padding: 14px 16px; margin-top: 16px; display: flex; align-items: center; gap: 16px; }
+.carte > div { flex: 1; } .carte b { font-weight: 600; } .carte .bouton { flex: none; }
+.carte[hidden] { display: none; }
+.carte.erreur { border-left: 3px solid var(--alerte); }
+.onglets { display: flex; gap: 6px; margin-top: 18px; border-bottom: 1px solid var(--trait); }
+.onglets button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 14px 9px; color: var(--doux); }
+.onglets button:hover { color: var(--texte); }
+.onglets button[aria-selected=true] { color: var(--texte); border-color: var(--accent); font-weight: 600; }
+#panneau { padding: 16px 0 8px; }
+#panneau p { margin-bottom: 12px; }
+.rangee { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border: 1px solid var(--trait); border-radius: 10px; margin-bottom: 7px; background: var(--fond); }
+.rangee.active { border-color: var(--accent); }
+.rangee .large { flex: 1; min-width: 0; } .rangee .large small { display: block; color: var(--doux); font-size: 12.5px; }
+.rangee input[type=range] { flex: 1; width: auto; min-width: 60px; }
+.rangee select { max-width: 250px; }
+#panneau .bouton { margin: 0; } #panneau .bouton.petit { padding: 4px 10px; font-size: 13.5px; }
+.champ { background: var(--carte-2); border: 1px solid var(--trait); border-radius: 9px; padding: 7px 10px; user-select: text; min-width: 0; }
+.champ.nombre { width: 84px; } textarea.champ { width: 100%; min-height: 90px; resize: vertical; }
+.deux { display: grid; grid-template-columns: 290px 1fr; gap: 18px; align-items: start; }
+@media (max-width: 700px) { .deux { grid-template-columns: 1fr; } }
+.liste button { display: block; width: 100%; text-align: left; background: var(--fond); border: 1px solid var(--trait); border-radius: 9px; padding: 6px 12px; margin-bottom: 5px; transition: background .5s; }
+.liste button:hover:not(:disabled) { border-color: #51467a; } .liste button:disabled { cursor: default; opacity: .6; }
+.liste button[aria-pressed=true] { border-color: var(--accent); }
+.liste button.touche { background: var(--accent); transition: none; }
+.liste small { display: block; color: var(--doux); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .liste .touche small { color: #fff; }
+.editeur { position: sticky; top: 0; border: 1px solid var(--trait); border-radius: 12px; padding: 14px 16px; background: var(--fond); }
+.editeur > select, .editeur > .champ { width: 100%; margin-top: 10px; }
+.capture { display: block; width: 100%; margin-top: 10px; padding: 16px 10px; border: 1px dashed #51467a; border-radius: 10px; background: var(--carte-2); text-align: center; }
+.capture.ecoute { border: 1px solid var(--accent); background: #2a2144; }
+.serre { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 10px; }
+.puce { background: var(--carte-2); border: 1px solid var(--trait); border-radius: 99px; padding: 4px 12px; font-size: 13.5px; }
+.puce[aria-pressed=true] { background: var(--accent); border-color: var(--accent); }
 footer { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 12px; color: var(--doux); font-size: 13px; }
 footer .bouton { padding: 4px 11px; }
 .bouton.fort { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
@@ -123,17 +153,11 @@ dialog ol { padding-left: 20px; font-size: 13.5px; color: var(--doux); } dialog 
   <div class="tete"><h2 id="f-nom"></h2><button class="bouton" id="f-fermer">Fermer</button></div>
   <p id="f-etat"></p>
   <div class="pastille" id="f-couleur"></div>
+  <div class="carte erreur" id="f-erreur" role="alert" hidden></div>
   <div id="f-souris">
-    <section>
-      <h3>Vitesse du curseur (DPI)</h3>
-      <p>Plus le nombre est grand, plus le curseur va vite.</p>
-      <div class="paliers" id="paliers"></div>
-    </section>
-    <section>
-      <h3>Réglages internes</h3>
-      <p>La souris reprend ses propres couleurs. Choisis une ambiance pour revenir à CinnaSync.</p>
-      <button class="bouton" id="rendre">Rendre la main à la souris</button>
-    </section>
+    <div class="carte" id="connexion"><div><b id="c-titre"></b><p id="c-texte"></p></div><button class="bouton" id="c-bouton"></button></div>
+    <div class="onglets" role="tablist" id="onglets"></div>
+    <div id="panneau" role="tabpanel"></div>
   </div>
 </dialog>
 <script>
@@ -151,6 +175,7 @@ async function commander(commande) {
   } catch (e) {
     erreurJusqua = Date.now() + 5000;
     message(e.message);
+    $("f-erreur").textContent = e.message; $("f-erreur").hidden = false;
   }
 }
 function message(texte) {
@@ -301,12 +326,6 @@ function construireAmbiances(e) {
     return b;
   }));
   $("source").replaceChildren(...e.sources.map((s) => new Option(s.nom, s.id)));
-  $("paliers").replaceChildren(...e.paliers_dpi.map((dpi, palier) => {
-    const b = document.createElement("button");
-    b.textContent = dpi;
-    b.onclick = () => commander({ commande: "palier-dpi", palier });
-    return b;
-  }));
 }
 
 // ---------------------------------------------------------------- état
@@ -316,13 +335,13 @@ function afficher(e) {
   if (liste !== listeVue) { listeVue = liste; construireScene(e); construireAmbiances(e); }
   etat = e;
   const r = e.reglages;
-  $("mode").textContent = e.demo ? "Mode démo : faux appareils" : "En direct · lecture seule";
+  $("mode").textContent = e.demo ? "Mode démo : faux appareils" : "En direct";
   $("annuler").disabled = !e.peut_annuler;
   if (!glisse) $("luminosite").value = r.luminosite;
   $("lum-valeur").textContent = r.luminosite + " %";
   $("luminosite").style.setProperty("--v", $("luminosite").value + "%");
   $("lumieres").setAttribute("aria-checked", r.allumees);
-  if (Date.now() > erreurJusqua) message(e.message);
+  if (Date.now() > erreurJusqua) { message(e.message); $("f-erreur").hidden = true; }
   for (const b of $("ambiances").children) {
     b.setAttribute("aria-pressed", b.dataset.id === r.ambiance);
     if (b.dataset.id === "couleur-fixe") b.firstChild.style.background = r.couleur;
@@ -339,17 +358,246 @@ function afficher(e) {
   }
   if (fiche) remplirFiche();
 }
-function ouvrirFiche(id) { fiche = id; remplirFiche(); $("fiche").showModal(); }
+function ouvrirFiche(id) { fiche = id; $("f-erreur").hidden = true; remplirFiche(); $("fiche").showModal(); }
 function remplirFiche() {
   const a = etat.appareils.find((x) => x.id === fiche);
   if (!a) return $("fiche").close();
   $("f-nom").textContent = a.nom;
   $("f-etat").textContent = a.etat + (a.batterie != null ? ` · Batterie ${a.batterie} %` : "");
   $("f-couleur").style.background = a.leds.length > 1 ? `linear-gradient(90deg, ${a.leds.join(", ")})` : a.couleur;
-  $("f-souris").hidden = a.genre !== "souris";
-  [...$("paliers").children].forEach((b, i) => b.setAttribute("aria-pressed", i === etat.reglages.palier_dpi));
-  $("rendre").disabled = etat.reglages.main_rendue;
+  const souris = a.genre === "souris";
+  $("f-souris").hidden = !souris;
+  $("fiche").classList.toggle("large", souris);
+  if (souris) remplirSouris(a);
 }
+
+// ---------------------------------------------------------------- réglages de la souris
+/** Fabrique un élément : el("button", { className: "bouton", onclick }, "texte", enfant...) */
+function el(nom, props = {}, ...enfants) {
+  const e = document.createElement(nom);
+  for (const [k, v] of Object.entries(props)) k in e && !k.startsWith("aria") ? (e[k] = v) : e.setAttribute(k, v);
+  e.append(...enfants.filter((x) => x != null));
+  return e;
+}
+const choix = (options, valeur, onchange, nom) => {
+  const s = el("select", { "aria-label": nom }, ...options.map(([v, t]) => new Option(t, v)));
+  s.value = valeur; s.onchange = () => onchange(s.value);
+  return s;
+};
+let onglet = "vitesse", boutonChoisi = 5, vuPanneau = "", enSaisie = false, capture = null, brouillon = null;
+
+/** Change une copie des réglages et l'envoie. */
+function regler(f) {
+  const souris = structuredClone(etat.reglages.souris);
+  f(souris);
+  return commander({ commande: "regler-souris", souris });
+}
+function remplirSouris(a) {
+  const p = a.pilotage, ok = p === "ok" || p === "attente";
+  $("connexion").classList.toggle("erreur", p === "erreur");
+  const textes = {
+    non: ["Ta souris n'est pas encore connectée", "Ferme d'abord l'onglet du Web Hub de Corsair. CinnaSync vérifiera que c'est bien ta Nightsword v2 avant de lui envoyer quoi que ce soit. Tes réglages ci-dessous partiront juste après."],
+    attente: ["Je cherche ta souris…", a.etat],
+    ok: ["CinnaSync pilote ta souris", "Tes réglages sont appliqués tout de suite. À la fermeture, elle retrouve ses réglages internes."],
+    erreur: ["Ça ne marche pas pour l'instant", a.etat],
+  }[p] || ["", ""];
+  $("c-titre").textContent = textes[0]; $("c-texte").textContent = textes[1];
+  $("c-bouton").textContent = p === "non" ? "Connecter ma souris" : p === "erreur" ? "Réessayer" : "Rendre la main à la souris";
+  $("c-bouton").classList.toggle("fort", !ok);
+  $("c-bouton").onclick = async () => {
+    if (p !== "non") await commander({ commande: "piloter-souris", actif: false });
+    if (!ok) await commander({ commande: "piloter-souris", actif: true });
+  };
+  // Le bouton pressé sur la souris s'allume dans la liste.
+  if (onglet === "boutons") for (const b of document.querySelectorAll(".liste button")) b.classList.toggle("touche", !!(a.boutons & (1 << b.dataset.i)));
+  const cle = JSON.stringify([onglet, boutonChoisi, etat.reglages.souris, etat.reglages.palier_dpi]);
+  if (cle === vuPanneau || enSaisie || capture) return;
+  vuPanneau = cle;
+  $("onglets").replaceChildren(...Object.entries(ONGLETS).map(([id, [nom]]) => el("button", { role: "tab", "aria-selected": id === onglet, onclick: () => { onglet = id; brouillon = null; remplirFiche(); } }, nom)));
+  const haut = $("fiche").scrollTop;
+  $("panneau").replaceChildren(...ONGLETS[onglet][1](etat.reglages.souris));
+  $("fiche").scrollTop = haut;
+}
+// Pendant qu'on écrit ou qu'on glisse, le panneau ne se redessine pas sous les doigts.
+$("panneau").addEventListener("input", (ev) => { if (ev.target.tagName !== "SELECT") enSaisie = true; });
+for (const fin of ["change", "focusout"]) $("panneau").addEventListener(fin, () => { enSaisie = false; });
+
+const DPI = [100, 26000];
+/** Le curseur est progressif : autant de place pour 400-800 que pour 8000-16000. */
+const versGlisse = (dpi) => Math.round(1000 * Math.log(dpi / DPI[0]) / Math.log(DPI[1] / DPI[0]));
+const versDpi = (v) => { const d = DPI[0] * (DPI[1] / DPI[0]) ** (v / 1000); const pas = d < 1000 ? 50 : d < 5000 ? 100 : 500; return Math.min(DPI[1], Math.max(DPI[0], Math.round(d / pas) * pas)); };
+function reglageDpi(dpi, envoyer, nom) {
+  const nombre = el("input", { type: "number", className: "champ nombre", min: DPI[0], max: DPI[1], step: 50, value: dpi, "aria-label": nom });
+  const glisse = el("input", { type: "range", min: 0, max: 1000, value: versGlisse(dpi), "aria-label": nom });
+  const barre = () => glisse.style.setProperty("--v", glisse.value / 10 + "%");
+  barre();
+  glisse.oninput = () => { nombre.value = versDpi(+glisse.value); barre(); envoyer(+nombre.value); };
+  nombre.onchange = () => envoyer(Math.min(DPI[1], Math.max(DPI[0], Math.round(+nombre.value) || dpi)));
+  return [glisse, nombre];
+}
+const couleurChamp = (valeur, envoyer, nom) => el("input", { type: "color", value: valeur, "aria-label": nom, oninput: (ev) => envoyer(ev.target.value) });
+const bascule = (nom, aide, valeur, envoyer) => el("div", { className: "rangee" }, el("div", { className: "large" }, nom, el("small", {}, aide)), el("button", { className: "inter", role: "switch", "aria-checked": valeur, "aria-label": nom, onclick: () => envoyer(!valeur) }));
+
+function panneauVitesse(s) {
+  return [
+    el("p", {}, "Plus le nombre (DPI) est grand, plus le curseur va vite. Les boutons Vitesse + et − de la souris passent de l'une à l'autre."),
+    ...s.paliers.map((p, i) => {
+      const active = i === etat.reglages.palier_dpi;
+      return el("div", { className: "rangee" + (active ? " active" : "") },
+        el("button", { className: "bouton petit" + (active ? " fort" : ""), "aria-pressed": active, onclick: () => commander({ commande: "palier-dpi", palier: i }) }, active ? "Active" : "Choisir"),
+        couleurChamp(p.couleur, (c) => regler((s) => { s.paliers[i].couleur = c; }), `Couleur de la vitesse ${i + 1}`),
+        ...reglageDpi(p.dpi, (d) => regler((s) => { s.paliers[i].dpi = d; }), `Vitesse ${i + 1}`),
+        el("button", { className: "bouton petit", disabled: s.paliers.length === 1, onclick: () => regler((s) => { s.paliers.splice(i, 1); }) }, "Retirer"));
+    }),
+    s.paliers.length < 5 ? el("button", { className: "bouton", onclick: () => regler((s) => { const d = s.paliers.at(-1); s.paliers.push({ dpi: Math.min(DPI[1], d.dpi * 2), couleur: d.couleur }); }) }, "Ajouter une vitesse") : null,
+    el("h3", { style: "margin-top:22px" }, "Mode précision"),
+    el("p", {}, "Une vitesse lente, tant que tu gardes un bouton appuyé. Choisis ce bouton dans l'onglet Boutons."),
+    el("div", { className: "rangee" }, ...reglageDpi(s.precision, (d) => regler((s) => { s.precision = d; }), "Vitesse de précision")),
+    bascule("Montrer la couleur de la vitesse", "La souris prend cette couleur un instant quand tu changes de vitesse.", s.montrer_palier, (v) => regler((s) => { s.montrer_palier = v; })),
+  ].filter(Boolean);
+}
+
+function panneauLumieres(s) {
+  return [
+    el("p", {}, "Chaque zone suit l'ambiance de CinnaSync, ou garde sa propre couleur. La luminosité générale vaut toujours."),
+    ...["Logo", "Molette", "Dessous"].map((nom, i) => {
+      const z = s.zones[i];
+      return el("div", { className: "rangee" }, el("div", { className: "large" }, nom),
+        z.mode === "couleur" ? couleurChamp(z.couleur, (c) => regler((s) => { s.zones[i] = { mode: "couleur", couleur: c }; }), `Couleur : ${nom}`) : null,
+        choix([["ambiance", "Suit l'ambiance"], ["couleur", "Sa propre couleur"], ["eteinte", "Éteinte"]], z.mode, (mode) => regler((s) => { s.zones[i] = mode === "couleur" ? { mode, couleur: etat.reglages.couleur } : { mode }; }), nom));
+    }),
+  ];
+}
+
+function panneauCapteur(s) {
+  const garder = ["", "Ne pas changer"], ouiNon = [garder, ["true", "Oui"], ["false", "Non"]];
+  const ligne = (cle, nom, aide, options) => el("div", { className: "rangee" }, el("div", { className: "large" }, nom, el("small", {}, aide)),
+    choix(options, s[cle] == null ? "" : String(s[cle]), (v) => regler((s) => { s[cle] = v === "" ? null : JSON.parse(v); }), nom));
+  return [
+    el("p", {}, "« Ne pas changer » : CinnaSync n'y touche pas, la souris garde son réglage."),
+    ligne("frequence", "Fréquence", "1000 Hz convient à presque tout. Plus haut vide la batterie plus vite. La souris se reconnecte pendant quelques secondes.", [garder, ...[125, 250, 500, 1000, 2000, 4000, 8000].map((hz, i) => [String(i + 1), `${hz} Hz`])]),
+    ligne("veille", "Mise en veille", "La souris s'endort si tu ne la bouges pas.", [garder, ...[1, 5, 10, 15, 30, 60].map((m) => [String(m), m === 60 ? "Après 1 heure" : `Après ${m} min`])]),
+    ligne("hauteur", "Hauteur de détection", "Basse : le curseur s'arrête dès que tu soulèves la souris.", [garder, ["2", "Basse"], ["3", "Moyenne"], ["4", "Haute"]]),
+    ligne("surface", "Tapis de souris", "Règle le capteur pour ton tapis Corsair.", [garder, ["0", "Autre tapis"], ["1", "MM Glass"], ["2", "MM Pro"], ["3", "MM"], ["4", "MM350 PRO"], ["5", "MM200"]]),
+    ligne("lignes_droites", "Lignes droites", "Aide à tracer droit. À éviter dans les jeux de tir.", ouiNon),
+    ligne("anti_ondulation", "Anti-tremblement", "Lisse les petits sauts aux vitesses élevées.", ouiNon),
+    ligne("synchro_mouvement", "Synchro du mouvement", "Aligne le capteur sur les envois au PC, pour un curseur plus régulier.", ouiNon),
+    el("button", { className: "bouton", style: "margin-top:12px", onclick: () => commander({ commande: "regler-souris", souris: {} }) }, "Remettre tous les réglages de départ"),
+  ];
+}
+
+const MODIFS = [["ControlLeft", "Ctrl"], ["ShiftLeft", "Maj"], ["AltLeft", "Alt"], ["MetaLeft", "Windows"]];
+const NOMS = { " ": "Espace", Enter: "Entrée", Escape: "Échap", Backspace: "Retour arrière", Delete: "Suppr", Tab: "Tab", ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", Control: "Ctrl", Shift: "Maj", Meta: "Windows", AltGraph: "Alt Gr", PageUp: "Page préc.", PageDown: "Page suiv.", Home: "Début", End: "Fin", Insert: "Inser", CapsLock: "Verr. maj" };
+const nomTouche = (ev) => (NOMS[ev.key] || (ev.key === "Dead" || ev.key === "Unidentified" ? ev.code : ev.key.toUpperCase())) + (ev.code.startsWith("Numpad") ? " (pavé)" : "");
+const SPECIALES = [...Array.from({ length: 12 }, (_, i) => `F${i + 13}`).map((f) => [f, f]), ["PrintScreen", "Impr. écran"], ["ScrollLock", "Arrêt défil"], ["ContextMenu", "Menu"]];
+
+/** Écoute le clavier jusqu'à ce que tout soit relâché, puis rend { touches, nom }. */
+function ecouter(bouton, fini, plusieurs) {
+  if (capture) return arreterCapture();
+  const texte = bouton.textContent;
+  let tenues = new Map(), vues = new Map(), dernier = null;
+  bouton.classList.add("ecoute"); bouton.textContent = plusieurs ? "J'enregistre… clique ici pour finir" : "Appuie sur la touche ou le raccourci…";
+  capture = {
+    touche(ev) {
+      ev.preventDefault(); ev.stopPropagation();
+      if (ev.type === "keydown") { if (!ev.repeat && vues.size < 6) { if (!vues.size && dernier && plusieurs) plusieurs(Math.min(10000, Math.round(performance.now() - dernier))); tenues.set(ev.code, 1); vues.set(ev.code, nomTouche(ev)); } return; }
+      tenues.delete(ev.code);
+      if (ev.key === "PrintScreen") vues.set(ev.code, "Impr. écran");
+      if (tenues.size || !vues.size) return;
+      const r = { touches: [...vues.keys()], nom: [...vues.values()].join(" + ") };
+      vues = new Map(); dernier = performance.now();
+      if (!plusieurs) arreterCapture();
+      fini(r);
+    },
+    fin() { bouton.classList.remove("ecoute"); bouton.textContent = texte; },
+  };
+}
+function arreterCapture() { const c = capture; capture = null; if (c) c.fin(); }
+for (const t of ["keydown", "keyup"]) addEventListener(t, (ev) => { if (capture) capture.touche(ev); }, true);
+addEventListener("blur", arreterCapture);
+
+const TYPES = [
+  ["normal", "Son rôle normal"], ["rien", "Ne rien faire"], ["touches", "Touche ou raccourci clavier"], ["clic", "Clic de souris"], ["media", "Musique et son"],
+  ["cinna", "Vitesse et lumières"], ["ouvrir", "Ouvrir un programme ou un site"], ["texte", "Écrire un texte"], ["macro", "Macro (plusieurs actions)"],
+];
+const MEDIAS = [["lecture-pause", "Lecture / pause"], ["suivant", "Morceau suivant"], ["precedent", "Morceau précédent"], ["stop", "Arrêter"], ["muet", "Couper le son"], ["volume-plus", "Monter le son"], ["volume-moins", "Baisser le son"]];
+const CLICS = [["gauche", "Clic gauche"], ["droit", "Clic droit"], ["milieu", "Clic molette"], ["double", "Double-clic"], ["avancer", "Page suivante"], ["reculer", "Page précédente"]];
+const CINNA = [["precision", "Mode précision (tant qu'on appuie)"], ["vitesse-plus", "Vitesse suivante"], ["vitesse-moins", "Vitesse précédente"], ["vitesse-suivante", "Vitesse suivante, en boucle"], ["ambiance-suivante", "Ambiance suivante"], ["lumieres", "Allumer ou éteindre les lumières"], ["luminosite-plus", "Lumières plus fortes"], ["luminosite-moins", "Lumières plus douces"]];
+const dans = (liste, id) => (liste.find(([i]) => i === id) || [])[1];
+const NORMAUX = { 7: "Ambiance suivante", 8: "Vitesse suivante", 9: "Vitesse précédente", 10: "Bouton du Stream Deck" };
+function resume(a, i) {
+  switch (a.type) {
+    case "normal": return NORMAUX[i] || "Son rôle normal";
+    case "touches": return a.nom;
+    case "media": return dans(MEDIAS, a.media);
+    case "clic": return dans(CLICS, a.clic);
+    case "ouvrir": return "Ouvre " + a.cible;
+    case "texte": return "Écrit « " + a.texte + " »";
+    case "macro": return `Macro, ${a.etapes.length} étape${a.etapes.length > 1 ? "s" : ""}`;
+    default: return dans(CINNA, a.type) || dans(TYPES, a.type);
+  }
+}
+function panneauBoutons(s) {
+  const i = boutonChoisi, a = brouillon || s.boutons[i];
+  const envoyer = (action) => { brouillon = null; vuPanneau = ""; return regler((s) => { s.boutons[i] = action; }); };
+  // Un rôle qui a encore besoin d'une précision reste un brouillon : rien n'est envoyé.
+  const garder = (action) => { brouillon = action; vuPanneau = ""; remplirFiche(); };
+  const famille = CINNA.some(([id]) => id === a.type) ? "cinna" : a.type;
+  const depart = { normal: { type: "normal" }, rien: { type: "rien" }, clic: { type: "clic", clic: "double" }, media: { type: "media", media: "lecture-pause" }, cinna: { type: "precision" } };
+  const vides = { touches: { type: "touches", touches: [], nom: "" }, ouvrir: { type: "ouvrir", cible: "" }, texte: { type: "texte", texte: "" }, macro: { type: "macro", etapes: [], repeter: false } };
+  return [
+    el("p", {}, etat.demo ? "Choisis un bouton, puis ce qu'il doit faire." : "Choisis un bouton, puis ce qu'il doit faire. Pour savoir lequel est lequel, appuie dessus : il s'allume dans la liste."),
+    el("div", { className: "deux" },
+      el("div", { className: "liste" }, ...etat.noms_boutons.map((nom, n) => { const b = el("button", { disabled: n === 0, "aria-pressed": n === i, onclick: () => { boutonChoisi = n; brouillon = null; remplirFiche(); } }, nom, el("small", {}, n === 0 ? "Toujours normal, pour ne jamais être bloqué" : resume(s.boutons[n], n))); b.dataset.i = n; return b; })),
+      el("div", { className: "editeur" }, el("h3", {}, etat.noms_boutons[i]),
+        choix(TYPES, famille, (t) => (depart[t] ? envoyer(depart[t]) : garder(vides[t])), "Ce que fait ce bouton"),
+        ...editeur(a, i, envoyer, garder))),
+  ];
+}
+function editeur(a, i, envoyer, garder) {
+  const texte = (balise, cle, indice) => { const c = el(balise, { className: "champ", value: a[cle], placeholder: indice, "aria-label": indice, spellcheck: false }); c.onchange = () => c.value.trim() && envoyer({ ...a, [cle]: c.value }); return c; };
+  switch (a.type) {
+    case "normal": return [el("p", {}, NORMAUX[i] ? NORMAUX[i] + "." : "Le bouton fait ce pour quoi il est prévu.")];
+    case "rien": return [el("p", {}, "Le bouton est coupé.")];
+    case "clic": return [choix(CLICS, a.clic, (clic) => envoyer({ type: "clic", clic }), "Quel clic")];
+    case "media": return [choix(MEDIAS, a.media, (media) => envoyer({ type: "media", media }), "Quelle action")];
+    case "ouvrir": return [texte("input", "cible", "Exemple : youtube.com ou C:\\Jeux\\jeu.exe"), el("p", {}, "Colle l'adresse du site, ou le chemin du programme ou du dossier.")];
+    case "texte": return [texte("textarea", "texte", "Le texte à écrire")];
+    case "touches": {
+      const b = el("button", { className: "capture" }, a.nom || "Clique ici, puis appuie sur ta touche");
+      b.onclick = () => ecouter(b, (r) => envoyer({ type: "touches", ...r }));
+      const principales = a.touches.filter((t) => !MODIFS.some(([m]) => m === t)), nomPrincipal = a.nom.split(" + ").filter((n) => !MODIFS.some(([, m]) => m === n));
+      const refaire = (mods, touches, noms) => envoyer({ type: "touches", touches: [...mods.map((m) => m[0]), ...touches], nom: [...mods.map((m) => m[1]), ...noms].join(" + ") });
+      const actifs = MODIFS.filter(([m]) => a.touches.includes(m));
+      return [b,
+        el("div", { className: "serre" }, "Avec", ...MODIFS.map((m) => { const la = actifs.includes(m); const suite = MODIFS.filter((x) => (x === m ? !la : actifs.includes(x))); return el("button", { className: "puce", "aria-pressed": la, disabled: !suite.length && !principales.length, onclick: () => refaire(suite, principales, nomPrincipal) }, m[1]); })),
+        el("div", { className: "serre" }, "Touche spéciale", choix([["", "Choisir…"], ...SPECIALES], SPECIALES.some(([t]) => t === principales[0]) ? principales[0] : "", (t) => t && refaire(actifs, [t], [dans(SPECIALES, t)]), "Touche spéciale")),
+        el("p", {}, "La touche reste enfoncée tant que tu gardes le bouton appuyé.")];
+    }
+    case "macro": {
+      const poser = (f) => { const m = structuredClone(a); f(m); m.etapes.length ? envoyer(m) : garder(m); };
+      const enregistrer = el("button", { className: "capture" }, "Enregistrer ce que je tape");
+      let nouvelles = [];
+      enregistrer.onclick = () => {
+        if (capture) { arreterCapture(); return nouvelles.length ? poser((m) => { m.etapes = [...m.etapes, ...nouvelles].slice(0, 100); }) : null; }
+        nouvelles = [];
+        ecouter(enregistrer, (r) => { nouvelles.push({ type: "touches", ...r }); enregistrer.textContent = nouvelles.filter((e) => e.nom).map((e) => e.nom).join(", ") + " · clique ici pour finir"; }, (ms) => nouvelles.push({ type: "pause", ms }));
+      };
+      const ligne = (e, n) => {
+        const champ = e.type === "pause" ? el("input", { type: "number", className: "champ nombre", min: 0, max: 10000, step: 10, value: e.ms, "aria-label": "Pause en millisecondes", onchange: (ev) => poser((m) => { m.etapes[n].ms = Math.min(10000, Math.max(0, Math.round(+ev.target.value) || 0)); }) })
+          : e.type === "texte" ? el("input", { className: "champ", style: "flex:1", value: e.texte, "aria-label": "Texte", onchange: (ev) => ev.target.value && poser((m) => { m.etapes[n].texte = ev.target.value; }) }) : el("div", { className: "large" }, e.nom);
+        return el("div", { className: "rangee", style: "padding:5px 10px" }, e.type === "pause" ? "Pause" : e.type === "texte" ? "Écrire" : null, champ, e.type === "pause" ? el("div", { className: "large" }, "ms") : null,
+          el("button", { className: "bouton petit", title: "Monter", "aria-label": "Monter", disabled: !n, onclick: () => poser((m) => { m.etapes.splice(n - 1, 0, ...m.etapes.splice(n, 1)); }) }, "↑"),
+          el("button", { className: "bouton petit", title: "Retirer", "aria-label": "Retirer", onclick: () => poser((m) => { m.etapes.splice(n, 1); }) }, "✕"));
+      };
+      return [enregistrer, el("div", { style: "margin-top:12px" }, ...a.etapes.map(ligne)),
+        el("div", { className: "serre" }, el("button", { className: "bouton petit", onclick: () => poser((m) => { m.etapes.push({ type: "pause", ms: 100 }); }) }, "+ Pause"), el("button", { className: "bouton petit", onclick: () => poser((m) => { m.etapes.push({ type: "texte", texte: "texte" }); }) }, "+ Texte")),
+        el("div", { className: "serre" }, el("button", { className: "puce", "aria-pressed": a.repeter, onclick: () => poser((m) => { m.repeter = !m.repeter; }) }, "Répéter tant que j'appuie"))];
+    }
+    default: return [choix(CINNA, a.type, (type) => envoyer({ type }), "Quelle action")];
+  }
+}
+const ONGLETS = { vitesse: ["Vitesse", panneauVitesse], boutons: ["Boutons", panneauBoutons], lumieres: ["Lumières", panneauLumieres], capteur: ["Capteur et veille", panneauCapteur] };
 
 // ---------------------------------------------------------------- gestes
 let glisse = false;
@@ -363,11 +611,11 @@ $("couleur").oninput = (ev) => commander({ commande: "couleur-fixe", couleur: ev
 $("lumieres").onclick = () => commander({ commande: "lumieres" });
 $("annuler").onclick = () => commander({ commande: "annuler" });
 $("source").onchange = (ev) => { commander({ commande: "source-icue", id: ev.target.value }); ev.target.blur(); };
-$("rendre").onclick = () => commander({ commande: "rendre-la-main" });
 $("f-fermer").onclick = () => $("fiche").close();
-$("fiche").onclose = () => { fiche = null; };
+$("fiche").onclose = () => { fiche = null; brouillon = null; enSaisie = false; arreterCapture(); };
 $("fiche").onclick = (ev) => { if (ev.target === $("fiche") && ev.clientX < $("fiche").getBoundingClientRect().left) $("fiche").close(); };
 document.onkeydown = (ev) => {
+  if (/^(INPUT|TEXTAREA)$/.test(ev.target.tagName) && !/range|color/.test(ev.target.type)) return;
   if (ev.ctrlKey && ev.key.toLowerCase() === "z" && etat && etat.peut_annuler) { ev.preventDefault(); commander({ commande: "annuler" }); }
 };
 

@@ -31,6 +31,9 @@ const ECRIRE_LED: &[u8] = &[0x06, 0x00];
 const OUVRIR_BOUTONS: &[u8] = &[0x0d, 0x01, 0x02];
 const ECRIRE_BOUTONS: &[u8] = &[0x06, 0x01];
 const FERMER_BOUTONS: &[u8] = &[0x05, 0x01, 0x01];
+const FREQUENCE: &[u8] = &[0x01, 0x01, 0x00];
+const OUVRIR_VEILLE: &[u8] = &[0x01, 0x0d, 0x00, 0x01];
+const VEILLES: [&[u8]; 2] = [&[0x01, 0x37, 0x00], &[0x01, 0x0e, 0x00]];
 const CLE_FERMER: &[u8] = &[0x05, 0x01];
 const CLE_OUVRIR: &[u8] = &[0x0d, 0x00];
 const CLE_DEMANDER: &[u8] = &[0x09, 0x00];
@@ -163,6 +166,51 @@ pub fn boutons(cible: Cible, normaux: [bool; NB_BOUTONS]) -> Result<[Trame; 3], 
     ])
 }
 
+/// Réglages fins, un octet chacun (`setLiftHeight` et ses voisines).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fin {
+    /// 2 basse, 3 moyenne, 4 haute.
+    Hauteur,
+    LignesDroites,
+    /// 0 à 5.
+    Surface,
+    AntiOndulation,
+    SynchroMouvement,
+}
+
+pub fn regler_fin(cible: Cible, quoi: Fin, valeur: u8) -> Result<Trame, String> {
+    let (commande, max): (&[u8], u8) = match quoi {
+        Fin::Hauteur => (&[0x01, 0x06, 0x00], 4),
+        Fin::LignesDroites => (&[0x01, 0x07, 0x00], 1),
+        Fin::Surface => (&[0x01, 0x3c, 0x00], 5),
+        Fin::AntiOndulation => (&[0x01, 0x14, 0x01], 1),
+        Fin::SynchroMouvement => (&[0x01, 0x13, 0x01], 1),
+    };
+    if valeur > max || (quoi == Fin::Hauteur && valeur < 2) {
+        return Err(format!("valeur {valeur} interdite pour {quoi:?}"));
+    }
+    Ok(Trame::nouvelle(pour_souris(cible)?, commande, &[valeur]))
+}
+
+/// 1 = 125 Hz, puis le double à chaque cran, jusqu'à 7 = 8000 Hz. Vaut pour la clé et pour
+/// la souris. L'appareil redémarre ensuite : il faut se reconnecter.
+pub fn regler_frequence(cible: Cible, cran: u8) -> Result<Trame, String> {
+    if !(1..=7).contains(&cran) {
+        return Err("fréquence inconnue".into());
+    }
+    Ok(Trame::nouvelle(cible, FREQUENCE, &[cran]))
+}
+
+/// Trois trames, à envoyer dans l'ordre.
+pub fn regler_veille(cible: Cible, minutes: u8) -> Result<[Trame; 3], String> {
+    let cible = pour_souris(cible)?;
+    if ![1, 5, 10, 15, 30, 60].contains(&minutes) {
+        return Err("durée de veille inconnue".into());
+    }
+    let ms = (minutes as u32 * 60_000).to_le_bytes();
+    Ok([Trame::nouvelle(cible, OUVRIR_VEILLE, &[]), Trame::nouvelle(cible, VEILLES[0], &ms), Trame::nouvelle(cible, VEILLES[1], &ms)])
+}
+
 /// `[longueur sur 2 octets, petit-boutiste, 0, 0, données...]`
 fn avec_longueur(donnees: &[u8]) -> Vec<u8> {
     let mut t = (donnees.len() as u16).to_le_bytes().to_vec();
@@ -238,6 +286,23 @@ pub fn lire_batterie(reponse: &[u8]) -> Option<u8> {
     (1..=1000).contains(&dixiemes).then_some((dixiemes / 10) as u8)
 }
 
+/// Ce que la clé annonce d'elle-même, sur son interface d'écoute (`backendListener`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Evenement {
+    /// Un bit par bouton appuyé, dans l'ordre de [`boutons`].
+    Boutons(u16),
+    /// La souris arrive ou s'en va.
+    Presence(bool),
+}
+
+pub fn lire_evenement(d: &[u8]) -> Option<Evenement> {
+    match (*d.first()?, *d.get(3)?, *d.get(4)?) {
+        (_, 0x01, 0x36) => Some(Evenement::Presence(*d.get(6)? != 0)),
+        (1, 0x02 | 0x05, _) => Some(Evenement::Boutons(u16::from_le_bytes([d[4], *d.get(5)?]))),
+        _ => None,
+    }
+}
+
 /// Version du firmware, pour affichage. Le décalage diffère entre la clé et la souris.
 pub fn lire_firmware(cible: Cible, reponse: &[u8]) -> Option<String> {
     let d = if cible == Cible::Cle { 3 } else { 5 };
@@ -304,6 +369,38 @@ mod tests {
         let mut sans_clic_gauche = [true; NB_BOUTONS];
         sans_clic_gauche[0] = false;
         assert!(boutons(CABLE, sans_clic_gauche).is_err());
+    }
+
+    #[test]
+    fn reglages_fins_comme_en_go() {
+        for (quoi, commande) in [
+            (Fin::Hauteur, [1, 6, 0]), (Fin::LignesDroites, [1, 7, 0]), (Fin::Surface, [1, 0x3c, 0]),
+            (Fin::AntiOndulation, [1, 0x14, 1]), (Fin::SynchroMouvement, [1, 0x13, 1]),
+        ] {
+            let v = if quoi == Fin::Hauteur { 3 } else { 1 };
+            assert_eq!(regler_fin(PAR_CLE, quoi, v).unwrap().a_la_taille(513).unwrap(), go(512, 2, 1, &commande, &[v]));
+            assert!(regler_fin(PAR_CLE, quoi, 9).is_err() && regler_fin(Cible::Cle, quoi, v).is_err());
+        }
+        assert!(regler_fin(CABLE, Fin::Hauteur, 0).is_err());
+        assert_eq!(regler_frequence(PAR_CLE, 4).unwrap().a_la_taille(513).unwrap(), go(512, 2, 1, &[1, 1, 0], &[4]));
+        assert_eq!(regler_frequence(Cible::Cle, 7).unwrap().a_la_taille(65).unwrap(), go(64, 0, 2, &[1, 1, 0], &[7]));
+        assert!(regler_frequence(CABLE, 0).is_err() && regler_frequence(CABLE, 8).is_err());
+        let [a, b, c] = regler_veille(PAR_CLE, 5).unwrap(); // 300 000 ms = 0x000493E0
+        assert_eq!(a.octets(), [0, 2, 1, 1, 1, 0x0d, 0, 1]);
+        assert_eq!(b.octets(), [0, 2, 1, 1, 1, 0x37, 0, 0xe0, 0x93, 0x04, 0]);
+        assert_eq!(c.octets(), [0, 2, 1, 1, 1, 0x0e, 0, 0xe0, 0x93, 0x04, 0]);
+        assert!(regler_veille(PAR_CLE, 0).is_err());
+    }
+
+    #[test]
+    fn evenements_de_la_cle() {
+        assert_eq!(lire_evenement(&[1, 0, 0, 2, 0x20, 0x04]), Some(Evenement::Boutons(0x0420)));
+        assert_eq!(lire_evenement(&[1, 0, 0, 2, 0, 0]), Some(Evenement::Boutons(0)));
+        assert_eq!(lire_evenement(&[0, 0, 0, 1, 0x36, 0, 2, 0]), Some(Evenement::Presence(true)));
+        assert_eq!(lire_evenement(&[0, 0, 0, 1, 0x36, 0, 0, 0]), Some(Evenement::Presence(false)));
+        for d in [&[][..], &[1, 0, 0, 2], &[1, 0, 0, 2, 1], &[2, 0, 0, 2, 1, 0], &[0, 0, 0, 1, 0x36, 0]] {
+            assert_eq!(lire_evenement(d), None, "{d:?}");
+        }
     }
 
     #[test]

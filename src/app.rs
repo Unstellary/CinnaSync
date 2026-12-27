@@ -321,6 +321,8 @@ pub fn run(instance: Instance, montrer: bool) -> ! {
                 log::logger().flush();
                 *control_flow = ControlFlow::Exit;
             }
+            // Windows se ferme sans passer par « Quitter ». Sans effet si c'est déjà fait.
+            Event::LoopDestroyed => serveur::arreter(),
             _ => {}
         }
     })

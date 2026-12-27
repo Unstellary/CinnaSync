@@ -7,7 +7,14 @@ CINNASYNC
 
 Fermer la fenêtre laisse CinnaSync près de l'horloge. Pour l'arrêter : clic droit sur l'icône, Quitter.
 
-Pour l'instant, CinnaSync montre les couleurs d'iCUE en direct. Il ne change rien sur ton matériel.
+CinnaSync montre les couleurs d'iCUE en direct, sans rien changer dans iCUE.
+
+TA SOURIS
+1. Ferme l'onglet du Web Hub de Corsair.
+2. Dans CinnaSync, clique sur la souris, puis sur Connecter ma souris.
+3. Règle ce que tu veux : vitesses, boutons, lumières, capteur.
+Pour revenir en arrière : Rendre la main à la souris, ou quitte CinnaSync.
+Si ça ne marche pas : appuie sur Windows + R, tape %APPDATA%\CinnaSync et envoie le fichier souris.log.
 
 Mises à jour : bouton en bas à droite de la fenêtre. Il faut un code GitHub, une seule fois par an.
 
