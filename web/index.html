@@ -1495,7 +1495,8 @@ function remplirForme(f) {
 for (const b of $("sd-onglets").children) b.onclick = () => { sdQuel = b.dataset.deck; toucheChoisie = 0; brouillonDeck = null; deckVu = grilleVue = pagesVues = ""; remplirDeck(etat); };
 const CONTENUS = [["heure", "Heure"], ["date", "Date"], ["page", "Page"], ["musique", "Musique en cours"], ["batterie", "Batterie de la souris"], ["ambiance", "Lumières"], ["texte", "Texte"], ["rien", "Rien"]];
 function remplirEcran(r) {
-  const cle = "ecran" + JSON.stringify(r.ecran);
+  const s = etat.appareils.find((a) => a.genre === "souris") || {}, muette = r.ecran.some((c) => c.type === "batterie") && s.pilotage !== "ok";
+  const cle = "ecran" + JSON.stringify([r.ecran, muette && [s.pilotage, s.etat]]);
   if (cle === deckVu) return;
   deckVu = cle;
   $("sd-biblio").replaceChildren();
@@ -1504,7 +1505,9 @@ function remplirEcran(r) {
     el("p", { style: "margin:12px 0 6px" }, titre),
     el("div", { className: "serre", style: "margin:0" }, ...CONTENUS.map(([type, nom]) => el("button", { className: "puce", "aria-pressed": r.ecran[c].type === type, onclick: () => changer(c, type === "texte" ? { type, texte: "Salut" } : { type }) }, nom))),
     r.ecran[c].type === "texte" ? el("input", { className: "champ", value: r.ecran[c].texte, maxLength: 24, "aria-label": "Texte " + titre.toLowerCase(), spellcheck: false, onchange: (ev) => changer(c, { type: "texte", texte: ev.target.value.trim() }) }) : null,
-  ].filter(Boolean)), el("p", { style: "margin-top:14px" }, "« Rien » d'un côté laisse toute la place à l'autre. Les deux capteurs autour changent de page."));
+  ].filter(Boolean)), !muette ? "" : el("div", { className: "rangee", style: "margin-top:14px" }, el("div", { className: "large" }, "Batterie de la souris", el("small", {}, s.pilotage === "non" ? "Pour la lire, CinnaSync doit être connecté à ta souris. Ferme d'abord le Web Hub de Corsair." : s.etat)),
+    s.pilotage === "attente" ? "" : el("button", { className: "bouton petit fort", onclick: async () => { if (s.pilotage !== "non") await commander({ commande: "piloter-souris", actif: false }); await commander({ commande: "piloter-souris", actif: true }); } }, s.pilotage === "erreur" ? "Réessayer" : "Connecter ma souris")),
+    el("p", { style: "margin-top:14px" }, "« Rien » d'un côté laisse toute la place à l'autre. Les deux capteurs autour changent de page."));
 }
 $("sd-ecran").onclick = () => { toucheChoisie = "ecran"; brouillonDeck = null; remplirDeck(etat); };
 function remplirCapteur(r, c) {

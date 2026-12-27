@@ -396,7 +396,8 @@ impl Partage {
         if v.etat != etat {
             v.etat = etat.into();
         }
-        if pilotage != Pilotage::Ok {
+        // Endormie, elle garde sa batterie : la dernière valeur lue reste bonne à montrer.
+        if matches!(pilotage, Pilotage::Non | Pilotage::Erreur) {
             v.batterie = None;
         }
     }
@@ -542,7 +543,9 @@ impl Fil {
                 if o.c.eveillee {
                     let batterie = o.c.batterie;
                     self.partage.dire(Pilotage::Ok, "Connectée");
-                    self.partage.vue.lock().unwrap().batterie = batterie;
+                    // Juste réveillée, elle ne la connaît pas toujours : on garde l'ancienne.
+                    let mut v = self.partage.vue.lock().unwrap();
+                    v.batterie = batterie.or(v.batterie);
                 } else {
                     self.partage.dire(Pilotage::Attente, "Endormie ou éteinte : bouge la souris");
                 }
@@ -810,6 +813,16 @@ mod tests {
                 &[0, 2, 5, 1],
             ]
         );
+    }
+
+    #[test]
+    fn endormie_la_souris_garde_sa_batterie() {
+        let p = Partage { vue: Mutex::new(Vue { pilotage: Pilotage::Ok, etat: String::new(), batterie: Some(84) }), image: Mutex::new([Rgb::NOIR; NB_LED]), a_peindre: AtomicBool::new(false), boutons_vus: AtomicU16::new(0) };
+        let lue = || p.vue.lock().unwrap().batterie;
+        p.dire(Pilotage::Attente, "Endormie");
+        assert_eq!(lue(), Some(84));
+        p.dire(Pilotage::Erreur, "Débranchée");
+        assert_eq!(lue(), None);
     }
 
     #[test]

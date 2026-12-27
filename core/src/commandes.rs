@@ -177,6 +177,9 @@ pub struct Resume {
     /// CinnaSync pilote la souris : la vitesse affichée est la vraie.
     pub souris: bool,
     pub batterie: Option<u8>,
+    /// Pourquoi la souris ne répond pas, en un mot ou deux. Vide si tout va bien.
+    #[serde(skip)]
+    pub souris_mot: &'static str,
     #[serde(skip)]
     pub musique: Option<std::sync::Arc<Morceau>>,
 }
@@ -590,6 +593,12 @@ impl Coeur {
             paliers: r.souris.paliers.clone(),
             souris: souris.is_some_and(|a| a.pilotage() == Some(Pilotage::Ok)),
             batterie: souris.and_then(|a| a.batterie()),
+            souris_mot: match souris.and_then(|a| a.pilotage()) {
+                Some(Pilotage::Ok) => "",
+                Some(Pilotage::Non) => "À connecter",
+                Some(Pilotage::Attente) => "Endormie",
+                Some(Pilotage::Erreur) | None => "Introuvable",
+            },
             musique: if self.demo { Some(musique::exemple()) } else { musique::en_cours() },
         }
     }

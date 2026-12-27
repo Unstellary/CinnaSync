@@ -223,7 +223,7 @@ impl Icone {
         self.eteindre.set_checked(!etat.reglages.allumees);
         let batterie = match etat.appareils.iter().find(|a| a.genre == Genre::Souris).and_then(|a| a.batterie) {
             Some(b) => format!("Batterie de la souris : {b} %"),
-            None => "Batterie de la souris : inconnue".into(),
+            None => "Batterie de la souris : pas encore lue".into(),
         };
         self.batterie.set_text(&batterie);
         if let Some(t) = &self.tray {

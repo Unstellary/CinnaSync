@@ -109,10 +109,11 @@ pub fn ecran(deck: &ReglagesDeck, lieu: &Lieu, r: &Resume, h: Horloge) -> String
                     ecrit(dossier.unwrap_or(&nom_de_page(deck, lieu.page)), 32, 22, BLANC) + &points
                 }
                 Contenu::Batterie => {
-                    let b = r.batterie.unwrap_or(0).min(100) as u32;
-                    let (y, couleur) = (19, if r.batterie.is_none() { ETEINT } else if b <= 20 { "#ef4444" } else { "#22c55e" });
-                    let texte = r.batterie.map_or("?".into(), |b| format!("{b} %"));
-                    format!(r#"<rect x="{}" y="{y}" width="34" height="20" rx="4" fill="none" stroke="{GRIS}" stroke-width="2.5"/><rect x="{}" y="26" width="3" height="6" fill="{GRIS}"/><rect x="{}" y="{}" width="{}" height="12" rx="2" fill="{couleur}"/><text x="{}" y="37" font-family="Segoe UI" font-size="22" font-weight="700" fill="{BLANC}">{texte}</text>"#, x - 50, x - 15, x - 46, y + 4, 26 * b / 100, x - 6)
+                    // Sans valeur, le petit écran dit pourquoi plutôt que « ? ».
+                    let Some(b) = r.batterie.map(|b| u32::from(b.min(100))) else { return ecrit("Souris", 22, 13, GRIS) + &ecrit(if r.souris_mot.is_empty() { "Lecture…" } else { r.souris_mot }, 44, 18, BLANC) };
+                    // Endormie : la dernière valeur connue, en gris.
+                    let (couleur, encre) = if !r.souris { (GRIS, GRIS) } else if b <= 20 { ("#ef4444", BLANC) } else { ("#22c55e", BLANC) };
+                    format!(r#"<rect x="{}" y="19" width="34" height="20" rx="4" fill="none" stroke="{GRIS}" stroke-width="2.5"/><rect x="{}" y="26" width="3" height="6" fill="{GRIS}"/><rect x="{}" y="23" width="{}" height="12" rx="2" fill="{couleur}"/><text x="{}" y="37" font-family="Segoe UI" font-size="22" font-weight="700" fill="{encre}">{b} %</text>"#, x - 50, x - 15, x - 46, 26 * b / 100, x - 6)
                 }
                 Contenu::Ambiance => {
                     let nom = if !r.allumees { "Éteintes" } else { r.ambiances.iter().find(|a| a.id == r.ambiance).map_or("", |a| &a.nom) };
@@ -252,7 +253,7 @@ fn simple(t: &Touche, r: &Resume, numero: usize, deck: &ReglagesDeck, lieu: &Lie
         let p = r.paliers.get(r.palier_dpi);
         let (haut, bas) = match (p, r.souris) {
             (Some(p), true) => (p.dpi.to_string(), "DPI"),
-            (Some(p), false) => (p.dpi.to_string(), "Souris absente"),
+            (Some(p), false) => (p.dpi.to_string(), r.souris_mot),
             _ => ("?".into(), "DPI"),
         };
         let milieu = (r.paliers.len() as f32 - 1.0) / 2.0;
@@ -529,6 +530,18 @@ mod tests {
     }
     fn t(action: Action, titre: &str) -> Touche {
         Touche { action, titre: titre.into(), style: Default::default() }
+    }
+
+    #[test]
+    fn la_batterie_se_montre_ou_dit_pourquoi() {
+        let deck = ReglagesDeck { ecran: [Contenu::Batterie, Contenu::Heure], ..Default::default() };
+        let vue = |souris, batterie, souris_mot| ecran(&deck, &Lieu::default(), &Resume { souris, batterie, souris_mot, ..resume() }, Horloge { heure: 0, minute: 41, semaine: 1, jour: 28, mois: 12 });
+        assert!(vue(true, Some(84), "").contains("84 %"));
+        assert!(vue(false, Some(84), "Endormie").contains("84 %"));
+        for (mot, batterie_lue) in [("À connecter", false), ("Introuvable", false), ("", true)] {
+            let v = vue(batterie_lue, None, mot);
+            assert!(!v.contains('?') && v.contains(if mot.is_empty() { "Lecture" } else { mot }), "{v}");
+        }
     }
 
     #[test]
