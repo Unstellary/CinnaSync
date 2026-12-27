@@ -67,7 +67,11 @@ Mis à jour le 27/12/2026. Étape 1 livrée. La souris se connecte chez Luc (0.5
 - Interface par catégories, plus sobre, thème sombre ou clair, plus violette (27/12/2026).
 
 ## À décider avec Luc
-- La RAM sans iCUE : accepter un pilote et des droits administrateur, ou la laisser à ses couleurs internes.
+- **La RAM sans iCUE** (« à fix », Luc, 27/12/2026). Voie étudiée, rien de codé, accord demandé :
+  - Pilote signé **PawnIO** et ses modules SmbusI801 (Intel) ou SmbusPIIX4 (AMD), comme OpenRGB 1.0. Pas WinRing0, vulnérable (CVE-2020-14979).
+  - Droits administrateur obligatoires : un petit programme à part, seulement pour la RAM ; l'appli reste sans droits.
+  - Trames dans OpenLinkHub, `src/devices/memory/memory.go` et `src/smbus/smbus.go` : adresses 0x58 à 0x5F en DDR4, 0x18 à 0x1F en DDR5. Ne jamais écrire à 0x50-0x57 (SPD, la carte d'identité de la barrette).
+  - iCUE et tout autre logiciel RGB fermés. L'anti-triche FACEIT refuse PawnIO selon des utilisateurs de FanControl (tickets 4114 et 3548) ; rien trouvé pour Vanguard.
 - Le dépôt reste privé, donc chaque PC a besoin d'un code GitHub en lecture seule. Le passer en public demanderait d'abord de retirer les photos de Corsair de l'exe.
 - Les couleurs des ventilos et de la pompe, à travers iCUE : CinnaSync sait faire, mais c'est bloqué (`Genre::laisse_a_icue`) tant que Luc n'a pas dit oui.
 - Le nom définitif (« CinnaSync » est provisoire).
