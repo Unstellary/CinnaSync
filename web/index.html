@@ -162,6 +162,11 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
   <div class="page" id="p-appareil" hidden>
     <div class="serre" id="modeles" style="margin:0 0 12px"></div>
     <div class="vide" id="vide"></div>
+    <div id="ram" hidden>
+      <div id="ram-liste"></div>
+      <div class="rangee"><div class="large">Piloter la RAM sans iCUE<small id="ram-etat" role="status"></small></div><button class="bouton fort" id="ram-chercher">Chercher mes barrettes</button></div>
+      <p id="ram-aide" style="margin-top:12px">Windows va demander ton accord : CinnaSync installe PawnIO, un pilote signé et gratuit, puis cherche les barrettes sans changer leurs couleurs. L'anti-triche FACEIT refuse ce pilote ; il se retire dans les applications de Windows.</p>
+    </div>
     <div id="fiche">
       <h2 id="f-nom"></h2>
       <p id="f-etat"></p>
@@ -192,7 +197,7 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
     </section>
     <section>
       <h3>iCUE</h3>
-      <div class="rangee"><div class="large">Me passer d'iCUE<small>CinnaSync parle lui-même au clavier K100 et au casque VIRTUOSO MAX. Ferme d'abord iCUE. La RAM garde alors ses propres couleurs.</small></div><button class="inter" id="sans-icue" role="switch" aria-label="Me passer d'iCUE"></button></div>
+      <div class="rangee"><div class="large">Me passer d'iCUE<small>CinnaSync parle lui-même au clavier K100 et au casque VIRTUOSO MAX. Ferme d'abord iCUE. La RAM garde alors ses propres couleurs pour l'instant.</small></div><button class="inter" id="sans-icue" role="switch" aria-label="Me passer d'iCUE"></button></div>
     </section>
     <section>
       <h3>Mises à jour</h3>
@@ -440,9 +445,10 @@ function remplirCategorie(e) {
     const cle = liste.map((x) => x.id).join() + fiche;
     if ($("modeles").dataset.cle !== cle) { $("modeles").dataset.cle = cle; $("modeles").replaceChildren(...liste.map((x) => el("button", { className: "puce", "aria-pressed": x.id === fiche, onclick: () => aller(page, x.id) }, x.nom))); }
   }
-  $("vide").hidden = !!a; $("fiche").hidden = !a;
+  const ramSeule = page === "ram" && !a && ram.barrettes.length > 0;
+  $("vide").hidden = !!a || ramSeule; $("fiche").hidden = !a; $("ram").hidden = !ramSeule;
   if (a) remplirFiche();
-  else $("vide").textContent = page === "ram" && e.reglages.sans_icue ? "Sans iCUE, CinnaSync ne sait pas encore régler la RAM. Elle garde ses propres couleurs." : "Aucun appareil trouvé ici pour l'instant.";
+  else $("vide").textContent = page === "ram" && e.reglages.sans_icue ? "Windows ne voit aucune barrette Corsair sur ce PC." : "Aucun appareil trouvé ici pour l'instant.";
 }
 
 // ---------------------------------------------------------------- état
@@ -934,6 +940,26 @@ $("maj-creer").onclick = () => maj({ action: "creer-code" });
 $("maj-form").onsubmit = async (ev) => { ev.preventDefault(); if (await maj({ action: "code", code: $("maj-champ").value })) $("maj-champ").value = ""; };
 setInterval(() => { if (!document.hidden) maj({ action: "etat" }); }, 5000);
 maj({ action: "etat" });
+
+// ---------------------------------------------------------------- RAM sans iCUE
+let ram = { etape: "a-faire", message: "", barrettes: [] }, ramErreur = 0;
+async function chercherRam(action) {
+  try {
+    const r = await fetch("/api/ram", { method: "POST", headers: { "X-CinnaSync": "1" }, body: JSON.stringify({ action }) });
+    const v = await r.json();
+    if (!r.ok) throw new Error(v.erreur);
+    ram = v;
+    const cours = v.etape === "en-cours", fini = v.etape === "trouvee";
+    if (action === "chercher" || Date.now() > ramErreur) $("ram-etat").textContent = v.message || "CinnaSync cherche d'abord tes barrettes, sans y toucher.";
+    $("ram-chercher").disabled = cours; $("ram-chercher").classList.toggle("fort", !fini);
+    $("ram-chercher").textContent = cours ? "Recherche…" : v.etape === "a-faire" ? "Chercher mes barrettes" : "Chercher encore";
+    $("ram-aide").hidden = fini;
+    $("ram-liste").replaceChildren(...v.barrettes.map((b) => el("div", { className: "rangee" }, el("div", { className: "large" }, b.modele, el("small", {}, `${b.go} Go · DDR${b.ddr} · ${b.reference}${b.leds ? "" : " · sans lumière"}`)), el("span", { style: "color:var(--doux);font-size:12.5px" }, b.emplacement))));
+    if (cours) setTimeout(() => chercherRam("etat"), 700);
+  } catch (e) { ramErreur = Date.now() + 8000; $("ram-etat").textContent = e.message; }
+}
+$("ram-chercher").onclick = () => chercherRam("chercher");
+chercherRam("etat");
 
 // ---------------------------------------------------------------- Stream Deck
 let sdErreur = 0;

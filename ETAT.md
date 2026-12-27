@@ -18,15 +18,17 @@ Mis à jour le 27/12/2026. Étape 1 livrée. La souris se connecte chez Luc (0.5
 - **Relecture** (0.5.1) : CinnaSync relit les couleurs toutes les 2 s après les avoir envoyées. Si iCUE montre autre chose, c'est écrit sous l'appareil et dans `%APPDATA%\CinnaSync\icue.log`.
 - `outils/faux-icue` : un faux iCUE compilé avec le vrai `iCUESDK.h`, pour essayer tout ça sur la S30.
 - Échanges avec la clé notés dans `%APPDATA%\CinnaSync\souris.log`, sur le PC seulement.
-- 88 tests automatiques (81 pour le cœur, 7 pour l'appli), dont le pilote contre une fausse clé. Les frappes simulées sont vérifiées pour de vrai (test `vraie_touche`, à lancer à la main).
+- 94 tests automatiques (85 pour le cœur, 9 pour l'appli), dont le pilote contre une fausse clé. Les frappes simulées sont vérifiées pour de vrai (test `vraie_touche`, à lancer à la main).
 
 - **Souris réelle** (journal de Luc, 0.5.2) : la clé donne bien la 2B1C, mode logiciel accepté, batterie lue (91 %), main rendue à la fermeture. Reste à savoir si couleurs, boutons et vitesses font ce qu'il faut.
 - **Sans iCUE** (0.6.0) : le K100 (1B7C) et le VIRTUOSO MAX (2A02) pilotés directement, trames d'OpenLinkHub (`core/src/k100.rs`, `casque.rs`, fil dans `natif.rs`). Lumières touche par touche, touches G, molette = volume, cadenas = touche Windows coupée, réduction de bruit, retour de voix, veille, batterie. Rien ne part sans le bouton « Me passer d'iCUE », ni tant qu'iCUE.exe tourne. Échanges dans `%APPDATA%\CinnaSync\sans-icue.log`.
 - **Nouvelle interface** (0.6.0) : catégories à gauche, une page par catégorie, thème sombre ou clair, plus violet et plus sobre.
 - **Couleur du produit** (0.6.0) : K100 doré (Midnight Gold, proposé d'office) ou noir, VIRTUOSO MAX carbone ou argent. Elle se choisit dans l'onglet Lumières : ni le protocole d'OpenLinkHub ni le SDK d'iCUE ne la donnent.
 - **Nébuleuse** (0.6.1) : retour de Luc, flashs sur le clavier. C'étaient les étincelles au hasard de l'effet d'origine, retirées. Les autres animations marchent chez lui.
+- **RAM sans iCUE, premier morceau** (0.6.2) : la page RAM montre les barrettes vues par Windows. Un bouton installe le pilote signé PawnIO (accord de Windows demandé) et cherche les lumières sur le bus, en lecture seule. Résultat dans `%APPDATA%\CinnaSync\ram.json`.
 
 ## Pas testé
+- **PawnIO sur un vrai PC** : ni l'installation, ni la lecture du bus. Seulement de faux bus ici, et rien n'est installé sur la S30.
 - **Tout le « sans iCUE » sur le vrai clavier et le vrai casque.** Testé contre un faux lien seulement. À vérifier en premier : le clavier tape normalement, la molette règle le volume, le bouton micro du casque coupe bien le micro (CinnaSync coupe celui de Windows, comme OpenLinkHub sous Linux).
 - Le plugin dans la **vraie appli Stream Deck** : installation, aspect sur l'appareil, molettes. Essayé seulement avec un faux Stream Deck (`streamdeck/essai.mjs`) et validé par l'outil d'Elgato.
 - Le bouton Stream Deck de la Nightsword v2 : CinnaSync n'y touche pas tant que la souris n'est pas connectée ; à vérifier ensuite.
@@ -39,7 +41,11 @@ Mis à jour le 27/12/2026. Étape 1 livrée. La souris se connecte chez Luc (0.5
 ## Reste à faire
 1. Luc essaie « Me passer d'iCUE ». En cas de souci : lire son `sans-icue.log`.
 1. **Stream Deck en direct**, à la place de l'appli Elgato (décision de Luc). Doc d'Elgato et choix techniques dans `docs/streamdeck-hid.md`. Premier morceau : une grille de touches réglable dans la page, affichée sur l'appareil, qui agit à l'appui, avec un faux Stream Deck en démo. Demandé à Luc : son modèle, et ses touches les plus utiles.
-1. **RAM sans iCUE** : OpenLinkHub lui parle par le bus SMBus de la carte mère. Sous Windows, il faut un pilote et des droits administrateur, contraires à la règle du projet : à décider avec Luc. À travers iCUE, elle ne suit pas : son journal dit qu'iCUE accepte nos couleurs, et la VENGEANCE a disparu de sa liste.
+1. **RAM sans iCUE, la suite.** Luc clique sur « Chercher mes barrettes » et envoie `ram.json`. Ensuite, les couleurs :
+   - trame d'OpenLinkHub : registre 0x31, `[nombre de LED, R, V, B…, CRC-8]`, puis le reste au registre 0x32 au-delà de 32 octets ;
+   - Luc a sans doute deux kits (iCUE voyait 20 LED de VENGEANCE et 24 de DOMINATOR) : il faut savoir quel modèle est à quelle adresse. L'ordre de Windows peut suffire. Sinon OpenRGB lit le modèle, mais il écrit d'abord aux registres 0x61 et 0x21 : hors d'OpenLinkHub, donc **accord de Luc avant** ;
+   - une copie avec les droits doit rester ouverte pendant que ça tourne. Si elle démarre toute seule un jour, son exe doit être dans Program Files, pas dans un dossier que n'importe quel programme peut modifier ;
+   - FACEIT refuse PawnIO selon des utilisateurs de FanControl (tickets 4114 et 3548) ; rien trouvé pour Vanguard.
 1. Luc dit ce qui marche sur la souris. En cas de souci : lire son `souris.log`.
 1. Idée, pas codée : reconnaître la couleur de la RAM par sa référence, que Windows peut donner sans droits administrateur, si elle diffère selon la couleur.
 2. « Tout pouvoir configurer comme Corsair, voire plus », la suite : profils (un par jeu, changés tout seuls).
@@ -63,15 +69,11 @@ Mis à jour le 27/12/2026. Étape 1 livrée. La souris se connecte chez Luc (0.5
 
 - CinnaSync remplace l'appli Elgato, pour faire plus que l'origine (27/12/2026).
 - CinnaSync doit tout faire marcher sans iCUE (27/12/2026).
+- D'accord pour le pilote PawnIO et les droits administrateur sur son PC gamer, uniquement pour la RAM (27/12/2026).
 - Son K100 n'est pas noir (27/12/2026). La seule autre couleur trouvée est la Midnight Gold : à confirmer par Luc.
 - Interface par catégories, plus sobre, thème sombre ou clair, plus violette (27/12/2026).
 
 ## À décider avec Luc
-- **La RAM sans iCUE** (« à fix », Luc, 27/12/2026). Voie étudiée, rien de codé, accord demandé :
-  - Pilote signé **PawnIO** et ses modules SmbusI801 (Intel) ou SmbusPIIX4 (AMD), comme OpenRGB 1.0. Pas WinRing0, vulnérable (CVE-2020-14979).
-  - Droits administrateur obligatoires : un petit programme à part, seulement pour la RAM ; l'appli reste sans droits.
-  - Trames dans OpenLinkHub, `src/devices/memory/memory.go` et `src/smbus/smbus.go` : adresses 0x58 à 0x5F en DDR4, 0x18 à 0x1F en DDR5. Ne jamais écrire à 0x50-0x57 (SPD, la carte d'identité de la barrette).
-  - iCUE et tout autre logiciel RGB fermés. L'anti-triche FACEIT refuse PawnIO selon des utilisateurs de FanControl (tickets 4114 et 3548) ; rien trouvé pour Vanguard.
 - Le dépôt reste privé, donc chaque PC a besoin d'un code GitHub en lecture seule. Le passer en public demanderait d'abord de retirer les photos de Corsair de l'exe.
 - Les couleurs des ventilos et de la pompe, à travers iCUE : CinnaSync sait faire, mais c'est bloqué (`Genre::laisse_a_icue`) tant que Luc n'a pas dit oui.
 - Le nom définitif (« CinnaSync » est provisoire).

@@ -36,6 +36,8 @@ pub mod lien;
 pub mod micro;
 pub mod natif;
 pub mod pilote;
+pub mod pawnio;
+pub mod ram;
 pub mod reglages_appareil;
 pub mod reglages_souris;
 pub mod rgb;

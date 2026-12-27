@@ -6,7 +6,7 @@
 //! - `POST /api/maj` : les mises à jour de l'appli elle-même (voir `maj`) ;
 //! - `POST /api/streamdeck` : le plugin Stream Deck (voir `canal`).
 
-use crate::{app, canal, config, maj};
+use crate::{app, canal, config, maj, ram};
 use cinnasync_core::commandes::{Coeur, Commande, Etat, Reglages, Resume};
 use cinnasync_core::icue::NOM_DLL;
 use serde_json::json;
@@ -27,10 +27,12 @@ type Reply = Response<Cow<'static, [u8]>>;
 static COEUR: Mutex<Option<Coeur>> = Mutex::new(None);
 
 /// Avec la DLL de Corsair à côté de l'exe, montre le vrai matériel ; sinon, la démo.
-pub fn demarrer(reglages: Reglages, demo: bool) {
+/// Rend vrai pour la démo.
+pub fn demarrer(reglages: Reglages, demo: bool) -> bool {
     let dossier = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf()));
     let direct = dossier.filter(|d| !demo && d.join(NOM_DLL).is_file());
     log::info!("Mode {}", if direct.is_some() { "direct" } else { "démo" });
+    let demo = direct.is_none();
     *COEUR.lock().unwrap() = Some(match direct {
         Some(d) => {
             // Les boutons de la souris passent par la même porte que la page.
@@ -51,6 +53,7 @@ pub fn demarrer(reglages: Reglages, demo: bool) {
         let Some(attente) = COEUR.lock().unwrap().as_mut().map(Coeur::battre) else { return };
         std::thread::sleep(attente);
     });
+    demo
 }
 
 pub fn fil(nom: &str, f: impl FnOnce() + Send + 'static) {
@@ -122,7 +125,7 @@ pub fn handle(request: Request<Vec<u8>>) -> Reply {
             Some((_, octets)) => reply(200, "image/webp", octets.to_vec()),
             None => fail(404, "Page introuvable."),
         },
-        (&Method::POST, chemin @ ("/api/commande" | "/api/maj" | "/api/streamdeck")) => {
+        (&Method::POST, chemin @ ("/api/commande" | "/api/maj" | "/api/ram" | "/api/streamdeck")) => {
             // Défense en plus : seule la page de l'appli met cet en-tête.
             if !request.headers().contains_key("X-CinnaSync") {
                 return fail(403, "Demande refusée.");
@@ -132,6 +135,7 @@ pub fn handle(request: Request<Vec<u8>>) -> Reply {
             }
             let autre = match chemin {
                 "/api/maj" => Some(agir(request.body(), maj::agir)),
+                "/api/ram" => Some(agir(request.body(), ram::agir)),
                 "/api/streamdeck" => Some(agir(request.body(), canal::agir)),
                 _ => None,
             };

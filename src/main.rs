@@ -4,6 +4,7 @@
 //! - `--background` : démarre sans ouvrir la fenêtre
 //! - `--demo` : faux appareils, même si iCUE est là
 //! - `--redemarrer` : ferme l'instance en cours et prend sa place, après une mise à jour
+//! - `--ram` : lancé par l'appli elle-même avec les droits administrateur, pour chercher la RAM
 //! - `--stop` : demande à CinnaSync de se fermer, et attend que ce soit fait
 //!
 //! L'appli règle les appareils d'iCUE à travers iCUE, sauf les ventilos et la pompe. Elle
@@ -21,6 +22,7 @@ mod config;
 mod icon;
 mod logging;
 mod maj;
+mod ram;
 mod serveur;
 mod veille;
 
@@ -30,6 +32,11 @@ fn main() {
 
     if flag("--stop") {
         app::stop_running_instance();
+        return;
+    }
+
+    if flag("--ram") {
+        ram::travailler();
         return;
     }
 
@@ -55,7 +62,8 @@ fn main() {
         log::error!("Plantage : {p}");
         habituel(p);
     }));
-    serveur::demarrer(config::charger(), flag("--demo"));
+    let demo = serveur::demarrer(config::charger(), flag("--demo"));
+    ram::demarrer(demo);
     canal::demarrer();
     veille::surveiller();
     maj::demarrer();

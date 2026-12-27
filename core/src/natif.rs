@@ -523,7 +523,7 @@ impl Drop for Ouvert {
     }
 }
 
-fn icue_ouvert() -> bool {
+pub fn icue_ouvert() -> bool {
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
     unsafe {
