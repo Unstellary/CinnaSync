@@ -359,7 +359,7 @@ mod tests {
         let debut = Instant::now();
         loop {
             let e = d.appareils(true).unwrap_err();
-            if e.contains("DLL") || e.contains(".dll") {
+            if e.contains("Me passer d'iCUE") {
                 break;
             }
             assert!(debut.elapsed() < Duration::from_secs(3), "{e}");
