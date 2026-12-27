@@ -16,9 +16,9 @@ body { margin: 0; background: var(--fond); color: var(--texte); font: 15px/1.45 
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--accent-clair); outline-offset: 2px; }
-main { max-width: 1080px; margin: 0 auto; padding: 18px 24px 40px; }
+main { max-width: 1080px; margin: 0 auto; padding: 14px 24px 18px; }
 
-header { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; margin-bottom: 16px; }
+header { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; margin-bottom: 12px; }
 h1 { font-size: 20px; font-weight: 650; margin: 0; margin-right: auto; }
 h1 small { font-size: 12.5px; font-weight: 500; color: var(--accent-clair); border: 1px solid var(--trait); border-radius: 99px; padding: 2px 9px; margin-left: 8px; vertical-align: 2px; }
 .reglage { display: flex; align-items: center; gap: 10px; color: var(--doux); font-size: 14px; }
@@ -36,28 +36,29 @@ input[type=range]::-webkit-slider-thumb { appearance: none; width: 16px; height:
 #message { display: none; background: var(--carte); border: 1px solid var(--trait); border-left: 3px solid var(--alerte); border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; }
 #message.vu { display: block; }
 
-#scene { background: linear-gradient(#15121d, #100d17); border: 1px solid var(--trait); border-radius: 16px; overflow: hidden; }
-#scene svg { display: block; width: 100%; height: auto; }
-.app { cursor: pointer; outline: none; }
-.app .zone { fill: transparent; stroke: transparent; stroke-width: 2; }
-.app:hover .zone { stroke: var(--trait); }
-.app:focus-visible .zone { stroke: var(--accent-clair); }
-.app .led { transition: fill .12s linear; }
-.app .halo { transition: fill .12s linear; opacity: .32; }
-.app text { fill: var(--texte); font-size: 13px; text-anchor: middle; }
-.app text.sous { fill: var(--doux); font-size: 11.5px; }
+#scene { position: relative; aspect-ratio: 1000 / 520; background: radial-gradient(ellipse at 50% 75%, #1a1624, #0b0910 75%); border: 1px solid var(--trait); border-radius: 16px; overflow: hidden; }
+.app { position: absolute; padding: 0; border: 0; background: none; border-radius: 14px; }
+.app:focus-visible { outline: 2px solid var(--accent-clair); outline-offset: 6px; }
+.vue { position: absolute; }
+.vue img, .vue canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.vue .lumiere { mix-blend-mode: screen; }
+.vue .halo { inset: auto; filter: blur(8px); opacity: .42; }
+.vue.cadre { border: 1px solid var(--trait); border-radius: 12px; background: var(--carte-2); }
+.app .nom { position: absolute; left: 50%; top: 100%; transform: translate(-50%, 5px); white-space: nowrap; text-align: center; font-size: 12.5px; line-height: 1.3; }
+.app .nom small { display: block; color: var(--doux); font-size: 11.5px; }
+.app:hover .nom { color: var(--accent-clair); }
 
 h2 { font-size: 16px; font-weight: 600; margin: 0; }
-.titre { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 36px; margin: 18px 0 10px; }
-#ambiances { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.titre { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 36px; margin: 10px 0 8px; }
+#ambiances { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 @media (max-width: 860px) { #ambiances { grid-template-columns: repeat(2, 1fr); } }
-.vignette { display: flex; flex-direction: column; justify-content: flex-start; position: relative; text-align: left; background: var(--carte); border: 2px solid var(--trait); border-radius: 14px; padding: 0 0 11px; overflow: hidden; transition: border-color .12s; }
+.vignette { display: flex; flex-direction: column; justify-content: flex-start; position: relative; text-align: left; background: var(--carte); border: 2px solid var(--trait); border-radius: 14px; padding: 0 0 8px; overflow: hidden; transition: border-color .12s; }
 .vignette:hover { border-color: #51467a; }
 .vignette[aria-pressed=true] { border-color: var(--accent); }
-.vignette i { display: block; height: 74px; margin-bottom: 9px; }
+.vignette i { display: block; height: 30px; margin-bottom: 6px; flex: none; }
 .vignette b { display: block; padding: 0 13px; font-weight: 600; }
-.vignette span { display: block; padding: 0 13px; color: var(--doux); font-size: 12.5px; }
-.vignette[aria-pressed=true]::after { content: "Active"; position: absolute; top: 9px; right: 9px; background: rgba(14,12,20,.82); border-radius: 99px; padding: 2px 10px; font-size: 12px; font-weight: 600; }
+.vignette span { display: block; padding: 0 13px; color: var(--doux); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; }
+.vignette[aria-pressed=true]::after { content: "Active"; position: absolute; top: 4px; right: 5px; background: rgba(14,12,20,.82); border-radius: 99px; padding: 2px 10px; font-size: 12px; font-weight: 600; }
 .titre > label { display: none; align-items: center; gap: 12px; }
 .titre > label.vu { display: flex; }
 select { background: var(--carte-2); border: 1px solid var(--trait); border-radius: 9px; padding: 7px 10px; }
@@ -81,7 +82,7 @@ dialog section .bouton { margin-top: 10px; }
 <body>
 <main>
   <header>
-    <h1>CinnaSync<small id="demo" hidden>Mode démo : faux appareils</small></h1>
+    <h1>CinnaSync<small id="mode"></small></h1>
     <button class="bouton" id="annuler" title="Revenir en arrière (Ctrl+Z)">Annuler</button>
     <label class="reglage">Luminosité <input type="range" id="luminosite" min="0" max="100"><output id="lum-valeur"></output></label>
     <div class="reglage"><span id="lumieres-nom">Lumières</span><button class="inter" id="lumieres" role="switch" aria-labelledby="lumieres-nom"></button></div>
@@ -115,15 +116,7 @@ dialog section .bouton { margin-top: 10px; }
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
-const SVG = "http://www.w3.org/2000/svg";
-let etat = null, fiche = null, occupe = false, erreurJusqua = 0;
-
-function svg(nom, attrs, parent) {
-  const e = document.createElementNS(SVG, nom);
-  for (const k in attrs) e.setAttribute(k, attrs[k]);
-  if (parent) parent.appendChild(e);
-  return e;
-}
+let etat = null, listeVue = null, fiche = null, occupe = false, erreurJusqua = 0;
 
 // ---------------------------------------------------------------- commandes
 async function commander(commande) {
@@ -142,76 +135,136 @@ function message(texte) {
   $("message").classList.toggle("vu", !!texte);
 }
 
-// ---------------------------------------------------------------- dessin des appareils
-// Chaque dessin crée ses LED dans l'ordre de l'appareil.
-function arc(cx, cy, r, i, n, parent) {
-  const a = (k) => (k / n) * 2 * Math.PI - Math.PI / 2, m = 0.05;
-  const p = (t) => `${(cx + r * Math.cos(t)).toFixed(2)} ${(cy + r * Math.sin(t)).toFixed(2)}`;
-  // Un trait épais découpé en secteur : on remplit la bande entre deux rayons.
-  const r2 = r - 7, q = (t) => `${(cx + r2 * Math.cos(t)).toFixed(2)} ${(cy + r2 * Math.sin(t)).toFixed(2)}`;
-  const t1 = a(i) + m, t2 = a(i + 1) - m;
-  svg("path", { class: "led", d: `M${p(t1)}A${r} ${r} 0 0 1 ${p(t2)}L${q(t2)}A${r2} ${r2} 0 0 0 ${q(t1)}Z` }, parent);
-}
-const DESSINS = {
-  ventilos(g, n) {
-    for (let f = 0; f < 3; f++) {
-      const cy = 88 + f * 78;
-      svg("circle", { class: "halo", cx: 888, cy, r: 40, filter: "url(#flou)" }, g);
-      svg("circle", { cx: 888, cy, r: 34, fill: "#0c0a12", stroke: "#2e2840" }, g);
-      for (let i = 0; i < n / 3; i++) arc(888, cy, 31, i, n / 3, g);
-      svg("circle", { cx: 888, cy, r: 9, fill: "#241f33" }, g);
-    }
-    return { x: 846, y: 46, w: 84, h: 292, tx: 888, ty: 361 };
-  },
-  pompe(g, n) {
-    svg("circle", { class: "halo", cx: 762, cy: 150, r: 42, filter: "url(#flou)" }, g);
-    svg("circle", { cx: 762, cy: 150, r: 35, fill: "#0c0a12", stroke: "#2e2840" }, g);
-    for (let i = 0; i < n; i++) arc(762, 150, 32, i, n, g);
-    return { x: 706, y: 104, w: 112, h: 142, tx: 762, ty: 216 };
-  },
-  ram(g, n) {
-    svg("rect", { class: "halo", x: 716, y: 256, width: 92, height: 26, filter: "url(#flou)" }, g);
-    for (let b = 0; b < 2; b++) for (let i = 0; i < n / 2; i++)
-      svg("rect", { class: "led", x: 716 + i * 9.3, y: 256 + b * 16, width: 8, height: 9, rx: 2 }, g);
-    return { x: 706, y: 248, w: 112, h: 76, tx: 762, ty: 299 };
-  },
-  clavier(g, n) {
-    svg("rect", { class: "halo", x: 96, y: 262, width: 330, height: 62, filter: "url(#flou)" }, g);
-    svg("rect", { x: 86, y: 250, width: 350, height: 86, rx: 9, fill: "#1c1827", stroke: "#2e2840" }, g);
-    for (let i = 0; i < n; i++)
-      svg("rect", { class: "led", x: 94 + (i % 12) * 28.1, y: 257 + Math.floor(i / 12) * 14.8, width: 25, height: 12, rx: 3 }, g);
-    return { x: 78, y: 242, w: 366, h: 138, tx: 261, ty: 361 };
-  },
-  souris(g) {
-    svg("ellipse", { class: "halo", cx: 540, cy: 292, rx: 42, ry: 52, filter: "url(#flou)" }, g);
-    svg("rect", { x: 510, y: 238, width: 60, height: 98, rx: 29, fill: "#1c1827", stroke: "#2e2840" }, g);
-    svg("path", { d: "M540 238V272", stroke: "#2e2840" }, g);
-    svg("circle", { class: "led", cx: 540, cy: 305, r: 8 }, g);                       // logo
-    svg("rect", { class: "led", x: 536, y: 249, width: 8, height: 18, rx: 4 }, g);      // molette
-    svg("path", { class: "led", d: "M514 312a27 27 0 0 0 52 0v3a27 25 0 0 1-52 0z" }, g); // dessous
-    return { x: 478, y: 230, w: 124, h: 150, tx: 540, ty: 361 };
-  },
+// ---------------------------------------------------------------- photos et lumière
+// `fondu` : plus il est petit, plus les couleurs voisines se mélangent.
+// Une photo = le produit éteint + sa lumière seule. On peint les couleurs des LED en petit,
+// on agrandit (ça les fond), on découpe avec la lumière et on ajoute le tout à la photo.
+// Les places des LED sont dans le repère de la photo, `l` x `h`.
+const ligne = (n, x1, y1, x2, y2, debut = 0) =>
+  Array.from({ length: n }, (_, i) => { const t = (i + 0.5) / n; return [debut + i, x1 + (x2 - x1) * t, y1 + (y2 - y1) * t]; });
+const cercle = (n, cx, cy, rx, ry, debut = 0) =>
+  Array.from({ length: n }, (_, i) => { const a = (i / n) * 2 * Math.PI - Math.PI / 2; return [debut + i, cx + rx * Math.cos(a), cy + ry * Math.sin(a)]; });
+const PHOTOS = {
+  // Le bord lumineux fait le tour du clavier, sans le repose-poignets.
+  k100: { l: 1500, h: 840, places: (a) => (a.positions.length ? a.positions.map(([x, y], i) => [i, x * 1500, 88 + y * 487]) : ligne(a.leds.length, 0, 330, 1500, 330)) },
+  // Logo, molette, lumière à l'avant.
+  souris: { l: 629, h: 1017, places: () => [[0, 400, 930], [1, 366, 210], [2, 300, -20]] },
+  casque: { l: 1500, h: 1328, places: (a) => cercle(a.leds.length, 1290, 960, 200, 250) },
+  dominator: { l: 1500, h: 613, places: (a, k) => { const n = a.leds.length / 2; return ligne(n, 120, 90, 1382, 90, k * n); } },
+  vengeance: { l: 1500, h: 784, places: (a) => {
+    const n = Math.ceil(a.leds.length / 2), m = a.leds.length - n;
+    return [...ligne(n, 205, 285, 1390, 285), ...ligne(n, 95, 355, 1490, 355), ...ligne(m, 100, 262, 1262, 24, n), ...ligne(m, 130, 330, 1330, 84, n).filter(([, x]) => x > 850)];
+  } },
+  titan: { l: 1500, h: 614, fondu: 1.1, places: (a) => (a.genre === "pompe" ? cercle(a.leds.length, 564, 434, 110, 110)
+    : [[327, 243, 140, 150], [747, 247, 125, 142], [1122, 248, 112, 132]].flatMap(([x, y, rx, ry], f) => cercle(a.leds.length / 3, x, y, rx, ry, f * a.leds.length / 3))) },
 };
-function construireScene(e) {
-  const s = svg("svg", { viewBox: "0 0 1000 394", role: "group", "aria-label": "Ton matériel" });
-  s.innerHTML = '<defs><filter id="flou" filterUnits="userSpaceOnUse" x="0" y="0" width="1000" height="400"><feGaussianBlur stdDeviation="15"/></filter></defs>';
-  // Bureau, écran et tour : le décor.
-  svg("rect", { x: 148, y: 36, width: 226, height: 138, rx: 9, fill: "#0c0a12", stroke: "#2e2840", "stroke-width": 2 }, s);
-  svg("path", { d: "M261 174v26M220 202h82", stroke: "#2e2840", "stroke-width": 6, "stroke-linecap": "round" }, s);
-  svg("text", { id: "ecran", x: 261, y: 111, fill: "#a59fb8", "font-size": 17, "text-anchor": "middle" }, s);
-  svg("rect", { x: 688, y: 30, width: 258, height: 312, rx: 12, fill: "#130f1b", stroke: "#2e2840", "stroke-width": 2 }, s);
-  for (const a of e.appareils) {
-    const dessin = DESSINS[a.genre];
-    if (!dessin) continue;
-    const g = svg("g", { class: "app", tabindex: 0, role: "button", id: "app-" + a.id }, s);
-    const z = dessin(g, a.leds.length);
-    svg("text", { x: z.tx, y: z.ty }, g).textContent = a.nom;
-    svg("text", { class: "sous", x: z.tx, y: z.ty + 16 }, g);
-    svg("rect", { class: "zone", x: z.x, y: z.y, width: z.w, height: z.h, rx: 12 }, g);
-    g.onclick = () => ouvrirFiche(a.id);
-    g.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); ouvrirFiche(a.id); } };
+// Où poser chaque produit : [photo, gauche, haut, largeur] en millièmes de la largeur de la scène.
+const PLACES = [
+  { test: /k100/i, vues: [["k100", 70, 214, 480]] },
+  { genre: "souris", vues: [["souris", 625, 262, 124]] },
+  { test: /virtuoso/i, genre: "casque", vues: [["casque", 806, 268, 165]] },
+  { test: /titan/i, genre: "pompe", vues: [["titan", 70, 22, 385]] },
+  { genre: "ventilos", avec: "pompe" },
+  { test: /dominator/i, vues: [["dominator", 508, 34, 196], ["dominator", 524, 62, 196]] },
+  { test: /vengeance/i, vues: [["vengeance", 762, 30, 200]] },
+];
+const FINESSE = 9; // pixels de la photo par pixel peint
+const vues = []; // { appareils, photo, places, ... } à repeindre à chaque état
+
+function creerVue(app, [nom, x, y, l], k, appareils, cadre) {
+  const p = PHOTOS[nom], h = l * p.h / p.l, div = document.createElement("div");
+  div.className = "vue";
+  Object.assign(div.style, { left: (x - cadre.x) / cadre.l * 100 + "%", top: (y - cadre.y) / cadre.h * 100 + "%", width: l / cadre.l * 100 + "%", height: h / cadre.h * 100 + "%" });
+  const toile = (classe, w, h) => { const c = document.createElement("canvas"); c.className = classe; c.width = w; c.height = h; return c; };
+  const base = new Image(), masque = new Image();
+  base.alt = ""; base.src = `/photos/${nom}.webp`; masque.src = `/photos/${nom}-lumiere.webp`;
+  base.onerror = () => { base.remove(); div.classList.add("cadre"); };
+  const v = { p, k, ids: appareils.map((a) => a.id), masque, large: l, cle: "" };
+  // Le reflet déborde de 30 % autour de la photo.
+  v.halo = toile("halo", 44, Math.max(12, Math.round(44 * p.h / p.l)));
+  Object.assign(v.halo.style, { left: "-30%", top: "-30%", width: "160%", height: "160%" });
+  v.lumiere = toile("lumiere", 1, 1);
+  v.petit = toile("", Math.round(p.l / FINESSE), Math.round(p.h / FINESSE));
+  div.append(v.halo, base, v.lumiere);
+  app.append(div);
+  vues.push(v);
+}
+// Pour chaque point peint, les LED les plus proches et leur part. Calculé une seule fois.
+function preparer(v, appareils) {
+  const places = [];
+  let debut = 0;
+  for (const a of appareils) { for (const [i, x, y] of v.p.places(a, v.k)) places.push([debut + i, x, y]); debut += a.leds.length; }
+  const w = v.petit.width, h = v.petit.height, V = 4;
+  v.qui = new Uint16Array(w * h * V); v.part = new Float32Array(w * h * V);
+  for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++, o += V) {
+    const px = (x + 0.5) * FINESSE, py = (y + 0.5) * FINESSE;
+    const d = places.map(([i, a, b]) => [(a - px) ** 2 + (b - py) ** 2 + 30, i]).sort((a, b) => a[0] - b[0]).slice(0, V);
+    const poids = d.map(([q]) => (d[0][0] / q) ** (v.p.fondu || 3)), somme = poids.reduce((a, b) => a + b, 0);
+    d.forEach(([, i], n) => { v.qui[o + n] = i; v.part[o + n] = poids[n] / somme; });
   }
-  $("scene").replaceChildren(s);
+  const hw = v.halo.width, hh = v.halo.height, s2 = 2 * (32 * v.p.l / v.large) ** 2;
+  v.eclat = new Float32Array(hw * hh * places.length); v.places = places;
+  for (let y = 0, o = 0; y < hh; y++) for (let x = 0; x < hw; x++) {
+    const px = ((x + 0.5) / hw * 1.6 - 0.3) * v.p.l, py = ((y + 0.5) / hh * 1.6 - 0.3) * v.p.h;
+    for (const [, a, b] of places) v.eclat[o++] = Math.exp(-((a - px) ** 2 + (b - py) ** 2) / s2);
+  }
+}
+const rvb = (c) => { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+function peindre(v, e) {
+  const appareils = v.ids.map((id) => e.appareils.find((a) => a.id === id)).filter(Boolean);
+  const leds = appareils.flatMap((a) => a.leds), cle = leds.join("") + v.lumiere.clientWidth;
+  if (cle === v.cle || !v.lumiere.clientWidth || !v.masque.complete || !v.masque.naturalWidth) return;
+  v.cle = cle;
+  if (v.nb !== leds.length) { v.nb = leds.length; preparer(v, appareils); }
+  const c = leds.map(rvb), w = v.petit.width, h = v.petit.height;
+  const g = v.petit.getContext("2d"), im = g.createImageData(w, h);
+  for (let i = 0, o = 0; i < w * h; i++, o += 4) {
+    for (let n = 0; n < 4; n++) { const q = c[v.qui[o + n]], t = v.part[o + n]; if (t) { im.data[o] += q[0] * t; im.data[o + 1] += q[1] * t; im.data[o + 2] += q[2] * t; } }
+    im.data[o + 3] = 255;
+  }
+  g.putImageData(im, 0, 0);
+  const large = Math.min(v.masque.naturalWidth, Math.ceil(v.lumiere.clientWidth * devicePixelRatio)) || 1, haut = Math.round(large * v.p.h / v.p.l);
+  if (v.lumiere.width !== large) { v.lumiere.width = large; v.lumiere.height = haut; }
+  const d = v.lumiere.getContext("2d");
+  d.globalCompositeOperation = "copy"; d.imageSmoothingQuality = "medium";
+  d.drawImage(v.petit, 0, 0, large, haut);
+  d.globalCompositeOperation = "destination-in"; d.imageSmoothingQuality = "high";
+  d.drawImage(v.masque, 0, 0, large, haut);
+  // Reflet : la couleur des LED proches, qui s'efface avec la distance.
+  const hg = v.halo.getContext("2d"), hi = hg.createImageData(v.halo.width, v.halo.height), N = v.places.length;
+  for (let i = 0; i < hi.width * hi.height; i++) {
+    let r = 0, ve = 0, b = 0, t = 0, pres = 0;
+    for (let n = 0; n < N; n++) { const p = v.eclat[i * N + n]; if (p < 0.01) continue; const q = c[v.places[n][0]]; r += q[0] * p; ve += q[1] * p; b += q[2] * p; t += p; if (p > pres) pres = p; }
+    if (!t) continue;
+    hi.data[i * 4] = r / t; hi.data[i * 4 + 1] = ve / t; hi.data[i * 4 + 2] = b / t;
+    hi.data[i * 4 + 3] = pres * Math.max(r, ve, b) / t;
+  }
+  hg.putImageData(hi, 0, 0);
+}
+function construireScene(e) {
+  vues.length = 0;
+  const S = $("scene"), pris = new Set(), places = [];
+  for (const place of PLACES) {
+    const a = e.appareils.find((a) => !pris.has(a.id) && (place.test ? place.test.test(a.nom) : a.genre === place.genre));
+    if (!a) continue;
+    const hote = place.avec && places.find((p) => p.appareils[0].genre === place.avec);
+    if (place.avec && !hote) continue;
+    pris.add(a.id);
+    if (hote) hote.appareils.push(a); else places.push({ ...place, appareils: [a] });
+  }
+  S.replaceChildren(...places.map((place) => {
+    const boites = place.vues.map(([n, x, y, l]) => [x, y, x + l, y + l * PHOTOS[n].h / PHOTOS[n].l]);
+    const x = Math.min(...boites.map((b) => b[0])), y = Math.min(...boites.map((b) => b[1]));
+    const cadre = { x, y, l: Math.max(...boites.map((b) => b[2])) - x, h: Math.max(...boites.map((b) => b[3])) - y };
+    const app = document.createElement("button"), nom = document.createElement("span"), a = place.appareils[0];
+    app.className = "app"; app.id = "app-" + a.id;
+    Object.assign(app.style, { left: cadre.x / 10 + "%", top: cadre.y / 5.2 + "%", width: cadre.l / 10 + "%", height: cadre.h / 5.2 + "%" });
+    place.vues.forEach((v, k) => creerVue(app, v, k, place.appareils, cadre));
+    nom.className = "nom"; nom.append(a.nom, document.createElement("small"));
+    app.append(nom);
+    app.onclick = () => ouvrirFiche(a.id);
+    return app;
+  }));
 }
 function construireAmbiances(e) {
   $("ambiances").replaceChildren(...e.ambiances.map((a) => {
@@ -235,10 +288,12 @@ function construireAmbiances(e) {
 
 // ---------------------------------------------------------------- état
 function afficher(e) {
-  if (!etat) { construireScene(e); construireAmbiances(e); }
+  // Un appareil branché ou débranché change la scène ; une source, le menu.
+  const liste = e.appareils.map((a) => a.id + a.leds.length).join() + "|" + e.sources.map((s) => s.id).join();
+  if (liste !== listeVue) { listeVue = liste; construireScene(e); construireAmbiances(e); }
   etat = e;
   const r = e.reglages;
-  $("demo").hidden = !e.demo;
+  $("mode").textContent = e.demo ? "Mode démo : faux appareils" : "En direct · lecture seule";
   $("annuler").disabled = !e.peut_annuler;
   if (!glisse) $("luminosite").value = r.luminosite;
   $("lum-valeur").textContent = r.luminosite + " %";
@@ -253,16 +308,11 @@ function afficher(e) {
   $("opt-couleur").classList.toggle("vu", r.ambiance === "couleur-fixe");
   if (document.activeElement !== $("source")) $("source").value = r.source;
   if (!glisse) $("couleur").value = r.couleur;
-  $("ecran").textContent = r.allumees ? e.ambiances.find((a) => a.id === r.ambiance).nom : "Lumières éteintes";
+  for (const v of vues) peindre(v, e);
   for (const a of e.appareils) {
-    const g = $("app-" + a.id);
-    if (!g) continue;
-    // Une LED éteinte reste visible, en gris sombre.
-    g.querySelectorAll(".led").forEach((l, i) => l.setAttribute("fill", a.leds[i] === "#000000" ? "#2a2536" : a.leds[i]));
-    g.querySelectorAll(".halo").forEach((h) => h.setAttribute("fill", a.couleur));
-    const sous = a.batterie != null ? `Batterie ${a.batterie} %` : a.etat;
-    g.querySelector(".sous").textContent = sous;
-    g.setAttribute("aria-label", `${a.nom}, ${a.etat}${a.batterie != null ? `, batterie ${a.batterie} %` : ""}`);
+    const app = $("app-" + a.id);
+    if (!app) continue;
+    app.querySelector("small").textContent = a.batterie != null ? `Batterie ${a.batterie} %` : a.etat;
   }
   if (fiche) remplirFiche();
 }

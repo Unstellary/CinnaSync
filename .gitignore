@@ -17,3 +17,6 @@ logs/
 
 # Copie locale d un outil de Rust (voir build.ps1)
 /.outils/
+
+# Photos officielles : elles appartiennent à Corsair (outils/photos.py les prépare)
+/web/photos/

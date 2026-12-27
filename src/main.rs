@@ -1,10 +1,11 @@
 //! CinnaSync : tout le matériel Corsair dans une seule appli.
 //!
-//! `CinnaSync.exe [--background] [--stop]`
+//! `CinnaSync.exe [--background] [--demo] [--stop]`
 //! - `--background` : démarre sans ouvrir la fenêtre
+//! - `--demo` : faux appareils, même si iCUE est là
 //! - `--stop` : demande à CinnaSync de se fermer, et attend que ce soit fait
 //!
-//! Pour l'instant, l'appli ne tourne qu'en mode démo : elle n'ouvre aucun appareil.
+//! Pour l'instant, l'appli lit les couleurs d'iCUE mais n'écrit sur aucun appareil.
 //!
 //! Dérivé d'OpenLinkHubWindows (CodeCat04, GPL-3.0), voir AUTEURS.md.
 
@@ -35,8 +36,8 @@ fn main() {
     };
 
     logging::init(cfg!(debug_assertions));
-    log::info!("CinnaSync {} démarre (mode démo)", env!("CARGO_PKG_VERSION"));
-    serveur::demarrer(config::charger());
+    log::info!("CinnaSync {} démarre", env!("CARGO_PKG_VERSION"));
+    serveur::demarrer(config::charger(), flag("--demo"));
     let _ = ctrlc::set_handler(app::request_shutdown);
     app::run(instance, !flag("--background"));
 }

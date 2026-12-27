@@ -148,6 +148,12 @@ pub struct Appareil {
     pub nb_canaux: usize,
 }
 
+impl Appareil {
+    pub fn identifiant(&self) -> String {
+        texte(&self.id)
+    }
+}
+
 pub fn nom_genre(genre: i32) -> &'static str {
     match genre {
         0x0001 => "clavier",
@@ -243,10 +249,15 @@ impl Icue {
 
     /// Identifiants des LED d'un appareil. À lire une fois, puis à garder.
     pub fn leds(&self, a: &Appareil) -> Result<Vec<u32>, Erreur> {
+        Ok(self.positions(a)?.into_iter().map(|p| p.0).collect())
+    }
+
+    /// Identifiant et place de chaque LED (en millimètres pour un clavier).
+    pub fn positions(&self, a: &Appareil) -> Result<Vec<(u32, f64, f64)>, Erreur> {
         let mut p = vec![PositionLed::default(); MAX_LED];
         let mut n: c_int = 0;
         verifier("CorsairGetLedPositions", unsafe { (self.positions)(a.id.as_ptr(), MAX_LED as c_int, p.as_mut_ptr(), &mut n) })?;
-        Ok(p[..(n.max(0) as usize).min(MAX_LED)].iter().map(|p| p.id).collect())
+        Ok(p[..(n.max(0) as usize).min(MAX_LED)].iter().map(|p| (p.id, p.x, p.y)).collect())
     }
 
     /// Couleurs affichées en ce moment, effets d'iCUE compris.

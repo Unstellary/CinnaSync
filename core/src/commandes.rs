@@ -5,12 +5,14 @@
 //! toujours l'état complet, pour que chacun affiche la réalité.
 
 use crate::ambiances::{self, Ambiance, Animation, COULEUR_FIXE, SUIVRE_ICUE};
-use crate::appareil::{Appareil, Genre, Source};
+use crate::appareil::{Appareil, Genre, Source, Suivi};
 use crate::couleur::{moyenne, repartir, Rgb};
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
 pub const PALIERS_DPI: [u16; 5] = [400, 800, 1200, 1600, 3200];
+/// Finesse d'une ambiance sur un appareil dont on connaît la place des LED.
+const TRANCHES: usize = 48;
 const MAX_ANNULER: usize = 50;
 /// Une glissade de curseur ou un tour de molette compte pour un seul « Annuler ».
 const MEME_GESTE: Duration = Duration::from_millis(800);
@@ -79,6 +81,8 @@ pub struct VueAppareil {
     /// Couleur d'ensemble, puis LED par LED.
     pub couleur: Rgb,
     pub leds: Vec<Rgb>,
+    /// Place de chaque LED entre 0 et 1, ou vide.
+    pub positions: Vec<[f32; 2]>,
 }
 
 #[derive(Debug, Serialize)]
@@ -112,7 +116,7 @@ pub struct Coeur {
 
 impl Coeur {
     pub fn nouveau(demo: bool, reglages: Reglages, appareils: Vec<Box<dyn Appareil>>, source: Box<dyn Source>) -> Coeur {
-        let mut c = Coeur {
+        Coeur {
             demo,
             reglages: assainir(reglages),
             avant: Vec::new(),
@@ -120,16 +124,16 @@ impl Coeur {
             appareils,
             source,
             animation: Animation::nouvelle(),
-        };
-        let sources = c.source.appareils();
-        if !sources.iter().any(|(id, _)| *id == c.reglages.source) {
-            c.reglages.source = sources.first().map(|(id, _)| id.clone()).unwrap_or_default();
         }
-        c
     }
 
     pub fn demo(reglages: Reglages) -> Coeur {
         Coeur::nouveau(true, reglages, crate::demo::appareils(), Box::new(crate::demo::FauxIcue::nouveau()))
+    }
+
+    /// Le vrai matériel : iCUE en lecture seule, depuis la DLL de `dossier`.
+    pub fn direct(reglages: Reglages, dossier: std::path::PathBuf) -> Coeur {
+        Coeur::nouveau(false, reglages, vec![Box::new(crate::direct::SourisApercu)], Box::new(crate::direct::Direct::demarrer(dossier)))
     }
 
     pub fn reglages(&self) -> &Reglages {
@@ -161,7 +165,7 @@ impl Coeur {
                 }
             }
             Commande::SourceIcue { id } => {
-                if !self.source.appareils().iter().any(|(s, _)| *s == id) {
+                if !self.source.appareils()?.iter().any(|s| s.id == id) {
                     return Err("Cet appareil n'est pas dans iCUE.".into());
                 }
                 r.source = id;
@@ -212,24 +216,31 @@ impl Coeur {
 
     /// Calcule l'image du moment, l'envoie aux appareils, et décrit le tout.
     fn etat(&mut self) -> Etat {
+        let mut message = None;
+        let suivis = self.source.appareils().unwrap_or_else(|e| {
+            message = Some(e);
+            Vec::new()
+        });
+        // Premier lancement, ou appareil débranché : on suit le premier de la liste.
+        if let Some(premier) = suivis.first().filter(|_| !suivis.iter().any(|s| s.id == self.reglages.source)) {
+            self.reglages.source = premier.id.clone();
+        }
         let r = self.reglages.clone();
         let ambiance = ambiances::trouver(&r.ambiance).unwrap_or(&ambiances::toutes()[0]);
-        let mut message = None;
-        let mut suivie = Vec::new();
-        if ambiance.id == SUIVRE_ICUE {
-            match self.source.couleurs(&r.source) {
-                Ok(c) => suivie = c,
-                Err(e) => message = Some(e),
-            }
-        }
+        let suivie = suivis.iter().find(|s| s.id == r.source).map(|s| s.leds.as_slice()).unwrap_or_default();
         let mut appareils = Vec::new();
         for (i, a) in self.appareils.iter_mut().enumerate() {
-            let n = a.nb_led();
+            let positions = a.positions().to_vec();
+            // Un clavier se colore de gauche à droite, pas touche après touche.
+            let n = if positions.is_empty() { a.nb_led() } else { TRANCHES };
             let rendu = r.main_rendue && a.genre() == Genre::Souris;
-            let mut leds = self.animation.image(ambiance, r.couleur, i, n).unwrap_or_else(|| repartir(&suivie, n));
+            let mut leds = self.animation.image(ambiance, r.couleur, i, n).unwrap_or_else(|| repartir(suivie, n));
+            if !positions.is_empty() {
+                leds = positions.iter().map(|p| leds[(p[0].clamp(0.0, 1.0) * (n - 1) as f32).round() as usize]).collect();
+            }
             let luminosite = if r.allumees { r.luminosite } else { 0 };
             leds.iter_mut().for_each(|c| *c = c.attenuer(luminosite));
-            let mut etat = "Connecté".to_string();
+            let mut etat = a.etat();
             if rendu {
                 etat = "Sur ses réglages internes".into();
                 leds.fill(Rgb(0x55, 0x55, 0x60));
@@ -244,18 +255,36 @@ impl Coeur {
                 batterie: a.batterie(),
                 couleur: moyenne(&leds),
                 leds,
+                positions,
             });
         }
+        let sources = suivis.iter().map(|s| VueSource { id: s.id.clone(), nom: s.nom.clone() }).collect();
+        // Ce qu'iCUE pilote se montre tel quel, sauf si CinnaSync l'a déjà dans sa liste.
+        let deja: Vec<String> = appareils.iter().map(|a: &VueAppareil| a.id.clone()).collect();
+        appareils.extend(suivis.into_iter().filter(|s| !deja.contains(&s.id)).map(vue_directe));
         Etat {
             demo: self.demo,
             peut_annuler: !self.avant.is_empty(),
             ambiances: ambiances::toutes(),
-            sources: self.source.appareils().into_iter().map(|(id, nom)| VueSource { id, nom }).collect(),
+            sources,
             paliers_dpi: &PALIERS_DPI,
             appareils,
             message,
             reglages: r,
         }
+    }
+}
+
+fn vue_directe(s: Suivi) -> VueAppareil {
+    VueAppareil {
+        couleur: moyenne(&s.leds),
+        id: s.id,
+        nom: s.nom,
+        genre: s.genre,
+        etat: "En direct d'iCUE".into(),
+        batterie: None,
+        leds: s.leds,
+        positions: s.positions,
     }
 }
 
@@ -355,6 +384,40 @@ mod tests {
         assert!(e.message.is_none());
         assert_eq!(e.appareils[0].leds.len(), 3);
         assert_ne!(e.appareils[0].couleur, Rgb::NOIR);
+    }
+
+    /// Une fausse connexion à iCUE, qui peut tomber.
+    struct SourceEssai(Result<Vec<Suivi>, String>);
+    impl Source for SourceEssai {
+        fn appareils(&mut self) -> Result<Vec<Suivi>, String> {
+            self.0.clone()
+        }
+    }
+
+    fn suivi(id: &str, c: Rgb) -> Suivi {
+        Suivi { id: id.into(), nom: id.to_uppercase(), genre: Genre::Clavier, positions: vec![[0.0, 0.0], [1.0, 1.0]], leds: vec![c; 2] }
+    }
+
+    #[test]
+    fn en_direct_les_appareils_d_icue_gardent_leurs_couleurs() {
+        let source = SourceEssai(Ok(vec![suivi("clavier", Rgb(255, 0, 0)), suivi("ram", Rgb(0, 0, 255))]));
+        let mut c = Coeur::nouveau(false, Reglages::default(), vec![Box::new(crate::direct::SourisApercu)], Box::new(source));
+        let e = c.executer(Commande::Etat).unwrap();
+        assert_eq!(e.appareils.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(), ["souris", "clavier", "ram"]);
+        assert_eq!((e.reglages.source.as_str(), e.appareils[0].couleur), ("clavier", Rgb(255, 0, 0)));
+        // Une ambiance et l'extinction ne changent que la souris.
+        c.executer(Commande::SourceIcue { id: "ram".into() }).unwrap();
+        assert_eq!(c.executer(Commande::Etat).unwrap().appareils[0].couleur, Rgb(0, 0, 255));
+        let e = c.executer(Commande::Lumieres { allumees: Some(false) }).unwrap();
+        assert_eq!((e.appareils[0].couleur, e.appareils[1].couleur), (Rgb::NOIR, Rgb(255, 0, 0)));
+    }
+
+    #[test]
+    fn icue_ferme_garde_la_source_et_dit_quoi_faire() {
+        let r = Reglages { source: "ram".into(), ..Reglages::default() };
+        let mut c = Coeur::nouveau(false, r, vec![Box::new(crate::direct::SourisApercu)], Box::new(SourceEssai(Err("ouvre iCUE".into()))));
+        let e = c.executer(Commande::Etat).unwrap();
+        assert_eq!((e.message.as_deref(), e.reglages.source.as_str(), e.appareils.len()), (Some("ouvre iCUE"), "ram", 1));
     }
 
     #[test]

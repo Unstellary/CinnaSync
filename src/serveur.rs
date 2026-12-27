@@ -4,21 +4,31 @@
 
 use crate::{app, config};
 use cinnasync_core::commandes::{Coeur, Commande, Etat, Reglages};
+use cinnasync_core::icue::NOM_DLL;
 use serde_json::json;
 use std::borrow::Cow;
 use std::sync::Mutex;
 use wry::http::{Method, Request, Response};
 
 const INDEX_HTML: &str = include_str!("../web/index.html");
+/// Nom et contenu de chaque photo (voir build.rs).
+static PHOTOS: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/photos.rs"));
 const MAX_BODY: usize = 4 * 1024;
-const CSP: &str = "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:";
+const CSP: &str = "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'";
 
 type Reply = Response<Cow<'static, [u8]>>;
 
 static COEUR: Mutex<Option<Coeur>> = Mutex::new(None);
 
-pub fn demarrer(reglages: Reglages) {
-    *COEUR.lock().unwrap() = Some(Coeur::demo(reglages));
+/// Avec la DLL de Corsair à côté de l'exe, montre le vrai matériel ; sinon, la démo.
+pub fn demarrer(reglages: Reglages, demo: bool) {
+    let dossier = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf()));
+    let direct = dossier.filter(|d| !demo && d.join(NOM_DLL).is_file());
+    log::info!("Mode {}", if direct.is_some() { "direct (iCUE en lecture seule)" } else { "démo" });
+    *COEUR.lock().unwrap() = Some(match direct {
+        Some(d) => Coeur::direct(reglages, d),
+        None => Coeur::demo(reglages),
+    });
 }
 
 /// Rend la main à tous les appareils.
@@ -57,6 +67,10 @@ fn fail(status: u16, message: &str) -> Reply {
 pub fn handle(request: Request<Vec<u8>>) -> Reply {
     match (request.method(), request.uri().path()) {
         (&Method::GET, "/") => reply(200, "text/html; charset=utf-8", INDEX_HTML.as_bytes().to_vec()),
+        (&Method::GET, chemin) => match PHOTOS.iter().find(|(nom, _)| chemin.strip_prefix("/photos/") == Some(nom)) {
+            Some((_, octets)) => reply(200, "image/webp", octets.to_vec()),
+            None => fail(404, "Page introuvable."),
+        },
         (&Method::POST, "/api/commande") => {
             // Défense en plus : seule la page de l'appli met cet en-tête.
             if !request.headers().contains_key("X-CinnaSync") {
@@ -95,12 +109,13 @@ mod tests {
         let get = |u: &str| handle(Request::get(u).body(Vec::new()).unwrap());
         assert_eq!(get("http://cinnasync.localhost/").status(), 200);
         assert_eq!(get("http://cinnasync.localhost/autre").status(), 404);
+        assert_eq!(get("http://cinnasync.localhost/photos/../index.html").status(), 404);
         let etat = r#"{"commande":"etat"}"#;
         assert_eq!(post(etat, false), 403);
         assert_eq!(post("{pas du json", true), 400);
         assert_eq!(post(&" ".repeat(MAX_BODY + 1), true), 413);
         assert_eq!(post(etat, true), 400); // pas encore démarré
-        demarrer(Reglages::default());
+        demarrer(Reglages::default(), true);
         assert_eq!(post(etat, true), 200);
         arreter();
     }

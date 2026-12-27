@@ -32,10 +32,10 @@ pub struct Ambiance {
 }
 
 const TOUTES: &[Ambiance] = &[
-    Ambiance { id: SUIVRE_ICUE, nom: "Suivre iCUE", aide: "Tout suit les couleurs choisies dans iCUE", apercu: &["#8b5cf6", "#ec4899", "#22d3ee"], recette: Recette::SuivreIcue },
+    Ambiance { id: SUIVRE_ICUE, nom: "Suivre iCUE", aide: "Les couleurs choisies dans iCUE", apercu: &["#8b5cf6", "#ec4899", "#22d3ee"], recette: Recette::SuivreIcue },
     Ambiance { id: "violet", nom: "Violet", aide: "Une couleur calme et unie", apercu: &["#7c3aed", "#7c3aed"], recette: Recette::Fixe(Rgb(0x7c, 0x3a, 0xed)) },
-    Ambiance { id: "nebuleuse", nom: "Nébuleuse", aide: "Bleu et violet qui dérivent lentement", apercu: &["#1e3a8a", "#7e22ce", "#0891b2"], recette: Recette::Effet("nebula", 5.0) },
-    Ambiance { id: "respiration", nom: "Respiration", aide: "Le violet monte et descend doucement", apercu: &["#2e1065", "#a855f7", "#2e1065"], recette: Recette::Respiration(Rgb(0xa8, 0x55, 0xf7), 4.0) },
+    Ambiance { id: "nebuleuse", nom: "Nébuleuse", aide: "Bleu et violet, lentement", apercu: &["#1e3a8a", "#7e22ce", "#0891b2"], recette: Recette::Effet("nebula", 5.0) },
+    Ambiance { id: "respiration", nom: "Respiration", aide: "Le violet va et vient", apercu: &["#2e1065", "#a855f7", "#2e1065"], recette: Recette::Respiration(Rgb(0xa8, 0x55, 0xf7), 4.0) },
     Ambiance { id: "arc-en-ciel", nom: "Arc-en-ciel", aide: "Toutes les couleurs, en mouvement", apercu: &["#ef4444", "#eab308", "#22c55e", "#3b82f6", "#a855f7"], recette: Recette::Effet("rainbow", 8.0) },
     Ambiance { id: "pastel", nom: "Pastel", aide: "Un arc-en-ciel tout doux", apercu: &["#fbcfe8", "#ddd6fe", "#bae6fd", "#bbf7d0"], recette: Recette::Effet("watercolor", 40.0) },
     Ambiance { id: "blanc-chaud", nom: "Blanc chaud", aide: "Comme une lampe de bureau", apercu: &["#ffb46b", "#ffb46b"], recette: Recette::Fixe(Rgb(0xff, 0xb4, 0x6b)) },

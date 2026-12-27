@@ -3,6 +3,23 @@
 
 use std::path::Path;
 
+/// Embarque les photos préparées par `outils/photos.py`. Elles ne sont pas dans le dépôt :
+/// sans elles, l'appli compile et la page montre des cadres simples.
+fn photos(root: &Path, out: &str) {
+    let dossier = root.join("web").join("photos");
+    println!("cargo:rerun-if-changed=web");
+    println!("cargo:rerun-if-changed=web/photos");
+    let mut noms: Vec<String> = std::fs::read_dir(&dossier)
+        .map(|d| d.flatten().map(|f| f.file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".webp")).collect())
+        .unwrap_or_default();
+    noms.sort();
+    if noms.is_empty() {
+        println!("cargo:warning=pas de photos des produits : lance python outils/photos.py");
+    }
+    let lignes: String = noms.iter().map(|n| format!("    ({n:?}, include_bytes!({:?})),\n", dossier.join(n).display().to_string())).collect();
+    std::fs::write(Path::new(out).join("photos.rs"), format!("&[\n{lignes}]")).unwrap();
+}
+
 fn main() {
     for f in ["assets/CinnaSync.ico", "app.manifest", "build.rs"] {
         println!("cargo:rerun-if-changed={f}");
@@ -10,6 +27,7 @@ fn main() {
     let root = std::env::var("CARGO_MANIFEST_DIR").unwrap();
     let root = Path::new(&root);
     let out = std::env::var("OUT_DIR").unwrap();
+    photos(root, &out);
     let version = std::env::var("CARGO_PKG_VERSION").unwrap();
     let mut parts: Vec<u16> = version.split('.').map(|p| p.parse().unwrap_or(0)).collect();
     parts.resize(4, 0);

@@ -1,6 +1,6 @@
 //! Faux appareils, pour travailler l'interface sur un PC sans matériel Corsair.
 
-use crate::appareil::{Appareil, Genre, Source};
+use crate::appareil::{Appareil, Genre, Source, Suivi};
 use crate::couleur::Rgb;
 use std::time::Instant;
 
@@ -9,6 +9,7 @@ pub struct Faux {
     nom: &'static str,
     genre: Genre,
     leds: Vec<Rgb>,
+    positions: Vec<[f32; 2]>,
     batterie: Option<u8>,
 }
 
@@ -24,6 +25,9 @@ impl Appareil for Faux {
     }
     fn nb_led(&self) -> usize {
         self.leds.len()
+    }
+    fn positions(&self) -> &[[f32; 2]] {
+        &self.positions
     }
     fn batterie(&self) -> Option<u8> {
         self.batterie
@@ -44,15 +48,54 @@ impl Appareil for Faux {
     }
 }
 
+/// Identifiant, nom, genre, nombre de LED : le matériel de Luc, plus la pompe de Yujin.
+const MATERIEL: [(&str, &str, Genre, usize); 7] = [
+    ("souris", "NIGHTSWORD v2 WIRELESS SD", Genre::Souris, 3),
+    ("clavier", "K100 RGB", Genre::Clavier, 0),
+    ("casque", "VIRTUOSO MAX WIRELESS", Genre::Casque, 6),
+    ("dominator", "DOMINATOR PLATINUM RGB", Genre::Ram, 24),
+    ("vengeance", "VENGEANCE RGB PRO", Genre::Ram, 20),
+    ("ventilos", "Ventilos RX RGB", Genre::Ventilos, 24),
+    ("pompe", "TITAN 360 RX RGB", Genre::Pompe, 20),
+];
+
 pub fn appareils() -> Vec<Box<dyn Appareil>> {
-    let faux = |id, nom, genre, n, batterie| Box::new(Faux { id, nom, genre, leds: vec![Rgb::NOIR; n], batterie }) as Box<dyn Appareil>;
-    vec![
-        faux("souris", "Nightsword v2", Genre::Souris, 3, Some(84)),
-        faux("ventilos", "Ventilos RX RGB", Genre::Ventilos, 24, None),
-        faux("pompe", "Titan 360 RX", Genre::Pompe, 20, None),
-        faux("clavier", "Clavier", Genre::Clavier, 60, None),
-        faux("ram", "Mémoire", Genre::Ram, 20, None),
-    ]
+    MATERIEL
+        .iter()
+        .map(|&(id, nom, genre, n)| {
+            let positions = if genre == Genre::Clavier { touches_k100() } else { Vec::new() };
+            let batterie = (genre == Genre::Souris).then_some(84);
+            Box::new(Faux { id, nom, genre, leds: vec![Rgb::NOIR; n.max(positions.len())], positions, batterie }) as Box<dyn Appareil>
+        })
+        .collect()
+}
+
+/// Place approchée des LED du K100 français, relevée sur la photo du produit. Le vrai
+/// clavier donne les siennes par iCUE.
+fn touches_k100() -> Vec<[f32; 2]> {
+    let mut p = Vec::new();
+    let mut rangee = |y: f32, debut: f32, n: usize| p.extend((0..n).map(|i| [debut + 61.0 * i as f32, y]));
+    for i in 0..6 {
+        rangee(225.0 + 61.0 * i as f32, 54.0, 1); // touches G
+    }
+    for (debut, n) in [(137.0, 1), (240.0, 4), (524.0, 4), (808.0, 4), (1067.0, 3), (1267.0, 4)] {
+        rangee(225.0, debut, n);
+    }
+    for (y, debut, n) in [
+        (285.0, 137.0, 13), (285.0, 960.0, 1), (285.0, 1067.0, 3), (285.0, 1267.0, 4),
+        (346.0, 152.0, 1), (346.0, 229.0, 12), (375.0, 980.0, 1), (346.0, 1067.0, 3), (346.0, 1267.0, 3), (380.0, 1450.0, 1),
+        (407.0, 160.0, 1), (407.0, 244.0, 12), (407.0, 1267.0, 3),
+        (468.0, 146.0, 1), (468.0, 213.0, 11), (468.0, 937.0, 1), (468.0, 1128.0, 1), (468.0, 1267.0, 3), (500.0, 1450.0, 1),
+        (530.0, 146.0, 1), (530.0, 221.0, 1), (530.0, 297.0, 1), (530.0, 526.0, 1), (530.0, 754.0, 1), (530.0, 831.0, 1), (530.0, 906.0, 1), (530.0, 984.0, 1),
+        (530.0, 1067.0, 3), (530.0, 1297.0, 1), (530.0, 1389.0, 1),
+        (125.0, 112.0, 1), (125.0, 190.0, 1), (125.0, 268.0, 1), (125.0, 750.0, 1), (125.0, 1266.0, 1),
+    ] {
+        rangee(y, debut, n);
+    }
+    // Le bord lumineux : 22 LED en haut, 11 de chaque côté.
+    p.extend((0..22).map(|i| [1500.0 * i as f32 / 21.0, 88.0]));
+    p.extend((0..11).flat_map(|i| [0.0, 1500.0].map(|x| [x, 104.0 + 471.0 * i as f32 / 10.0])));
+    p.iter().map(|[x, y]| [x / 1500.0, (y - 88.0) / 487.0]).collect()
 }
 
 /// Un faux iCUE, dont chaque appareil fait tourner doucement ses couleurs.
@@ -65,18 +108,16 @@ impl FauxIcue {
 }
 
 impl Source for FauxIcue {
-    fn appareils(&self) -> Vec<(String, String)> {
-        vec![("ventilos".into(), "Ventilos RX RGB".into()), ("clavier".into(), "Clavier".into())]
-    }
-
-    fn couleurs(&mut self, id: &str) -> Result<Vec<Rgb>, String> {
-        let (n, decalage) = match id {
-            "ventilos" => (24, 0.0),
-            "clavier" => (60, 120.0),
-            _ => return Err("cet appareil n'est plus dans iCUE : choisis-en un autre".into()),
+    fn appareils(&mut self) -> Result<Vec<Suivi>, String> {
+        let t = self.0.elapsed().as_secs_f64() * 30.0;
+        let faux = |id: &str, nom: &str, genre, decalage: f64| Suivi {
+            id: id.into(),
+            nom: nom.into(),
+            genre,
+            positions: Vec::new(),
+            leds: (0..24).map(|i| teinte(t + decalage + i as f64 * 6.0)).collect(),
         };
-        let t = self.0.elapsed().as_secs_f64() * 30.0 + decalage;
-        Ok((0..n).map(|i| teinte(t + i as f64 * 90.0 / n as f64)).collect())
+        Ok(vec![faux("clavier", "K100 RGB", Genre::Clavier, 0.0), faux("ventilos", "Ventilos RX RGB", Genre::Ventilos, 120.0)])
     }
 }
 
@@ -91,5 +132,17 @@ fn teinte(h: f64) -> Rgb {
         3 => Rgb(0, x, 255),
         4 => Rgb(x, 0, 255),
         _ => Rgb(255, 0, x),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn toutes_les_touches_sont_sur_le_clavier() {
+        let p = touches_k100();
+        assert!((150..=190).contains(&p.len()), "{} LED", p.len());
+        assert!(p.iter().flatten().all(|v| (0.0..=1.0).contains(v)));
     }
 }

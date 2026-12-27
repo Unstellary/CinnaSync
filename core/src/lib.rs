@@ -10,6 +10,7 @@
 //! | `ambiances` | la liste des ambiances et leur calcul |
 //! | `appareil` | interface commune à toutes les familles d'appareils |
 //! | `commandes` | **la** commande interne unique, et l'état qu'elle renvoie |
+//! | `direct` | couleurs d'iCUE en direct, lues par un fil à part |
 //! | `demo` | faux appareils |
 //! | `rgb` | effets lumineux d'OpenLinkHub |
 
@@ -18,6 +19,7 @@ pub mod appareil;
 pub mod commandes;
 pub mod couleur;
 pub mod demo;
+pub mod direct;
 pub mod hid;
 pub mod icue;
 pub mod rgb;

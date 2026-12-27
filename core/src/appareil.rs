@@ -11,7 +11,24 @@ pub enum Genre {
     Ventilos,
     Pompe,
     Clavier,
+    Casque,
     Ram,
+    Autre,
+}
+
+impl Genre {
+    /// D'après `CorsairDeviceType` du SDK iCUE.
+    pub fn d_icue(genre: i32) -> Genre {
+        match genre {
+            0x0001 => Genre::Clavier,
+            0x0002 => Genre::Souris,
+            0x0008 => Genre::Casque,
+            0x0020 => Genre::Ventilos,
+            0x0080 => Genre::Ram,
+            0x0100 => Genre::Pompe,
+            _ => Genre::Autre,
+        }
+    }
 }
 
 pub trait Appareil: Send {
@@ -19,6 +36,14 @@ pub trait Appareil: Send {
     fn nom(&self) -> &str;
     fn genre(&self) -> Genre;
     fn nb_led(&self) -> usize;
+    /// Place de chaque LED, entre 0 et 1, du coin haut gauche au coin bas droit. Vide si
+    /// l'appareil n'est qu'une simple suite de LED.
+    fn positions(&self) -> &[[f32; 2]] {
+        &[]
+    }
+    fn etat(&self) -> String {
+        "Connecté".into()
+    }
     /// Batterie en pour cent, si l'appareil en a une et qu'elle est connue.
     fn batterie(&self) -> Option<u8> {
         None
@@ -32,10 +57,18 @@ pub trait Appareil: Send {
     }
 }
 
+/// Un appareil piloté par iCUE, avec ce qu'il affiche en ce moment.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Suivi {
+    pub id: String,
+    pub nom: String,
+    pub genre: Genre,
+    pub positions: Vec<[f32; 2]>,
+    pub leds: Vec<Rgb>,
+}
+
 /// D'où viennent les couleurs de « Suivre iCUE ».
 pub trait Source: Send {
-    /// Appareils qu'on peut suivre : identifiant et nom.
-    fn appareils(&self) -> Vec<(String, String)>;
-    /// Couleurs affichées en ce moment par l'appareil choisi.
-    fn couleurs(&mut self, id: &str) -> Result<Vec<Rgb>, String>;
+    /// Ne doit jamais attendre : l'interface l'appelle dix fois par seconde.
+    fn appareils(&mut self) -> Result<Vec<Suivi>, String>;
 }
