@@ -777,11 +777,11 @@ function planche(r, a) {
 const SONS = { micro: ["Micro", "Coupe ou rallume le micro."], "retour-voix": ["Retour de voix", "Tu entends ta propre voix dans le casque."], surround: ["Son surround", "Le son semble venir de tout autour de toi."], egaliseur: ["Égaliseur", "Les 5 réglages enregistrés dans iCUE."] };
 function panneauSon(r, a) {
   const envoyer = (son, valeur) => commander({ commande: "regler-son", id: a.id, son, valeur });
-  return [el("p", {}, "Ces réglages sont ceux d'iCUE : ils changent aussi là-bas."), ...a.sons.map(({ son, valeur, reglable }) => {
+  return [el("p", {}, a.sons.some((s) => s.reglable) ? "Ces réglages sont ceux d'iCUE : ils changent aussi là-bas." : "Pour ce casque, Corsair ne laisse que iCUE changer le son. Ici, tu vois seulement où il en est."), ...a.sons.map(({ son, valeur, reglable }) => {
     const [nom, aide] = SONS[son];
     if (son !== "egaliseur" && reglable) return bascule(nom, aide, !!valeur, (v) => envoyer(son, v ? 1 : 0));
     return el("div", { className: "rangee" }, el("div", { className: "large" }, nom, el("small", {}, aide)),
-      !reglable ? el("span", {}, son === "egaliseur" ? `Réglage ${valeur}` : valeur ? "Activé" : "Coupé") : choix([1, 2, 3, 4, 5].map((n) => [String(n), `Réglage ${n}`]), String(valeur), (v) => envoyer(son, +v), nom));
+      !reglable ? el("span", {}, son === "egaliseur" ? (valeur ? `Réglage ${valeur}` : "Aucun") : valeur ? "Activé" : "Coupé") : choix([1, 2, 3, 4, 5].map((n) => [String(n), `Réglage ${n}`]), String(valeur), (v) => envoyer(son, +v), nom));
   })];
 }
 

@@ -288,11 +288,20 @@ fn relire(icue: &Icue, l: &mut Ligne, envoye: Option<&Peinture>, verdicts: &mut 
                 return Ok(());
             }
         };
+        // Presque noir, tout se ressemble : ça ne prouve rien.
+        let vives = envoye.iter().filter(|c| c.0.max(c.1).max(c.2) > 100).count();
+        if vives * 2 < envoye.len() {
+            return Ok(());
+        }
         let bonnes = envoye.iter().zip(&lues).filter(|(a, b)| proches(**a, **b)).count();
         let suit = bonnes * 2 >= envoye.len();
         v.rates = if suit { 0 } else { v.rates + 1 };
         if suit {
-            journal.noter(&s.nom, "iCUE dit montrer nos couleurs".into());
+            let c = envoye.iter().position(|c| c.0.max(c.1).max(c.2) > 100).unwrap_or(0);
+            // La couleur n'est notée qu'au premier contrôle réussi : une animation remplirait le fichier.
+            if journal.dernier.get(&s.nom).is_none_or(|d| !d.starts_with("iCUE dit")) {
+                journal.noter(&s.nom, format!("iCUE dit montrer nos couleurs : envoyé {:?}, relu {:?}", envoye[c], lues[c]));
+            }
         } else if v.rates == RATES {
             journal.noter(&s.nom, format!("iCUE accepte nos couleurs mais montre autre chose : {bonnes} LED bonnes sur {}, envoyé {:?}, relu {:?}", envoye.len(), envoye[0], lues[0]));
         }

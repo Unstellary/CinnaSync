@@ -5,6 +5,7 @@
 
 use crate::hid::{self, Interface};
 use crate::souris::Trame;
+use std::time::Instant;
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::Devices::HumanInterfaceDevice::HidD_FlushQueue;
 use windows_sys::Win32::Foundation::{
@@ -122,7 +123,39 @@ impl Lien for Hid {
         // Une vieille réponse en attente ne doit pas être prise pour la nouvelle.
         unsafe { HidD_FlushQueue(self.h) };
         self.ecrire(&octets)?;
-        self.lire(DELAI_REPONSE)
+        // Une réponse en retard à la demande d'avant se reconnaît à sa commande : on l'écarte.
+        let debut = Instant::now();
+        loop {
+            let reste = DELAI_REPONSE.saturating_sub(debut.elapsed().as_millis() as u32);
+            let r = self.lire(reste)?;
+            if repond_a(&octets, &r) {
+                return Ok(r);
+            }
+            if reste == 0 {
+                return Err(Panne::Muet);
+            }
+        }
+    }
+}
+
+/// La réponse reprend la cible et la commande de la demande (vu dans le journal de Luc).
+fn repond_a(demande: &[u8], reponse: &[u8]) -> bool {
+    matches!((demande, reponse), ([_, cible, _, sorte, commande, ..], [c, _, s, k, ..]) if (c, s, k) == (cible, sorte, commande))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ecarte_une_reponse_en_retard() {
+        // Échanges relevés sur la vraie souris de Luc.
+        let batterie = [0, 1, 1, 1, 2, 0x0f];
+        assert!(repond_a(&batterie, &[1, 0, 1, 2, 0, 0x8e, 3]));
+        assert!(!repond_a(&batterie, &[1, 0, 1, 0x12, 0, 0]));
+        assert!(!repond_a(&batterie, &[0, 0, 2, 2, 5]));
+        assert!(repond_a(&[0, 0, 1, 1, 0x1b, 1, 0x9d], &[0, 0, 1, 0x1b, 0, 0x9d]));
+        assert!(!repond_a(&batterie, &[]));
     }
 }
 
