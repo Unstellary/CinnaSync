@@ -119,18 +119,34 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
 .editeur > select, .editeur > .champ { width: 100%; margin-top: 10px; }
 .capture { display: block; width: 100%; margin-top: 10px; padding: 16px 10px; border: 1px dashed var(--survol); border-radius: 10px; background: var(--carte-2); text-align: center; }
 .capture.ecoute { border: 1px solid var(--accent); background: var(--carte-2); }
-.clavier { margin-top: 4px; border-radius: 14px; background: #0b0910; touch-action: none; cursor: crosshair; border: 1px solid var(--trait); padding: 10px; }
-.clavier.or { background: linear-gradient(#c9ac84, #a98c67); } .clavier.or .dessus div { color: #2a1f12; }
-.clavier [data-id] { --c: #000; background: color-mix(in srgb, var(--c) 82%, #1c1826); }
+.clavier { position: relative; isolation: isolate; margin-top: 4px; border-radius: 14px; background: linear-gradient(#2c2a32, #17161b); touch-action: none; cursor: crosshair; border: 1px solid #000; padding: 12px; box-shadow: inset 0 1px 0 rgba(255,255,255,.16), 0 10px 26px rgba(0,0,0,.35); }
+.clavier.or { background: linear-gradient(#cdb088, #a5875f); }
+.clavier > :not(.lueur) { position: relative; }
+.clavier .lueur { position: absolute; inset: 0; width: 100%; height: 100%; filter: blur(5px); pointer-events: none; }
+.clavier [data-id] { --c: #000; --t: #55515f; background: var(--t); }
 .clavier [data-id]:hover { filter: brightness(1.35); }
-.clavier span { pointer-events: none; } .clavier .long { font-size: 9px; }
-.cadre { display: grid; grid-template: 8px auto / 8px 1fr 8px; gap: 8px; }
-.barre { display: flex; gap: 2px; } .barre.debout { flex-direction: column; } .barre i { flex: 1; border-radius: 3px; min-width: 0; min-height: 0; } .barre i.peinte { box-shadow: 0 0 0 1.5px #fff; z-index: 1; }
-.dessus { display: flex; justify-content: space-between; gap: 14px; margin: 0 2px 10px; min-height: 0; }
-.dessus div { display: flex; align-items: center; gap: 8px; color: #ab9fc9; font-size: 11.5px; } .dessus i { width: 15px; height: 15px; border-radius: 50%; margin-right: -4px; } .dessus i.peinte { box-shadow: 0 0 0 1.5px #fff; z-index: 1; }
-.touches { position: relative; } .touches i { position: absolute; border-radius: 5px; display: grid; place-items: center; font: 600 10.5px "Segoe UI", sans-serif; box-shadow: inset 0 0 0 1px rgba(255,255,255,.13); overflow: hidden; white-space: nowrap; }
-.touches i.peinte { box-shadow: inset 0 0 0 2px #fff; }
-.clavier { color: #f2eefb; } .clavier.rang { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px; } .clavier.rang i { width: 34px; aspect-ratio: 1; border-radius: 26%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); } .clavier.rang i.peinte { box-shadow: inset 0 0 0 2px #fff; }
+.clavier span { pointer-events: none; } .clavier .long { font-size: .8em; }
+.cadre { display: grid; grid-template: 7px auto / 7px 1fr 7px; gap: 9px; }
+.barre { display: flex; gap: 1px; } .barre.debout { flex-direction: column; } .barre i { flex: 1; border-radius: 3px; min-width: 0; min-height: 0; }
+.barre i.peinte, .dessus i.peinte { box-shadow: 0 0 0 1.5px #fff; z-index: 1; }
+.dessus { display: flex; justify-content: space-between; align-items: center; margin: 0 6px 12px; min-height: 58px; }
+.dessus > div { display: flex; align-items: center; gap: 10px; }
+.dessus i { width: 13px; height: 13px; border-radius: 4px; }
+.plaque { padding: 9px 26px; border-radius: 6px; background: rgba(0,0,0,.14); box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); }
+.molette { position: relative; width: 58px; height: 58px; border-radius: 50%; background: radial-gradient(#0c0b0f 63%, #3a3742 65%, #1b1a1f); box-shadow: 0 2px 7px rgba(0,0,0,.55); }
+.or .molette { background: radial-gradient(#b8996f 40%, #0c0b0f 42% 63%, #d8bd97 65%, #9a7d57); }
+.molette i { position: absolute; left: 50%; top: 50%; width: 15px; height: 5px; margin: -2.5px -7.5px; } .molette i.centre { width: 13px; height: 13px; margin: -6.5px; border-radius: 50%; }
+.touches { position: relative; font: normal 600 12px Bahnschrift, "Segoe UI", sans-serif; }
+.touches [data-id] { position: absolute; border-radius: 5px; overflow: hidden; white-space: nowrap; background: linear-gradient(#26252a, #0d0c0f); box-shadow: 0 0 0 .5px #000; }
+.touches [data-id]::before { content: ""; position: absolute; inset: 1px 3px 5px; border-radius: 4px; background: linear-gradient(#323137, #222126); box-shadow: inset 0 1px 0 rgba(255,255,255,.1); }
+.touches span { position: absolute; inset: 0 0 4px; display: grid; place-items: center; font-style: normal; color: color-mix(in srgb, var(--t) 62%, #fff); text-shadow: 0 0 5px var(--c), 0 0 10px var(--c); }
+.touches [data-id].noire span { color: #55515f; text-shadow: none; }
+.touches [data-id].peinte { box-shadow: 0 0 0 1.5px rgba(255,255,255,.85); }
+.clavier.rang { display: flex; flex-wrap: wrap; gap: 7px; padding: 16px; } .clavier.rang i { width: 34px; aspect-ratio: 1; border-radius: 26%; } .clavier.rang i.peinte { box-shadow: inset 0 0 0 2px #fff; }
+.vitrine { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; padding: 34px 40px; margin: 4px 0 14px; background: var(--scene); border: 1px solid var(--trait); border-radius: 14px; overflow: hidden; }
+.vitrine > div { position: relative; width: 100%; max-width: 520px; } .vitrine .halo { opacity: .8; }
+.vitrine.haute > div { max-width: 205px; } .vitrine.carree > div { max-width: 330px; }
+.cote { display: grid; grid-template-columns: minmax(200px, 330px) 1fr; gap: 16px; align-items: center; } @media (max-width: 760px) { .cote { grid-template-columns: 1fr; } }
 #autres { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } #autres:empty { display: none; }
 #autres button { display: flex; align-items: center; gap: 10px; background: var(--carte); border: 1px solid var(--trait); border-radius: 10px; padding: 7px 14px; font-size: 13.5px; } #autres button:hover { border-color: var(--accent); }
 #autres i { width: 34px; height: 8px; border-radius: 99px; }
@@ -301,7 +317,7 @@ function finitionDe(a, e = etat) {
 const FINESSE = 9; // pixels de la photo par pixel peint
 const vues = []; // { appareils, photo, places, ... } à repeindre à chaque état
 
-function creerVue(app, [nom, x, y, l], k, appareils, cadre) {
+function creerVue(app, [nom, x, y, l], k, appareils, cadre, liste = vues) {
   const p = PHOTOS[nom], h = l * p.h / p.l, div = document.createElement("div");
   div.className = "vue";
   Object.assign(div.style, { left: (x - cadre.x) / cadre.l * 100 + "%", top: (y - cadre.y) / cadre.h * 100 + "%", width: l / cadre.l * 100 + "%", height: h / cadre.h * 100 + "%" });
@@ -317,7 +333,29 @@ function creerVue(app, [nom, x, y, l], k, appareils, cadre) {
   v.petit = toile("", Math.round(p.l / FINESSE), Math.round(p.h / FINESSE));
   div.append(v.halo, base, v.lumiere);
   app.append(div);
-  vues.push(v);
+  liste.push(v);
+  return v;
+}
+/** Le produit en grand dans sa fiche. Gardé d'un dessin à l'autre : la photo ne clignote pas. */
+const vuesFiche = []; let vitrineVue = {};
+function vitrine(a) {
+  const place = PLACES.find((p) => p.vues && (p.test ? p.test.test(a.nom) : a.genre === p.genre));
+  if (!place) return null;
+  const photos = place.vues.map(([n]) => finitionDe(a) || n), cle = a.id + photos;
+  if (vitrineVue.cle !== cle) {
+    vuesFiche.length = 0;
+    const boite = el("div", { className: "vitrine" + ((f) => (f > 1 ? " haute" : f > 0.7 ? " carree" : ""))(PHOTOS[photos[0]].h / PHOTOS[photos[0]].l) });
+    photos.forEach((n, k) => {
+      const p = PHOTOS[n], h = 1000 * p.h / p.l, d = el("div", { style: `aspect-ratio:${p.l}/${p.h}` });
+      // En grand, la lumière reste plus près de sa source.
+      creerVue(d, [n, 0, 0, 1000], k, [a], { x: 0, y: 0, l: 1000, h }, vuesFiche).large = 260;
+      boite.append(d);
+    });
+    vitrineVue = { cle, boite };
+  }
+  // La photo ou sa place n'est pas toujours prête du premier coup.
+  setTimeout(() => vuesFiche.forEach((v) => peindre(v, etat)), 60);
+  return vitrineVue.boite;
 }
 // Pour chaque point peint, les LED les plus proches et leur part. Calculé une seule fois.
 function preparer(v, appareils) {
@@ -340,13 +378,16 @@ function preparer(v, appareils) {
   }
 }
 const rvb = (c) => { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+/** La couleur telle qu'on la voit. Une LED à 10 % éclaire encore bien une pièce sombre ; le même
+    nombre à l'écran serait presque noir. Même teinte, juste plus claire. */
+const vu = (c) => { const q = rvb(c), m = Math.max(...q); return m ? q.map((x) => Math.round(x * (m / 255) ** (1 / 2.2 - 1))) : q; };
 function peindre(v, e) {
   const appareils = v.ids.map((id) => e.appareils.find((a) => a.id === id)).filter(Boolean);
   const leds = appareils.flatMap((a) => a.leds), cle = leds.join("") + v.lumiere.clientWidth;
   if (cle === v.cle || !v.lumiere.clientWidth || !v.masque.complete || !v.masque.naturalWidth) return;
   v.cle = cle;
   if (v.nb !== leds.length) { v.nb = leds.length; preparer(v, appareils); }
-  const c = leds.map(rvb), w = v.petit.width, h = v.petit.height;
+  const c = leds.map(vu), w = v.petit.width, h = v.petit.height;
   const g = v.petit.getContext("2d"), im = g.createImageData(w, h);
   for (let i = 0, o = 0; i < w * h; i++, o += 4) {
     for (let n = 0; n < 4; n++) { const q = c[v.qui[o + n]], t = v.part[o + n]; if (t) { im.data[o] += q[0] * t; im.data[o + 1] += q[1] * t; im.data[o + 2] += q[2] * t; } }
@@ -574,6 +615,8 @@ function remplirPanneau(a, onglets) {
   const r = reglagesDe(a), cle = JSON.stringify([a.id, onglet, boutonChoisi, r, a.id === "souris" && etat.reglages.palier_dpi, a.sons]);
   // Seulement si le panneau montré est encore celui de cet appareil.
   if (!pinceau.trait && vuPanneau.startsWith(`["${a.id}",`)) document.querySelectorAll(".clavier [data-i]").forEach((e) => teinter(e, a.leds[e.dataset.i]));
+  if (!pinceau.trait) eclairer(document.querySelector(".clavier"));
+  vuesFiche.forEach((v) => peindre(v, etat));
   if (cle === vuPanneau || enSaisie || capture || pinceau.trait) return;
   vuPanneau = cle;
   $("onglets").replaceChildren(...onglets.map(([id, nom]) => el("button", { role: "tab", "aria-selected": id === onglet, onclick: () => { onglet = id; brouillon = null; remplirFiche(); } }, nom)));
@@ -623,12 +666,12 @@ function panneauVitesse(s) {
 function panneauLumieres(s) {
   return [
     el("p", {}, "Chaque zone suit l'ambiance de CinnaSync, ou garde sa propre couleur. La luminosité générale vaut toujours."),
-    ...["Logo", "Molette", "Dessous"].map((nom, i) => {
+    el("div", { className: "cote" }, vitrine(etat.appareils.find((x) => x.id === fiche)), el("div", {}, ...["Logo", "Molette", "Dessous"].map((nom, i) => {
       const z = s.zones[i];
       return el("div", { className: "rangee" }, el("div", { className: "large" }, nom),
         z.mode === "couleur" ? couleurChamp(z.couleur, (c) => regler((s) => { s.zones[i] = { mode: "couleur", couleur: c }; }), `Couleur : ${nom}`) : null,
         choix([["ambiance", "Suit l'ambiance"], ["couleur", "Sa propre couleur"], ["eteinte", "Éteinte"]], z.mode, (mode) => regler((s) => { s.zones[i] = mode === "couleur" ? { mode, couleur: etat.reglages.couleur } : { mode }; }), nom));
-    }),
+    }))),
   ];
 }
 
@@ -784,12 +827,8 @@ function reglerAppareil(a, f) {
 function panneauAppareil(r, a) {
   const l = r.lumiere, clavier = a.genre === "clavier", mots = clavier ? ["touche", "Toutes les touches"] : ["lumière", "Toutes les lumières"];
   return [
-    el("div", { className: "rangee" }, el("div", { className: "large" }, mots[1], el("small", {}, l.mode === "ambiance" && etat.reglages.ambiance === "suivre-icue" ? "L'ambiance est « Suivre iCUE » : tu vois les couleurs d'iCUE. Choisis une autre ambiance pour les changer." : "Ce choix vaut pour cet appareil seulement.")),
-      l.mode === "couleur" ? couleurChamp(l.couleur, (c) => reglerAppareil(a, (r) => { r.lumiere = { mode: "couleur", couleur: c }; }), "Couleur de l'appareil") : null,
-      choix([["ambiance", "Suit l'ambiance"], ...(a.natif ? [] : [["icue", "Toujours iCUE"]]), ["couleur", "Sa propre couleur"], ["eteinte", "Éteint"]], a.natif && l.mode === "icue" ? "ambiance" : l.mode, (mode) => reglerAppareil(a, (r) => { r.lumiere = mode === "couleur" ? { mode, couleur: etat.reglages.couleur } : { mode }; }), "Lumières")),
-    finitionsDe(a).length ? el("div", { className: "rangee" }, el("div", { className: "large" }, "Couleur du produit", el("small", {}, "Pour la photo seulement. L'appareil ne dit pas la sienne au PC.")),
-      choix(finitionsDe(a), finitionDe(a), (f) => reglerAppareil(a, (r) => { r.finition = f; }), "Couleur du produit")) : null,
-    el("h3", { style: "margin-top:20px" }, `Peindre ${clavier ? "touche par touche" : "lumière par lumière"}`),
+    clavier ? null : vitrine(a),
+    el("h3", {}, `Peindre ${clavier ? "touche par touche" : "lumière par lumière"}`),
     el("p", {}, `Choisis une couleur, puis clique ou glisse sur les ${mots[0]}s. Elles passent par-dessus tout le reste.`),
     el("div", { className: "serre", style: "margin:0 0 10px" },
       ...["#ffffff", "#ef4444", "#f97316", "#eab308", "#22c55e", "#22d3ee", "#3b82f6", "#8b5cf6", "#ec4899"].map((c) => el("button", { className: "puce", title: c, "aria-label": "Couleur " + c, "aria-pressed": !pinceau.gomme && pinceau.couleur === c, style: `width:30px;height:30px;padding:0;background:${c};border:2px solid ${!pinceau.gomme && pinceau.couleur === c ? "var(--texte)" : "var(--trait)"}`, onclick: () => prendre({ couleur: c, gomme: false }) })),
@@ -797,6 +836,12 @@ function panneauAppareil(r, a) {
       el("button", { className: "puce", "aria-pressed": pinceau.gomme, onclick: () => prendre({ gomme: true }) }, "Gomme"),
       el("button", { className: "bouton petit", disabled: !Object.keys(r.leds).length, onclick: () => reglerAppareil(a, (r) => { r.leds = {}; }) }, "Tout effacer")),
     planche(r, a),
+    el("div", { style: "height:14px" }),
+    el("div", { className: "rangee" }, el("div", { className: "large" }, mots[1], el("small", {}, l.mode === "ambiance" && etat.reglages.ambiance === "suivre-icue" ? "L'ambiance est « Suivre iCUE » : tu vois les couleurs d'iCUE. Choisis une autre ambiance pour les changer." : "Ce choix vaut pour cet appareil seulement.")),
+      l.mode === "couleur" ? couleurChamp(l.couleur, (c) => reglerAppareil(a, (r) => { r.lumiere = { mode: "couleur", couleur: c }; }), "Couleur de l'appareil") : null,
+      choix([["ambiance", "Suit l'ambiance"], ...(a.natif ? [] : [["icue", "Toujours iCUE"]]), ["couleur", "Sa propre couleur"], ["eteinte", "Éteint"]], a.natif && l.mode === "icue" ? "ambiance" : l.mode, (mode) => reglerAppareil(a, (r) => { r.lumiere = mode === "couleur" ? { mode, couleur: etat.reglages.couleur } : { mode }; }), "Lumières")),
+    finitionsDe(a).length ? el("div", { className: "rangee" }, el("div", { className: "large" }, "Couleur du produit", el("small", {}, "Pour la photo seulement. L'appareil ne dit pas la sienne au PC.")),
+      choix(finitionsDe(a), finitionDe(a), (f) => reglerAppareil(a, (r) => { r.finition = f; }), "Couleur du produit")) : null,
   ].filter(Boolean);
 }
 function prendre(p) { Object.assign(pinceau, p); vuPanneau = ""; remplirFiche(); }
@@ -813,7 +858,7 @@ function plan(iso) {
   else { t[53] = [M + 13.5, 2.25, 1.5, 1, "*"]; t[54] = [M + 12.75, 3.25, 2.25, 1, "↵"]; t[55] = [M, 4.25, 2.25, 1, "Maj"]; }
   suite(57, M + 2.25, 4.25, [..."WXCVBN,;:!"]); t[67] = [M + 12.25, 4.25, 2.75, 1, "Maj"];
   [[68, "Ctrl"], [69, "Win"], [70, "Alt"]].forEach(([n, nom], i) => { t[n] = [M + i * 1.25, 5.25, 1.25, 1, nom]; });
-  t[71] = [M + 3.75, 5.25, 6.25, 1, "Espace"];
+  t[71] = [M + 3.75, 5.25, 6.25, 1, "—"];
   [[72, "AltGr"], [129, "Fn"], [74, "Menu"], [75, "Ctrl"]].forEach(([n, nom], i) => { t[n] = [M + 10 + i * 1.25, 5.25, 1.25, 1, nom]; }); t[73] = [M + 11.25, 5.25, 1.25, 1, "Win"];
   suite(84, N, 0, ["Impr", "Arrêt", "Pause"]); suite(87, N, 1.25, ["Ins", "↖", "Pg↑"]); suite(90, N, 2.25, ["Sup", "Fin", "Pg↓"]);
   suite(93, N + 1, 4.25, ["↑"]); suite(94, N, 5.25, ["←", "↓", "→"]);
@@ -831,9 +876,29 @@ function caseLed(r, a, leds, nom = "") {
 }
 function teinter(e, c) {
   if (e.dataset.c === c) return;
-  const v = parseInt(c.slice(1), 16);
-  e.dataset.c = c; e.style.setProperty("--c", c);
-  e.style.color = (v >> 16) * 0.3 + ((v >> 8) & 255) * 0.59 + (v & 255) * 0.11 > 140 ? "#14101c" : "#e9e4f5";
+  const v = vu(c), css = `rgb(${v})`;
+  e.dataset.c = c; e.style.setProperty("--c", css);
+  // Éteinte, une lettre reste lisible : du plastique gris.
+  const noire = Math.max(...v) < 40;
+  e.classList.toggle("noire", noire); e.style.setProperty("--t", noire ? "#55515f" : css);
+}
+/** La lumière qui passe entre les touches : chaque LED peinte derrière la sienne, puis floutée. */
+function eclairer(boite) {
+  const toile = boite && boite.querySelector(".lueur"), w = boite && boite.clientWidth, h = boite && boite.clientHeight;
+  if (!toile || !w) return;
+  if (boite.taille !== w + "x" + h) {
+    const b = boite.getBoundingClientRect();
+    boite.taille = w + "x" + h; toile.width = w / 2; toile.height = h / 2;
+    boite.lampes = [...boite.querySelectorAll("[data-i]")].map((e) => { const q = e.getBoundingClientRect(); return [e, (q.left - b.left) / 2 - 2, (q.top - b.top) / 2 - 2, q.width / 2 + 4, q.height / 2 + 4]; });
+  }
+  const g = toile.getContext("2d");
+  g.clearRect(0, 0, toile.width, toile.height);
+  for (const [e, x, y, l, k] of boite.lampes) {
+    const m = Math.max(...vu(e.dataset.c)) / 255;
+    if (m < 0.04) continue;
+    g.globalAlpha = Math.min(1, m * 1.15); g.fillStyle = `rgb(${vu(e.dataset.c).map((x) => Math.min(255, x / m))})`;
+    g.fillRect(x, y, l, k);
+  }
 }
 /** Le clavier dessiné, ou `null` si iCUE ne dit pas quelle LED est quelle touche. */
 function dessinClavier(r, a) {
@@ -857,13 +922,24 @@ function dessinClavier(r, a) {
   const zone = el("div", { className: "touches", style: `aspect-ratio:${l}/${h}` });
   for (const { place: [x, y, w, k, nom], leds } of liste) {
     const e = caseLed(r, a, leds, nom);
-    e.style.cssText += `left:calc(${(x - x0) / l * 100}% + 1px);top:calc(${y / h * 100}% + 1px);width:calc(${w / l * 100}% - 2px);height:calc(${k / h * 100}% - 2px)`;
+    e.style.cssText += `left:calc(${(x - x0) / l * 100}% + 2px);top:calc(${y / h * 100}% + 2px);width:calc(${w / l * 100}% - 4px);height:calc(${k / h * 100}% - 4px)`;
     zone.append(e);
   }
   const ligne = (leds, axe, classe) => el("div", { className: "barre" + classe }, ...leds.sort((i, j) => p[i][axe] - p[j][axe]).map((i) => caseLed(r, a, [i])));
   const gauche = bord.filter((i) => p[i][0] < 0.025), droite = bord.filter((i) => p[i][0] > 0.975), haut = bord.filter((i) => p[i][0] >= 0.025 && p[i][0] <= 0.975);
-  const morceau = (nom, de, a_) => { const q = coins.filter((i) => p[i][0] >= de && p[i][0] < a_).sort((i, j) => p[i][0] - p[j][0]); return q.length ? el("div", {}, nom, ...q.map((i) => caseLed(r, a, [i]))) : el("div", {}); };
-  const dedans = el("div", {}, coins.length ? el("div", { className: "dessus" }, morceau("Molette", -1, 0.3), morceau("Logo", 0.3, 0.7), morceau("Son", 0.7, 2)) : null, zone);
+  const morceau = (de, a_) => coins.filter((i) => p[i][0] >= de && p[i][0] < a_).sort((i, j) => p[i][0] - p[j][0]);
+  const lampes = (leds) => leds.map((i) => caseLed(r, a, [i])), [aGauche, logo, son] = [morceau(-1, 0.3), morceau(0.3, 0.7), morceau(0.7, 2)];
+  // La molette : son anneau et son centre autour du même point, un bouton de chaque côté.
+  const milieu = aGauche.map((i) => p[i][0])[Math.floor(aGauche.length / 2)], rond = aGauche.filter((i) => Math.abs(p[i][0] - milieu) < 0.03);
+  const molette = rond.length < 6 ? lampes(aGauche) : [
+    ...lampes(aGauche.filter((i) => p[i][0] <= milieu - 0.03)),
+    el("div", { className: "molette" }, ...rond.map((i) => {
+      const cy = (Math.min(...rond.map((i) => p[i][1])) + Math.max(...rond.map((i) => p[i][1]))) / 2, x = (p[i][0] - milieu) * 1500, y = (p[i][1] - cy) * 487, e = caseLed(r, a, [i]);
+      if (Math.hypot(x, y) < 12) e.classList.add("centre"); else e.style.transform = `rotate(${Math.atan2(y, x) * 180 / Math.PI + 90}deg) translateY(-22px)`;
+      return e;
+    })),
+    ...lampes(aGauche.filter((i) => p[i][0] >= milieu + 0.03))];
+  const dedans = el("div", {}, coins.length ? el("div", { className: "dessus" }, el("div", { title: "Molette" }, ...molette), logo.length ? el("div", { className: "plaque", title: "Logo" }, ...lampes(logo)) : null, el("div", { title: "Son" }, ...lampes(son))) : null, zone);
   return bord.length ? el("div", { className: "cadre" }, el("div"), ligne(haut, 0, ""), el("div"), ligne(gauche, 1, " debout"), dedans, ligne(droite, 1, " debout")) : dedans;
 }
 /** De quoi peindre : le clavier dessiné, ou une rangée de lumières. */
@@ -874,13 +950,15 @@ function planche(r, a) {
     const suivante = i > 0 && a.genre === "ram" && a.positions.length > 0 && a.positions[i][1] < a.positions[i - 1][1];
     return [...(suivante ? [el("b", { style: "flex-basis:100%" })] : []), caseLed(r, a, [i])];
   }));
+  if (dessin) boite.prepend(el("canvas", { className: "lueur" }));
+  setTimeout(() => eclairer(boite), 0);
   let avant = null;
   const toucher = (x, y) => {
     const e = document.elementFromPoint(x, y);
     if (!e || !e.dataset.id || !boite.contains(e)) return;
     e.dataset.id.split(",").forEach((id) => pinceau.trait.add(id));
     e.classList.toggle("peinte", !pinceau.gomme);
-    if (!pinceau.gomme) teinter(e, pinceau.couleur);
+    if (!pinceau.gomme) { teinter(e, pinceau.couleur); eclairer(boite); }
   };
   const passer = (ev) => {
     if (!pinceau.trait) return;
