@@ -5,7 +5,6 @@
 
 use crate::commandes::Commande;
 use crate::reglages_souris::{Action, Clic, Etape, Media};
-use crate::souris::NB_BOUTONS;
 use crate::touches;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Sender};
@@ -36,16 +35,18 @@ struct Tache {
 
 pub struct Boutons {
     sortie: Arc<dyn Sortie>,
-    actions: [Action; NB_BOUTONS],
+    actions: Vec<Action>,
+    /// Les boutons Profil et Vitesse de la souris ont un rôle par défaut dans CinnaSync.
+    souris: bool,
     /// L'action en cours de chaque bouton enfoncé.
-    enfonces: [Option<Action>; NB_BOUTONS],
-    tenus: [Arc<AtomicBool>; NB_BOUTONS],
+    enfonces: Vec<Option<Action>>,
+    tenus: Vec<Arc<AtomicBool>>,
     continuer: Arc<AtomicBool>,
     macros: Sender<Tache>,
 }
 
 impl Boutons {
-    pub fn nouveaux(sortie: Arc<dyn Sortie>) -> Boutons {
+    pub fn nouveaux(sortie: Arc<dyn Sortie>, nombre: usize, souris: bool) -> Boutons {
         let (macros, a_faire) = channel::<Tache>();
         let s = sortie.clone();
         // Les macros ont leur fil : une pause ne bloque pas les autres boutons.
@@ -56,21 +57,23 @@ impl Boutons {
         });
         Boutons {
             sortie,
-            actions: std::array::from_fn(|_| Action::Normal),
-            enfonces: std::array::from_fn(|_| None),
-            tenus: std::array::from_fn(|_| Arc::default()),
+            actions: vec![Action::Normal; nombre],
+            souris,
+            enfonces: vec![None; nombre],
+            tenus: (0..nombre).map(|_| Arc::default()).collect(),
             continuer: Arc::new(AtomicBool::new(true)),
             macros,
         }
     }
 
-    pub fn definir(&mut self, actions: &[Action; NB_BOUTONS]) {
-        self.actions = actions.clone();
+    /// Autant d'actions que de boutons.
+    pub fn definir(&mut self, actions: &[Action]) {
+        self.actions.clone_from_slice(actions);
     }
 
     /// `masque` : un bit par bouton enfoncé.
-    pub fn changer(&mut self, masque: u16) {
-        for i in 0..NB_BOUTONS {
+    pub fn changer(&mut self, masque: u32) {
+        for i in 0..self.actions.len() {
             match (masque & (1 << i) != 0, self.enfonces[i].is_some()) {
                 (true, false) => {
                     let a = self.actions[i].clone();
@@ -87,13 +90,14 @@ impl Boutons {
     pub fn tout_relacher(&mut self) {
         self.continuer.store(false, Ordering::SeqCst);
         self.continuer = Arc::new(AtomicBool::new(true));
-        (0..NB_BOUTONS).for_each(|i| self.relacher(i));
+        (0..self.actions.len()).for_each(|i| self.relacher(i));
     }
 
     fn appuyer(&mut self, i: usize, a: &Action) {
         let s = &self.sortie;
         match a {
             // Ces trois boutons ne font rien d'eux-mêmes en mode logiciel.
+            Action::Normal if !self.souris => {}
             Action::Normal => match i {
                 7 => s.commande(Commande::AmbianceSuivante),
                 8 => s.commande(Commande::PalierDpiEcart { ecart: 1 }),
@@ -240,6 +244,7 @@ fn adresse(cible: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::souris::NB_BOUTONS;
     use std::sync::Mutex;
     use std::time::Instant;
 
@@ -279,8 +284,8 @@ mod tests {
 
     fn boutons(f: impl Fn(&mut [Action; NB_BOUTONS])) -> (Arc<Carnet>, Boutons) {
         let c = Arc::new(Carnet::default());
-        let mut b = Boutons::nouveaux(c.clone());
-        let mut a = std::array::from_fn(|_| Action::Normal);
+        let mut b = Boutons::nouveaux(c.clone(), NB_BOUTONS, true);
+        let mut a: [Action; NB_BOUTONS] = std::array::from_fn(|_| Action::Normal);
         f(&mut a);
         b.definir(&a);
         (c, b)
@@ -317,7 +322,7 @@ mod tests {
         let (c, mut b) = boutons(|a| a[5] = touche("KeyC"));
         b.changer(1 << 5);
         b.changer(1 << 5 | 1 << 6); // rien de plus pour le bouton 5
-        b.definir(&std::array::from_fn(|_| Action::Rien));
+        b.definir(&vec![Action::Rien; NB_BOUTONS]);
         b.changer(0);
         assert_eq!(c.lu(), ["+ControlLeft+KeyC", "-ControlLeft+KeyC"]);
     }

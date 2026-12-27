@@ -2,7 +2,9 @@
 //! clavier...), c'est écrire un module qui respecte ces deux contrats, sans toucher au reste.
 
 use crate::couleur::Rgb;
+use crate::reglages_appareil::{Son, VueSon};
 use crate::reglages_souris::ReglagesSouris;
+use crate::touches_g::Actions;
 use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -18,6 +20,12 @@ pub enum Genre {
 }
 
 impl Genre {
+    /// Règle du projet : CinnaSync n'envoie rien aux ventilos ni à la pompe, pas même une
+    /// couleur, tant que Luc n'a pas validé l'étape 4.
+    pub fn laisse_a_icue(self) -> bool {
+        matches!(self, Genre::Ventilos | Genre::Pompe)
+    }
+
     /// D'après `CorsairDeviceType` du SDK iCUE.
     pub fn d_icue(genre: i32) -> Genre {
         match genre {
@@ -75,6 +83,8 @@ pub trait Appareil: Send {
     fn regler_souris(&mut self, _r: &ReglagesSouris, _palier: usize) -> Result<(), String> {
         Ok(())
     }
+    /// Vitesse lente de la souris, le temps d'un appui.
+    fn precision(&mut self, _active: bool) {}
     /// Le PC s'endort (rendre la main avant de revenir), ou se réveille.
     fn veille_du_pc(&mut self, _dort: bool) {}
 }
@@ -87,10 +97,22 @@ pub struct Suivi {
     pub genre: Genre,
     pub positions: Vec<[f32; 2]>,
     pub leds: Vec<Rgb>,
+    /// Numéro de chaque LED dans iCUE.
+    pub ids: Vec<u32>,
+    pub batterie: Option<u8>,
+    pub sons: Vec<VueSon>,
+    /// Touches G que l'appareil possède.
+    pub touches_g: Vec<u8>,
+    pub probleme: Option<String>,
 }
 
-/// D'où viennent les couleurs de « Suivre iCUE ».
+/// Les appareils d'iCUE : ce qu'ils affichent, et ce que CinnaSync y ajoute.
 pub trait Source: Send {
-    /// Ne doit jamais attendre : l'interface l'appelle dix fois par seconde.
-    fn appareils(&mut self) -> Result<Vec<Suivi>, String>;
+    /// Ne doit jamais attendre : l'interface l'appelle dix fois par seconde. `regarder` : les
+    /// couleurs doivent être à jour ; sinon, la liste suffit.
+    fn appareils(&mut self, regarder: bool) -> Result<Vec<Suivi>, String>;
+    /// Une couleur par LED. `None` laisse voir iCUE.
+    fn peindre(&mut self, id: &str, leds: Vec<Option<Rgb>>);
+    fn regler_son(&mut self, id: &str, son: Son, valeur: i32) -> Result<(), String>;
+    fn definir_touches(&mut self, actions: Actions);
 }

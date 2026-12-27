@@ -7,7 +7,11 @@ CINNASYNC
 
 Fermer la fenêtre laisse CinnaSync près de l'horloge. Pour l'arrêter : clic droit sur l'icône, Quitter.
 
-CinnaSync montre les couleurs d'iCUE en direct, sans rien changer dans iCUE.
+TES APPAREILS
+Clique sur ton clavier, ta RAM ou ton casque pour régler ses lumières, ses touches G ou son son.
+Avec l'ambiance Suivre iCUE, tes appareils gardent leurs couleurs d'iCUE.
+Quand tu quittes CinnaSync, iCUE reprend ses couleurs.
+Les ventilos et la pompe restent à iCUE.
 
 TA SOURIS
 1. Ferme l'onglet du Web Hub de Corsair.

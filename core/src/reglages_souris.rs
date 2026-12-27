@@ -154,7 +154,7 @@ impl ReglagesSouris {
     }
 }
 
-fn verifier_action(a: &Action) -> Result<(), String> {
+pub fn verifier_action(a: &Action) -> Result<(), String> {
     match a {
         Action::Touches { touches, .. } => verifier_touches(touches),
         Action::Ouvrir { cible } if cible.trim().is_empty() || cible.len() > 1000 => Err("Indique le programme, le dossier ou le site à ouvrir.".into()),

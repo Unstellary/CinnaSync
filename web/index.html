@@ -104,6 +104,13 @@ dialog section .bouton { margin-top: 10px; }
 .editeur > select, .editeur > .champ { width: 100%; margin-top: 10px; }
 .capture { display: block; width: 100%; margin-top: 10px; padding: 16px 10px; border: 1px dashed #51467a; border-radius: 10px; background: var(--carte-2); text-align: center; }
 .capture.ecoute { border: 1px solid var(--accent); background: #2a2144; }
+.clavier { position: relative; margin-top: 4px; border-radius: 10px; background: #0b0910 center top / 100% auto no-repeat; touch-action: none; cursor: crosshair; border: 1px solid var(--trait); overflow: hidden; }
+.clavier i { position: absolute; width: 3.1%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 26%; border: 1px solid rgba(255,255,255,.28); opacity: .78; }
+.clavier i.peinte { border: 2px solid #fff; opacity: .95; } .clavier i:hover { border-color: #fff; opacity: 1; }
+.clavier.rang { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px; } .clavier.rang i { position: static; transform: none; width: 34px; }
+#autres { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } #autres:empty { display: none; }
+#autres button { display: flex; align-items: center; gap: 10px; background: var(--carte); border: 1px solid var(--trait); border-radius: 10px; padding: 7px 14px; font-size: 13.5px; } #autres button:hover { border-color: var(--accent); }
+#autres i { width: 34px; height: 8px; border-radius: 99px; }
 .serre { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 10px; }
 .puce { background: var(--carte-2); border: 1px solid var(--trait); border-radius: 99px; padding: 4px 12px; font-size: 13.5px; }
 .puce[aria-pressed=true] { background: var(--accent); border-color: var(--accent); }
@@ -125,6 +132,7 @@ dialog ol { padding-left: 20px; font-size: 13.5px; color: var(--doux); } dialog 
   </header>
   <div id="message" role="status"></div>
   <div id="scene"></div>
+  <div id="autres"></div>
   <div class="titre">
     <h2>Ambiances</h2>
     <label id="opt-source">Appareil iCUE à suivre <select id="source"></select></label>
@@ -154,7 +162,7 @@ dialog ol { padding-left: 20px; font-size: 13.5px; color: var(--doux); } dialog 
   <p id="f-etat"></p>
   <div class="pastille" id="f-couleur"></div>
   <div class="carte erreur" id="f-erreur" role="alert" hidden></div>
-  <div id="f-souris">
+  <div id="f-reglages">
     <div class="carte" id="connexion"><div><b id="c-titre"></b><p id="c-texte"></p></div><button class="bouton" id="c-bouton"></button></div>
     <div class="onglets" role="tablist" id="onglets"></div>
     <div id="panneau" role="tabpanel"></div>
@@ -313,6 +321,12 @@ function construireScene(e) {
     app.onclick = () => ouvrirFiche(a.id);
     return app;
   }));
+  // Un appareil sans photo se règle comme les autres.
+  $("autres").replaceChildren(...e.appareils.filter((a) => !pris.has(a.id)).map((a) => {
+    const i = document.createElement("i"), b = document.createElement("button");
+    b.id = "autre-" + a.id; b.append(i, a.nom); b.onclick = () => ouvrirFiche(a.id);
+    return b;
+  }));
 }
 function construireAmbiances(e) {
   $("ambiances").replaceChildren(...e.ambiances.map((a) => {
@@ -352,23 +366,25 @@ function afficher(e) {
   if (!glisse) $("couleur").value = r.couleur;
   for (const v of vues) peindre(v, e);
   for (const a of e.appareils) {
-    const app = $("app-" + a.id);
+    const app = $("app-" + a.id), autre = $("autre-" + a.id);
+    if (autre) autre.firstChild.style.background = a.couleur;
     if (!app) continue;
     app.querySelector("small").textContent = a.batterie != null ? `Batterie ${a.batterie} %` : a.etat;
   }
   if (fiche) remplirFiche();
 }
-function ouvrirFiche(id) { fiche = id; $("f-erreur").hidden = true; remplirFiche(); $("fiche").showModal(); }
+function ouvrirFiche(id) { if (id !== "souris" || fiche !== id) { onglet = null; vuPanneau = ""; pinceau.gomme = false; } fiche = id; $("f-erreur").hidden = true; remplirFiche(); $("fiche").showModal(); }
 function remplirFiche() {
   const a = etat.appareils.find((x) => x.id === fiche);
   if (!a) return $("fiche").close();
   $("f-nom").textContent = a.nom;
   $("f-etat").textContent = a.etat + (a.batterie != null ? ` · Batterie ${a.batterie} %` : "");
   $("f-couleur").style.background = a.leds.length > 1 ? `linear-gradient(90deg, ${a.leds.join(", ")})` : a.couleur;
-  const souris = a.genre === "souris";
-  $("f-souris").hidden = !souris;
-  $("fiche").classList.toggle("large", souris);
-  if (souris) remplirSouris(a);
+  $("connexion").hidden = a.id !== "souris";
+  if (a.id === "souris") remplirSouris(a);
+  const onglets = ongletsDe(a);
+  $("fiche").classList.toggle("large", onglets.length > 0);
+  remplirPanneau(a, onglets);
 }
 
 // ---------------------------------------------------------------- réglages de la souris
@@ -384,7 +400,7 @@ const choix = (options, valeur, onchange, nom) => {
   s.value = valeur; s.onchange = () => onchange(s.value);
   return s;
 };
-let onglet = "vitesse", boutonChoisi = 5, vuPanneau = "", enSaisie = false, capture = null, brouillon = null;
+let onglet = null, boutonChoisi = 5, vuPanneau = "", enSaisie = false, capture = null, brouillon = null;
 
 /** Change une copie des réglages et l'envoie. */
 function regler(f) {
@@ -408,14 +424,27 @@ function remplirSouris(a) {
     if (p !== "non") await commander({ commande: "piloter-souris", actif: false });
     if (!ok) await commander({ commande: "piloter-souris", actif: true });
   };
-  // Le bouton pressé sur la souris s'allume dans la liste.
+}
+/** Les onglets d'un appareil : [identifiant, nom, ce qui le dessine]. */
+function ongletsDe(a) {
+  if (a.id === "souris") return ONGLETS_SOURIS;
+  if (!a.reglable) return [];
+  return [["lumieres", "Lumières", panneauAppareil], a.touches_g.length && ["touches-g", "Touches G", panneauTouches], a.sons.length && ["son", "Son", panneauSon]].filter(Boolean);
+}
+const reglagesDe = (a) => (a.id === "souris" ? etat.reglages.souris : etat.reglages.appareils[a.nom] || { lumiere: { mode: "ambiance" }, leds: {}, touches_g: {} });
+function remplirPanneau(a, onglets) {
+  $("f-reglages").hidden = !onglets.length;
+  if (!onglets.length) { $("f-etat").textContent += ". Les ventilos et la pompe restent à iCUE pour l'instant."; return; }
+  if (!onglets.some(([id]) => id === onglet)) { onglet = onglets[0][0]; if (a.id !== "souris") boutonChoisi = 0; else if (!boutonChoisi) boutonChoisi = 5; }
+  // Le bouton pressé sur la souris s'allume dans la liste ; les LED peintes montrent le direct.
   if (onglet === "boutons") for (const b of document.querySelectorAll(".liste button")) b.classList.toggle("touche", !!(a.boutons & (1 << b.dataset.i)));
-  const cle = JSON.stringify([onglet, boutonChoisi, etat.reglages.souris, etat.reglages.palier_dpi]);
-  if (cle === vuPanneau || enSaisie || capture) return;
+  const r = reglagesDe(a), cle = JSON.stringify([a.id, onglet, boutonChoisi, r, a.id === "souris" && etat.reglages.palier_dpi, a.sons]);
+  if (!pinceau.trait) document.querySelectorAll(".clavier i").forEach((e, i) => { e.style.background = a.leds[i]; });
+  if (cle === vuPanneau || enSaisie || capture || pinceau.trait) return;
   vuPanneau = cle;
-  $("onglets").replaceChildren(...Object.entries(ONGLETS).map(([id, [nom]]) => el("button", { role: "tab", "aria-selected": id === onglet, onclick: () => { onglet = id; brouillon = null; remplirFiche(); } }, nom)));
+  $("onglets").replaceChildren(...onglets.map(([id, nom]) => el("button", { role: "tab", "aria-selected": id === onglet, onclick: () => { onglet = id; brouillon = null; remplirFiche(); } }, nom)));
   const haut = $("fiche").scrollTop;
-  $("panneau").replaceChildren(...ONGLETS[onglet][1](etat.reglages.souris));
+  $("panneau").replaceChildren(...onglets.find(([id]) => id === onglet)[2](r, a));
   $("fiche").scrollTop = haut;
 }
 // Pendant qu'on écrit ou qu'on glisse, le panneau ne se redessine pas sous les doigts.
@@ -525,9 +554,9 @@ const CLICS = [["gauche", "Clic gauche"], ["droit", "Clic droit"], ["milieu", "C
 const CINNA = [["precision", "Mode précision (tant qu'on appuie)"], ["vitesse-plus", "Vitesse suivante"], ["vitesse-moins", "Vitesse précédente"], ["vitesse-suivante", "Vitesse suivante, en boucle"], ["ambiance-suivante", "Ambiance suivante"], ["lumieres", "Allumer ou éteindre les lumières"], ["luminosite-plus", "Lumières plus fortes"], ["luminosite-moins", "Lumières plus douces"]];
 const dans = (liste, id) => (liste.find(([i]) => i === id) || [])[1];
 const NORMAUX = { 7: "Ambiance suivante", 8: "Vitesse suivante", 9: "Vitesse précédente", 10: "Bouton du Stream Deck" };
-function resume(a, i) {
+function resume(a, i, souris) {
   switch (a.type) {
-    case "normal": return NORMAUX[i] || "Son rôle normal";
+    case "normal": return !souris ? "Rien de plus qu'iCUE" : NORMAUX[i] || "Son rôle normal";
     case "touches": return a.nom;
     case "media": return dans(MEDIAS, a.media);
     case "clic": return dans(CLICS, a.clic);
@@ -538,26 +567,35 @@ function resume(a, i) {
   }
 }
 function panneauBoutons(s) {
-  const i = boutonChoisi, a = brouillon || s.boutons[i];
-  const envoyer = (action) => { brouillon = null; vuPanneau = ""; return regler((s) => { s.boutons[i] = action; }); };
+  const aide = etat.demo ? "Choisis un bouton, puis ce qu'il doit faire." : "Choisis un bouton, puis ce qu'il doit faire. Pour savoir lequel est lequel, appuie dessus : il s'allume dans la liste.";
+  return choixActions(aide, etat.noms_boutons, s.boutons, (i, action) => regler((s) => { s.boutons[i] = action; }), true);
+}
+function panneauTouches(r, a) {
+  const actions = a.touches_g.map((n) => r.touches_g[n] || { type: "normal" });
+  return choixActions("Choisis une touche, puis ce qu'elle doit faire. Si elle a déjà un rôle dans iCUE, enlève-le là-bas : sinon les deux se feront en même temps.",
+    a.touches_g.map((n) => "G" + n), actions, (i, action) => reglerAppareil(a, (r) => { if (action.type === "normal") delete r.touches_g[a.touches_g[i]]; else r.touches_g[a.touches_g[i]] = action; }), false);
+}
+function choixActions(aide, noms, actions, changer, souris) {
+  const i = Math.min(boutonChoisi, noms.length - 1), a = brouillon || actions[i];
+  const envoyer = (action) => { brouillon = null; vuPanneau = ""; return changer(i, action); };
   // Un rôle qui a encore besoin d'une précision reste un brouillon : rien n'est envoyé.
   const garder = (action) => { brouillon = action; vuPanneau = ""; remplirFiche(); };
   const famille = CINNA.some(([id]) => id === a.type) ? "cinna" : a.type;
   const depart = { normal: { type: "normal" }, rien: { type: "rien" }, clic: { type: "clic", clic: "double" }, media: { type: "media", media: "lecture-pause" }, cinna: { type: "precision" } };
   const vides = { touches: { type: "touches", touches: [], nom: "" }, ouvrir: { type: "ouvrir", cible: "" }, texte: { type: "texte", texte: "" }, macro: { type: "macro", etapes: [], repeter: false } };
   return [
-    el("p", {}, etat.demo ? "Choisis un bouton, puis ce qu'il doit faire." : "Choisis un bouton, puis ce qu'il doit faire. Pour savoir lequel est lequel, appuie dessus : il s'allume dans la liste."),
+    el("p", {}, aide),
     el("div", { className: "deux" },
-      el("div", { className: "liste" }, ...etat.noms_boutons.map((nom, n) => { const b = el("button", { disabled: n === 0, "aria-pressed": n === i, onclick: () => { boutonChoisi = n; brouillon = null; remplirFiche(); } }, nom, el("small", {}, n === 0 ? "Toujours normal, pour ne jamais être bloqué" : resume(s.boutons[n], n))); b.dataset.i = n; return b; })),
-      el("div", { className: "editeur" }, el("h3", {}, etat.noms_boutons[i]),
-        choix(TYPES, famille, (t) => (depart[t] ? envoyer(depart[t]) : garder(vides[t])), "Ce que fait ce bouton"),
-        ...editeur(a, i, envoyer, garder))),
+      el("div", { className: "liste" }, ...noms.map((nom, n) => { const b = el("button", { disabled: souris && n === 0, "aria-pressed": n === i, onclick: () => { boutonChoisi = n; brouillon = null; remplirFiche(); } }, nom, el("small", {}, souris && n === 0 ? "Toujours normal, pour ne jamais être bloqué" : resume(actions[n], n, souris))); b.dataset.i = n; return b; })),
+      el("div", { className: "editeur" }, el("h3", {}, noms[i]),
+        choix(souris ? TYPES : TYPES.filter(([t]) => t !== "rien").map(([t, n]) => [t, t === "normal" ? "Rien de plus qu'iCUE" : n]), famille, (t) => (depart[t] ? envoyer(depart[t]) : garder(vides[t])), "Ce que fait ce bouton"),
+        ...editeur(a, i, envoyer, garder, souris))),
   ];
 }
-function editeur(a, i, envoyer, garder) {
+function editeur(a, i, envoyer, garder, souris) {
   const texte = (balise, cle, indice) => { const c = el(balise, { className: "champ", value: a[cle], placeholder: indice, "aria-label": indice, spellcheck: false }); c.onchange = () => c.value.trim() && envoyer({ ...a, [cle]: c.value }); return c; };
   switch (a.type) {
-    case "normal": return [el("p", {}, NORMAUX[i] ? NORMAUX[i] + "." : "Le bouton fait ce pour quoi il est prévu.")];
+    case "normal": return [el("p", {}, !souris ? "CinnaSync n'ajoute rien à cette touche." : NORMAUX[i] ? NORMAUX[i] + "." : "Le bouton fait ce pour quoi il est prévu.")];
     case "rien": return [el("p", {}, "Le bouton est coupé.")];
     case "clic": return [choix(CLICS, a.clic, (clic) => envoyer({ type: "clic", clic }), "Quel clic")];
     case "media": return [choix(MEDIAS, a.media, (media) => envoyer({ type: "media", media }), "Quelle action")];
@@ -597,7 +635,69 @@ function editeur(a, i, envoyer, garder) {
     default: return [choix(CINNA, a.type, (type) => envoyer({ type }), "Quelle action")];
   }
 }
-const ONGLETS = { vitesse: ["Vitesse", panneauVitesse], boutons: ["Boutons", panneauBoutons], lumieres: ["Lumières", panneauLumieres], capteur: ["Capteur et veille", panneauCapteur] };
+const ONGLETS_SOURIS = [["vitesse", "Vitesse", panneauVitesse], ["boutons", "Boutons", panneauBoutons], ["lumieres", "Lumières", panneauLumieres], ["capteur", "Capteur et veille", panneauCapteur]];
+
+// ---------------------------------------------------------------- appareils d'iCUE
+const pinceau = { couleur: "#ec4899", gomme: false, trait: null };
+function reglerAppareil(a, f) {
+  const reglages = structuredClone(reglagesDe(etat.appareils.find((x) => x.id === a.id) || a));
+  f(reglages);
+  return commander({ commande: "regler-appareil", id: a.id, reglages });
+}
+function panneauAppareil(r, a) {
+  const l = r.lumiere, clavier = a.genre === "clavier", mots = clavier ? ["touche", "Toutes les touches"] : ["lumière", "Toutes les lumières"];
+  return [
+    el("div", { className: "rangee" }, el("div", { className: "large" }, mots[1], el("small", {}, l.mode === "ambiance" && etat.reglages.ambiance === "suivre-icue" ? "L'ambiance est « Suivre iCUE » : tu vois les couleurs d'iCUE. Choisis une autre ambiance pour les changer." : "Ce choix vaut pour cet appareil seulement.")),
+      l.mode === "couleur" ? couleurChamp(l.couleur, (c) => reglerAppareil(a, (r) => { r.lumiere = { mode: "couleur", couleur: c }; }), "Couleur de l'appareil") : null,
+      choix([["ambiance", "Suit l'ambiance"], ["icue", "Toujours iCUE"], ["couleur", "Sa propre couleur"], ["eteinte", "Éteint"]], l.mode, (mode) => reglerAppareil(a, (r) => { r.lumiere = mode === "couleur" ? { mode, couleur: etat.reglages.couleur } : { mode }; }), "Lumières")),
+    el("h3", { style: "margin-top:20px" }, `Peindre ${clavier ? "touche par touche" : "lumière par lumière"}`),
+    el("p", {}, `Choisis une couleur, puis clique ou glisse sur les ${mots[0]}s. Elles passent par-dessus tout le reste.`),
+    el("div", { className: "serre", style: "margin:0 0 10px" },
+      ...["#ffffff", "#ef4444", "#f97316", "#eab308", "#22c55e", "#22d3ee", "#3b82f6", "#8b5cf6", "#ec4899"].map((c) => el("button", { className: "puce", title: c, "aria-label": "Couleur " + c, "aria-pressed": !pinceau.gomme && pinceau.couleur === c, style: `width:30px;height:30px;padding:0;background:${c};border:2px solid ${!pinceau.gomme && pinceau.couleur === c ? "#fff" : "transparent"}`, onclick: () => prendre({ couleur: c, gomme: false }) })),
+      el("input", { type: "color", value: pinceau.couleur, "aria-label": "Autre couleur", onchange: (ev) => prendre({ couleur: ev.target.value, gomme: false }) }),
+      el("button", { className: "puce", "aria-pressed": pinceau.gomme, onclick: () => prendre({ gomme: true }) }, "Gomme"),
+      el("button", { className: "bouton petit", disabled: !Object.keys(r.leds).length, onclick: () => reglerAppareil(a, (r) => { r.leds = {}; }) }, "Tout effacer")),
+    planche(r, a),
+  ];
+}
+function prendre(p) { Object.assign(pinceau, p); vuPanneau = ""; remplirFiche(); }
+/** Les LED à leur place : sur la photo du K100, sinon sur un fond uni, sinon en rang. */
+function planche(r, a) {
+  const place = a.genre === "clavier" && a.positions.length > 0, photo = place && /k100/i.test(a.nom);
+  const boite = el("div", { className: "clavier" + (place ? "" : " rang") });
+  if (place) boite.style.aspectRatio = photo ? "1500 / 600" : "1500 / 520";
+  if (photo) boite.style.backgroundImage = "url(/photos/k100.webp)";
+  a.ids.forEach((id, i) => {
+    const e = el("i", { className: r.leds[id] ? "peinte" : "" });
+    e.dataset.id = id; e.style.background = a.leds[i];
+    if (place) { const [x, y] = a.positions[i]; e.style.left = 1.5 + x * 97 + "%"; e.style.top = photo ? (88 + y * 487) / 6 + "%" : 6 + y * 88 + "%"; }
+    boite.append(e);
+  });
+  const passer = (ev) => {
+    const e = document.elementFromPoint(ev.clientX, ev.clientY);
+    if (!pinceau.trait || !e || !e.dataset.id || e.parentNode !== boite) return;
+    pinceau.trait.add(e.dataset.id);
+    e.classList.toggle("peinte", !pinceau.gomme);
+    if (!pinceau.gomme) e.style.background = pinceau.couleur;
+  };
+  boite.onpointerdown = (ev) => { pinceau.trait = new Set(); boite.setPointerCapture(ev.pointerId); passer(ev); };
+  boite.onpointermove = passer;
+  boite.onpointerup = boite.onpointercancel = () => {
+    const ids = pinceau.trait; pinceau.trait = null;
+    if (ids && ids.size) reglerAppareil(a, (r) => { for (const id of ids) if (pinceau.gomme) delete r.leds[id]; else r.leds[id] = pinceau.couleur; });
+  };
+  return boite;
+}
+const SONS = { micro: ["Micro", "Coupe ou rallume le micro."], "retour-voix": ["Retour de voix", "Tu entends ta propre voix dans le casque."], surround: ["Son surround", "Le son semble venir de tout autour de toi."], egaliseur: ["Égaliseur", "Les 5 réglages enregistrés dans iCUE."] };
+function panneauSon(r, a) {
+  const envoyer = (son, valeur) => commander({ commande: "regler-son", id: a.id, son, valeur });
+  return [el("p", {}, "Ces réglages sont ceux d'iCUE : ils changent aussi là-bas."), ...a.sons.map(({ son, valeur, reglable }) => {
+    const [nom, aide] = SONS[son];
+    if (son !== "egaliseur" && reglable) return bascule(nom, aide, !!valeur, (v) => envoyer(son, v ? 1 : 0));
+    return el("div", { className: "rangee" }, el("div", { className: "large" }, nom, el("small", {}, aide)),
+      !reglable ? el("span", {}, son === "egaliseur" ? `Réglage ${valeur}` : valeur ? "Activé" : "Coupé") : choix([1, 2, 3, 4, 5].map((n) => [String(n), `Réglage ${n}`]), String(valeur), (v) => envoyer(son, +v), nom));
+  })];
+}
 
 // ---------------------------------------------------------------- gestes
 let glisse = false;
@@ -612,7 +712,7 @@ $("lumieres").onclick = () => commander({ commande: "lumieres" });
 $("annuler").onclick = () => commander({ commande: "annuler" });
 $("source").onchange = (ev) => { commander({ commande: "source-icue", id: ev.target.value }); ev.target.blur(); };
 $("f-fermer").onclick = () => $("fiche").close();
-$("fiche").onclose = () => { fiche = null; brouillon = null; enSaisie = false; arreterCapture(); };
+$("fiche").onclose = () => { fiche = null; brouillon = null; enSaisie = false; pinceau.trait = null; arreterCapture(); };
 $("fiche").onclick = (ev) => { if (ev.target === $("fiche") && ev.clientX < $("fiche").getBoundingClientRect().left) $("fiche").close(); };
 document.onkeydown = (ev) => {
   if (/^(INPUT|TEXTAREA)$/.test(ev.target.tagName) && !/range|color/.test(ev.target.type)) return;

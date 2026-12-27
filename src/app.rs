@@ -6,6 +6,7 @@
 //! événements) : l'appli n'écoute sur aucun port.
 
 use crate::{icon, serveur};
+use cinnasync_core::appareil::Genre;
 use cinnasync_core::commandes::{Commande, Etat};
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
@@ -206,7 +207,7 @@ impl Icone {
             a.set_checked(*id == etat.reglages.ambiance);
         }
         self.eteindre.set_checked(!etat.reglages.allumees);
-        let batterie = match etat.appareils.iter().find_map(|a| a.batterie) {
+        let batterie = match etat.appareils.iter().find(|a| a.genre == Genre::Souris).and_then(|a| a.batterie) {
             Some(b) => format!("Batterie de la souris : {b} %"),
             None => "Batterie de la souris : inconnue".into(),
         };

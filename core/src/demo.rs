@@ -2,43 +2,37 @@
 
 use crate::appareil::{Appareil, Genre, Pilotage, Source, Suivi};
 use crate::couleur::Rgb;
+use crate::reglages_appareil::{Son, VueSon};
 use crate::reglages_souris::ReglagesSouris;
+use crate::touches_g::Actions;
 use std::time::Instant;
 
-pub struct Faux {
-    id: &'static str,
-    nom: &'static str,
-    genre: Genre,
-    leds: Vec<Rgb>,
-    positions: Vec<[f32; 2]>,
-    batterie: Option<u8>,
+struct FausseSouris {
+    leds: [Rgb; 3],
     pilotee: bool,
 }
 
-impl Appareil for Faux {
+impl Appareil for FausseSouris {
     fn id(&self) -> &str {
-        self.id
+        "souris"
     }
     fn nom(&self) -> &str {
-        self.nom
+        "NIGHTSWORD v2 WIRELESS SD"
     }
     fn genre(&self) -> Genre {
-        self.genre
+        Genre::Souris
     }
     fn nb_led(&self) -> usize {
         self.leds.len()
     }
-    fn positions(&self) -> &[[f32; 2]] {
-        &self.positions
-    }
     fn etat(&self) -> String {
-        if self.genre == Genre::Souris && !self.pilotee { "Pas encore connectée à CinnaSync" } else { "Connecté" }.into()
+        if self.pilotee { "Connectée" } else { "Pas encore connectée à CinnaSync" }.into()
     }
     fn pilotage(&self) -> Option<Pilotage> {
-        (self.genre == Genre::Souris).then_some(if self.pilotee { Pilotage::Ok } else { Pilotage::Non })
+        Some(if self.pilotee { Pilotage::Ok } else { Pilotage::Non })
     }
     fn batterie(&self) -> Option<u8> {
-        self.batterie
+        Some(84)
     }
     fn afficher(&mut self, leds: &[Rgb]) -> Result<(), String> {
         self.leds.copy_from_slice(leds);
@@ -53,9 +47,12 @@ impl Appareil for Faux {
     }
 }
 
-/// Identifiant, nom, genre, nombre de LED : le matériel de Luc, plus la pompe de Yujin.
-const MATERIEL: [(&str, &str, Genre, usize); 7] = [
-    ("souris", "NIGHTSWORD v2 WIRELESS SD", Genre::Souris, 3),
+pub fn souris() -> Box<dyn Appareil> {
+    Box::new(FausseSouris { leds: [Rgb::NOIR; 3], pilotee: false })
+}
+
+/// Identifiant, nom, genre, nombre de LED : le matériel de Luc, plus celui de Yujin.
+const MATERIEL: [(&str, &str, Genre, usize); 6] = [
     ("clavier", "K100 RGB", Genre::Clavier, 0),
     ("casque", "VIRTUOSO MAX WIRELESS", Genre::Casque, 6),
     ("dominator", "DOMINATOR PLATINUM RGB", Genre::Ram, 24),
@@ -63,17 +60,6 @@ const MATERIEL: [(&str, &str, Genre, usize); 7] = [
     ("ventilos", "Ventilos RX RGB", Genre::Ventilos, 24),
     ("pompe", "TITAN 360 RX RGB", Genre::Pompe, 20),
 ];
-
-pub fn appareils() -> Vec<Box<dyn Appareil>> {
-    MATERIEL
-        .iter()
-        .map(|&(id, nom, genre, n)| {
-            let positions = if genre == Genre::Clavier { touches_k100() } else { Vec::new() };
-            let batterie = (genre == Genre::Souris).then_some(84);
-            Box::new(Faux { id, nom, genre, leds: vec![Rgb::NOIR; n.max(positions.len())], positions, batterie, pilotee: false }) as Box<dyn Appareil>
-        })
-        .collect()
-}
 
 /// Place approchée des LED du K100 français, relevée sur la photo du produit. Le vrai
 /// clavier donne les siennes par iCUE.
@@ -104,26 +90,58 @@ fn touches_k100() -> Vec<[f32; 2]> {
 }
 
 /// Un faux iCUE, dont chaque appareil fait tourner doucement ses couleurs.
-pub struct FauxIcue(Instant);
+pub struct FauxIcue {
+    debut: Instant,
+    suivis: Vec<Suivi>,
+}
 
 impl FauxIcue {
     pub fn nouveau() -> FauxIcue {
-        FauxIcue(Instant::now())
+        let suivis = MATERIEL
+            .iter()
+            .map(|&(id, nom, genre, n)| {
+                let clavier = genre == Genre::Clavier;
+                let positions = if clavier { touches_k100() } else { Vec::new() };
+                let n = n.max(positions.len());
+                let son = |son, valeur| VueSon { son, valeur, reglable: true };
+                let casque = genre == Genre::Casque;
+                Suivi {
+                    id: id.into(),
+                    nom: nom.into(),
+                    genre,
+                    positions,
+                    leds: vec![Rgb::NOIR; n],
+                    ids: (1..=n as u32).collect(),
+                    batterie: casque.then_some(71),
+                    sons: if casque { vec![son(Son::Micro, 1), son(Son::RetourVoix, 0), son(Son::Surround, 0), son(Son::Egaliseur, 1)] } else { Vec::new() },
+                    touches_g: if clavier { (1..=6).collect() } else { Vec::new() },
+                    probleme: None,
+                }
+            })
+            .collect();
+        FauxIcue { debut: Instant::now(), suivis }
     }
 }
 
 impl Source for FauxIcue {
-    fn appareils(&mut self) -> Result<Vec<Suivi>, String> {
-        let t = self.0.elapsed().as_secs_f64() * 30.0;
-        let faux = |id: &str, nom: &str, genre, decalage: f64| Suivi {
-            id: id.into(),
-            nom: nom.into(),
-            genre,
-            positions: Vec::new(),
-            leds: (0..24).map(|i| teinte(t + decalage + i as f64 * 6.0)).collect(),
-        };
-        Ok(vec![faux("clavier", "K100 RGB", Genre::Clavier, 0.0), faux("ventilos", "Ventilos RX RGB", Genre::Ventilos, 120.0)])
+    fn appareils(&mut self, _regarder: bool) -> Result<Vec<Suivi>, String> {
+        let t = self.debut.elapsed().as_secs_f64() * 30.0;
+        for (k, s) in self.suivis.iter_mut().enumerate() {
+            let n = s.leds.len() as f64;
+            for (i, c) in s.leds.iter_mut().enumerate() {
+                let place = s.positions.get(i).map_or(i as f64 / n, |p| p[0] as f64);
+                *c = teinte(t + k as f64 * 60.0 + place * 150.0);
+            }
+        }
+        Ok(self.suivis.clone())
     }
+    fn peindre(&mut self, _id: &str, _leds: Vec<Option<Rgb>>) {}
+    fn regler_son(&mut self, id: &str, son: Son, valeur: i32) -> Result<(), String> {
+        let sons = self.suivis.iter_mut().filter(|s| s.id == id).flat_map(|s| &mut s.sons);
+        sons.filter(|s| s.son == son).for_each(|s| s.valeur = valeur);
+        Ok(())
+    }
+    fn definir_touches(&mut self, _actions: Actions) {}
 }
 
 /// Couleur vive d'une teinte en degrés.

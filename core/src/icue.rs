@@ -1,14 +1,19 @@
-//! SDK iCUE v4 (`iCUESDK.x64_2019.dll`), en **lecture seule**.
+//! SDK iCUE v4 (`iCUESDK.x64_2019.dll`).
 //!
-//! Seules les fonctions de lecture sont cherchées dans la DLL. CinnaSync ne demande
-//! jamais le contrôle des lumières et n'écrit rien : iCUE continue comme si de rien
-//! n'était. Principe repris d'icue-evga-sync (MIT, brents-org).
+//! [`Icue`] ne fait que lire. [`Controle`], demandé à part, peint par-dessus iCUE, règle le
+//! son d'un casque et suit les touches G. Tout passe par iCUE, en mode partagé : CinnaSync ne
+//! prend jamais le contrôle exclusif, et ses couleurs disparaissent dès qu'il se déconnecte,
+//! même s'il plante. Lecture reprise d'icue-evga-sync (MIT, brents-org).
 //!
 //! La DLL appartient à Corsair et n'est pas dans le dépôt : elle est chargée depuis le
 //! dossier de l'exe, et son absence est une situation normale, pas un plantage.
 
+use crate::couleur::Rgb;
+use crate::reglages_appareil::{Son, VueSon, MAX_TOUCHES_G};
 use std::ffi::{c_char, c_int, c_void, CStr};
 use std::path::Path;
+use std::sync::mpsc::Sender;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::{GetLastError, ERROR_MOD_NOT_FOUND, HMODULE};
@@ -174,6 +179,7 @@ pub fn nom_genre(genre: i32) -> &'static str {
 }
 
 pub struct Icue {
+    dll: HMODULE,
     details: FnDetails,
     deconnecter: FnDisconnect,
     appareils: FnAppareils,
@@ -201,6 +207,7 @@ impl Icue {
             let a: Vec<*const c_void> = FONCTIONS.iter().map(|n| adresse(m, n)).collect::<Result<_, _>>()?;
             let connect: FnConnect = std::mem::transmute(a[0]);
             let icue = Icue {
+                dll: m,
                 details: std::mem::transmute::<*const c_void, FnDetails>(a[1]),
                 deconnecter: std::mem::transmute::<*const c_void, FnDisconnect>(a[2]),
                 appareils: std::mem::transmute::<*const c_void, FnAppareils>(a[3]),
@@ -219,6 +226,26 @@ impl Icue {
                     _ => std::thread::sleep(Duration::from_millis(50)),
                 }
             }
+        }
+    }
+
+    /// Faux dès qu'iCUE se ferme.
+    pub fn connecte(&self) -> bool {
+        ETAT.load(Ordering::SeqCst) == 6
+    }
+
+    /// De quoi agir sur les appareils, et plus seulement les lire.
+    pub fn controle(&self) -> Result<Controle, Erreur> {
+        unsafe {
+            let a: Vec<*const c_void> = CONTROLE.iter().map(|n| adresse(self.dll, n)).collect::<Result<_, _>>()?;
+            Ok(Controle {
+                peindre: std::mem::transmute::<*const c_void, FnPeindre>(a[0]),
+                info: std::mem::transmute::<*const c_void, FnInfoPropriete>(a[1]),
+                lire: std::mem::transmute::<*const c_void, FnLirePropriete>(a[2]),
+                ecrire: std::mem::transmute::<*const c_void, FnEcrirePropriete>(a[3]),
+                liberer: std::mem::transmute::<*const c_void, FnLiberer>(a[4]),
+                abonner: std::mem::transmute::<*const c_void, FnAbonner>(a[5]),
+            })
         }
     }
 
@@ -268,6 +295,152 @@ impl Icue {
     }
 }
 
+// ------------------------------------------------------------------ agir
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Tableau {
+    elements: *mut c_void,
+    nombre: u32,
+}
+
+#[repr(C)]
+union Valeur {
+    booleen: u8,
+    entier: c_int,
+    tableau: Tableau,
+}
+
+#[repr(C)]
+struct Propriete {
+    /// 0 booléen, 1 entier, 17 tableau d'entiers.
+    genre: c_int,
+    valeur: Valeur,
+}
+
+#[repr(C)]
+struct ToucheBrute {
+    appareil: [c_char; TAILLE_M],
+    touche: c_int,
+    appuyee: u8,
+}
+
+#[repr(C)]
+struct EvenementBrut {
+    /// 2 = touche G, M ou S.
+    quoi: c_int,
+    touche: *const ToucheBrute,
+}
+
+type FnPeindre = unsafe extern "C" fn(*const c_char, c_int, *const CouleurLed) -> c_int;
+type FnInfoPropriete = unsafe extern "C" fn(*const c_char, c_int, u32, *mut c_int, *mut u32) -> c_int;
+type FnLirePropriete = unsafe extern "C" fn(*const c_char, c_int, u32, *mut Propriete) -> c_int;
+type FnEcrirePropriete = unsafe extern "C" fn(*const c_char, c_int, u32, *const Propriete) -> c_int;
+type FnLiberer = unsafe extern "C" fn(*mut Propriete) -> c_int;
+type FnAbonner = unsafe extern "C" fn(extern "C" fn(*mut c_void, *const EvenementBrut), *mut c_void) -> c_int;
+
+/// Jamais de contrôle exclusif, ni de changement de priorité.
+const CONTROLE: [&CStr; 6] = [
+    c"CorsairSetLedColors", c"CorsairGetDevicePropertyInfo", c"CorsairReadDeviceProperty", c"CorsairWriteDeviceProperty", c"CorsairFreeProperty",
+    c"CorsairSubscribeForEvents",
+];
+
+const TOUCHES_G: c_int = 8;
+const BATTERIE: c_int = 9;
+
+/// Une touche G : identifiant de l'appareil, numéro, appuyée.
+pub type Touche = (String, u8, bool);
+static AUX_TOUCHES: Mutex<Option<Sender<Touche>>> = Mutex::new(None);
+
+extern "C" fn sur_evenement(_: *mut c_void, e: *const EvenementBrut) {
+    let Some(e) = (unsafe { e.as_ref() }).filter(|e| e.quoi == 2) else { return };
+    let Some(t) = (unsafe { e.touche.as_ref() }) else { return };
+    if let (Ok(tx), Ok(n)) = (AUX_TOUCHES.lock(), u8::try_from(t.touche)) {
+        if let Some(tx) = &*tx {
+            let _ = tx.send((texte(&t.appareil), n, t.appuyee != 0));
+        }
+    }
+}
+
+pub struct Controle {
+    peindre: FnPeindre,
+    info: FnInfoPropriete,
+    lire: FnLirePropriete,
+    ecrire: FnEcrirePropriete,
+    liberer: FnLiberer,
+    abonner: FnAbonner,
+}
+
+impl Controle {
+    /// `None` rend la LED à iCUE.
+    pub fn peindre(&self, a: &Appareil, ids: &[u32], couleurs: &[Option<Rgb>]) -> Result<(), Erreur> {
+        let c: Vec<CouleurLed> = ids
+            .iter()
+            .zip(couleurs)
+            .map(|(id, c)| c.map_or(CouleurLed { id: *id, ..Default::default() }, |c| CouleurLed { id: *id, r: c.0, v: c.1, b: c.2, a: 255 }))
+            .collect();
+        verifier("CorsairSetLedColors", unsafe { (self.peindre)(a.id.as_ptr(), c.len() as c_int, c.as_ptr()) })
+    }
+
+    /// Lit une propriété, si l'appareil l'a. `f` reçoit la valeur avant qu'elle soit libérée.
+    fn propriete<T>(&self, a: &Appareil, quoi: c_int, f: impl FnOnce(&Propriete) -> Option<T>) -> Option<(T, bool)> {
+        const LISIBLE: u32 = 1;
+        const MODIFIABLE: u32 = 2;
+        unsafe {
+            let (mut genre, mut drapeaux) = (0, 0);
+            if (self.info)(a.id.as_ptr(), quoi, 0, &mut genre, &mut drapeaux) != 0 || drapeaux & LISIBLE == 0 {
+                return None;
+            }
+            let mut p = Propriete { genre: 0, valeur: Valeur { tableau: Tableau { elements: std::ptr::null_mut(), nombre: 0 } } };
+            if (self.lire)(a.id.as_ptr(), quoi, 0, &mut p) != 0 {
+                return None;
+            }
+            let v = f(&p);
+            (self.liberer)(&mut p);
+            v.map(|v| (v, drapeaux & MODIFIABLE != 0))
+        }
+    }
+
+    fn nombre(&self, a: &Appareil, quoi: c_int) -> Option<(i32, bool)> {
+        self.propriete(a, quoi, |p| match p.genre {
+            0 => Some(unsafe { p.valeur.booleen != 0 } as i32),
+            1 => Some(unsafe { p.valeur.entier }),
+            _ => None,
+        })
+    }
+
+    pub fn batterie(&self, a: &Appareil) -> Option<u8> {
+        self.nombre(a, BATTERIE).map(|(v, _)| v.clamp(0, 100) as u8)
+    }
+
+    pub fn sons(&self, a: &Appareil) -> Vec<VueSon> {
+        Son::TOUS.iter().filter_map(|s| self.nombre(a, *s as c_int).map(|(valeur, reglable)| VueSon { son: *s, valeur, reglable })).collect()
+    }
+
+    pub fn regler_son(&self, a: &Appareil, son: Son, valeur: i32) -> Result<(), Erreur> {
+        let p = match son {
+            Son::Egaliseur => Propriete { genre: 1, valeur: Valeur { entier: valeur } },
+            _ => Propriete { genre: 0, valeur: Valeur { entier: (valeur != 0) as c_int } },
+        };
+        verifier("CorsairWriteDeviceProperty", unsafe { (self.ecrire)(a.id.as_ptr(), son as c_int, 0, &p) })
+    }
+
+    pub fn touches_g(&self, a: &Appareil) -> Vec<u8> {
+        self.propriete(a, TOUCHES_G, |p| {
+            let t = (p.genre == 17).then_some(unsafe { p.valeur.tableau }).filter(|t| !t.elements.is_null())?;
+            let v = unsafe { std::slice::from_raw_parts(t.elements as *const c_int, t.nombre.min(32) as usize) };
+            Some(v.iter().filter_map(|n| u8::try_from(*n).ok()).filter(|n| (1..=MAX_TOUCHES_G).contains(n)).collect())
+        })
+        .map_or(Vec::new(), |(v, _)| v)
+    }
+
+    /// Reçoit les appuis jusqu'à la déconnexion. iCUE continue de les recevoir aussi.
+    pub fn suivre_touches(&self, vers: Sender<Touche>) -> Result<(), Erreur> {
+        *AUX_TOUCHES.lock().unwrap() = Some(vers);
+        verifier("CorsairSubscribeForEvents", unsafe { (self.abonner)(sur_evenement, std::ptr::null_mut()) })
+    }
+}
+
 impl Drop for Icue {
     fn drop(&mut self) {
         // La DLL reste chargée : ses fils d'exécution peuvent encore se terminer.
@@ -309,6 +482,9 @@ mod tests {
         assert_eq!(size_of::<PositionLed>(), 24);
         assert_eq!(size_of::<CouleurLed>(), 8);
         assert_eq!(size_of::<DetailsSession>(), 36);
+        assert_eq!((size_of::<Propriete>(), offset_of!(Propriete, valeur)), (24, 8));
+        assert_eq!((size_of::<ToucheBrute>(), offset_of!(ToucheBrute, appuyee)), (136, 132));
+        assert_eq!(offset_of!(EvenementBrut, touche), 8);
     }
 
     /// Garde-fou : aucune fonction qui écrit, prend le contrôle ou change une priorité.
@@ -319,6 +495,14 @@ mod tests {
             for interdit in ["Set", "Write", "Request", "Release", "Configure"] {
                 assert!(!f.contains(interdit), "{f} n'est pas une lecture");
             }
+        }
+    }
+
+    #[test]
+    fn jamais_de_controle_exclusif() {
+        for f in CONTROLE {
+            let f = f.to_str().unwrap();
+            assert!(!["Request", "Release", "Configure", "Priority"].iter().any(|i| f.contains(i)), "{f}");
         }
     }
 

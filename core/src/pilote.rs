@@ -609,7 +609,7 @@ fn ecouter(mut h: Hid, fin: &AtomicBool, ordres: &Sender<Ordre>, boutons: &Mutex
             Ok(d) => match souris::lire_evenement(&d) {
                 Some(Evenement::Boutons(masque)) => {
                     vus.fetch_or(masque, Ordering::SeqCst);
-                    boutons.lock().unwrap().changer(masque);
+                    boutons.lock().unwrap().changer(masque.into());
                 }
                 Some(Evenement::Presence(la)) => {
                     journal.lock().unwrap().ecrire(if la { "! la souris arrive" } else { "! la souris s'en va" });
@@ -648,7 +648,7 @@ impl PiloteSouris {
         let (ordres, rx) = channel();
         let vers_fil = ordres.clone();
         let sortie = Windows { commandes, precision: Box::new(move |p| drop(vers_fil.send(Ordre::Precision(p)))) };
-        let mut boutons = Boutons::nouveaux(Arc::new(sortie));
+        let mut boutons = Boutons::nouveaux(Arc::new(sortie), souris::NB_BOUTONS, true);
         boutons.definir(&depart.boutons);
         let fil = Fil {
             partage: partage.clone(),
@@ -714,6 +714,9 @@ impl Appareil for PiloteSouris {
     }
     fn regler_souris(&mut self, r: &ReglagesSouris, palier: usize) -> Result<(), String> {
         self.ordres.send(Ordre::Regler(Box::new(r.clone()), palier)).map_err(|_| "Le pilote de la souris s'est arrêté. Relance CinnaSync.".into())
+    }
+    fn precision(&mut self, active: bool) {
+        let _ = self.ordres.send(Ordre::Precision(active));
     }
     fn veille_du_pc(&mut self, dort: bool) {
         if dort {

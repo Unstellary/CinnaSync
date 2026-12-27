@@ -1,37 +1,62 @@
-//! Les vraies couleurs d'iCUE, en direct et en lecture seule.
+//! Les appareils d'iCUE, en direct : leurs couleurs, et ce que CinnaSync peint par-dessus.
 //!
 //! Un seul fil parle à iCUE : si iCUE se fige, l'interface et la souris continuent. Il ne
 //! lit les couleurs que si quelqu'un les regarde, et se reconnecte tout seul.
 
 use crate::appareil::{Genre, Source, Suivi};
+use crate::commandes::Commande;
 use crate::couleur::Rgb;
-use crate::icue::{Appareil as AppareilIcue, Erreur, Icue};
+use crate::icue::{Appareil as AppareilIcue, Controle, Erreur, Icue};
+use crate::reglages_appareil::Son;
+use crate::touches_g::{self, Actions, Message};
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
-const RYTHME: Duration = Duration::from_millis(80);
+const RYTHME: Duration = Duration::from_millis(50);
 const REPOS: Duration = Duration::from_millis(250);
 /// Sans demande depuis ce temps, plus personne ne regarde.
 const REGARDE: Duration = Duration::from_secs(1);
 const NOUVELLE_LISTE: Duration = Duration::from_secs(5);
 const NOUVEL_ESSAI: Duration = Duration::from_secs(4);
 
+type Peinture = Vec<Option<Rgb>>;
+
 struct Partage {
     resultat: Result<Vec<Suivi>, String>,
     demande: Instant,
+    voulu: HashMap<String, Peinture>,
+    sons: Vec<(String, Son, i32)>,
 }
 
-pub struct Direct(Arc<Mutex<Partage>>);
+pub struct Direct {
+    partage: Arc<Mutex<Partage>>,
+    touches: Sender<Message>,
+    /// Se ferme quand le fil a fini.
+    fini: Receiver<()>,
+}
 
 impl Direct {
-    /// `dossier` : là où se trouve la DLL de Corsair.
-    pub fn demarrer(dossier: PathBuf) -> Direct {
-        let partage = Arc::new(Mutex::new(Partage { resultat: Err("Connexion à iCUE…".into()), demande: Instant::now() }));
+    /// `dossier` : là où se trouve la DLL de Corsair. `commandes` : ce que demandent les touches G.
+    pub fn demarrer(dossier: PathBuf, commandes: Sender<Commande>) -> Direct {
+        let partage = Arc::new(Mutex::new(Partage {
+            resultat: Err("Connexion à iCUE…".into()),
+            demande: Instant::now(),
+            voulu: HashMap::new(),
+            sons: Vec::new(),
+        }));
         let faible = Arc::downgrade(&partage);
+        let touches = touches_g::demarrer(commandes);
+        let vers_touches = touches.clone();
+        let (en_cours, fini) = channel();
         let fil = std::thread::Builder::new().name("icue".into()).spawn(move || {
+            let _en_cours: Sender<()> = en_cours;
             while faible.strong_count() > 0 {
-                if let Err(e) = suivre(&dossier, &faible) {
+                let r = suivre(&dossier, &faible, &vers_touches);
+                let _ = vers_touches.send(Message::ToutRelacher);
+                if let Err(e) = r {
                     publier(&faible, Err(e.to_string()));
                     std::thread::sleep(NOUVEL_ESSAI);
                 }
@@ -40,15 +65,35 @@ impl Direct {
         if let Err(e) = fil {
             partage.lock().unwrap().resultat = Err(format!("Lecture d'iCUE impossible : {e}"));
         }
-        Direct(partage)
+        Direct { partage, touches, fini }
+    }
+}
+
+impl Drop for Direct {
+    /// Laisse au fil le temps de se déconnecter d'iCUE, qui reprend alors ses couleurs.
+    fn drop(&mut self) {
+        self.partage = Arc::new(Mutex::new(Partage { resultat: Ok(Vec::new()), demande: Instant::now(), voulu: HashMap::new(), sons: Vec::new() }));
+        let _ = self.fini.recv_timeout(Duration::from_millis(800));
     }
 }
 
 impl Source for Direct {
-    fn appareils(&mut self) -> Result<Vec<Suivi>, String> {
-        let mut p = self.0.lock().unwrap();
-        p.demande = Instant::now();
+    fn appareils(&mut self, regarder: bool) -> Result<Vec<Suivi>, String> {
+        let mut p = self.partage.lock().unwrap();
+        if regarder {
+            p.demande = Instant::now();
+        }
         p.resultat.clone()
+    }
+    fn peindre(&mut self, id: &str, leds: Peinture) {
+        self.partage.lock().unwrap().voulu.insert(id.into(), leds);
+    }
+    fn regler_son(&mut self, id: &str, son: Son, valeur: i32) -> Result<(), String> {
+        self.partage.lock().unwrap().sons.push((id.into(), son, valeur));
+        Ok(())
+    }
+    fn definir_touches(&mut self, actions: Actions) {
+        let _ = self.touches.send(Message::Actions(actions));
     }
 }
 
@@ -59,47 +104,126 @@ fn publier(faible: &Weak<Mutex<Partage>>, r: Result<Vec<Suivi>, String>) -> bool
     true
 }
 
-/// Lit iCUE jusqu'à la fermeture de l'appli (`Ok`) ou jusqu'à une erreur.
-fn suivre(dossier: &std::path::Path, faible: &Weak<Mutex<Partage>>) -> Result<(), Erreur> {
+fn relayer(faible: Weak<Mutex<Partage>>, vers: Sender<Message>) -> Sender<crate::icue::Touche> {
+    let (tx, rx) = channel::<crate::icue::Touche>();
+    let _ = std::thread::Builder::new().name("touches-icue".into()).spawn(move || {
+        for (id, n, appuyee) in rx {
+            let Some(p) = faible.upgrade() else { return };
+            let nom = p.lock().unwrap().resultat.as_ref().ok().and_then(|l| l.iter().find(|s| s.id == id).map(|s| s.nom.clone()));
+            if let Some(nom) = nom {
+                let _ = vers.send(Message::Touche(nom, n, appuyee));
+            }
+        }
+    });
+    tx
+}
+
+struct Ligne {
+    appareil: AppareilIcue,
+    suivi: Suivi,
+}
+
+/// Suit iCUE jusqu'à la fermeture de l'appli (`Ok`) ou jusqu'à une erreur.
+fn suivre(dossier: &std::path::Path, faible: &Weak<Mutex<Partage>>, touches: &Sender<Message>) -> Result<(), Erreur> {
     let icue = Icue::connecter(dossier, Duration::from_secs(7))?;
-    let mut liste: Vec<(AppareilIcue, Vec<u32>, Suivi)> = Vec::new();
+    let controle = icue.controle()?;
+    // Sans les touches G, le reste marche quand même.
+    let sans_touches = controle.suivre_touches(relayer(faible.clone(), touches.clone())).err();
+    let mut liste: Vec<Ligne> = Vec::new();
     let mut liste_le: Option<Instant> = None;
+    let mut applique: HashMap<String, Peinture> = HashMap::new();
+    // Ce que CinnaSync a déjà peint au moins une fois, donc qu'il faut savoir rendre.
+    let mut peints: HashSet<String> = HashSet::new();
     loop {
         let Some(p) = faible.upgrade() else { return Ok(()) };
-        let regarde = p.lock().unwrap().demande.elapsed() < REGARDE;
+        let (regarde, voulu, sons) = {
+            let mut p = p.lock().unwrap();
+            (p.demande.elapsed() < REGARDE, p.voulu.clone(), std::mem::take(&mut p.sons))
+        };
         drop(p);
-        if !regarde && liste_le.is_some() {
-            std::thread::sleep(REPOS);
-            continue;
+        if !icue.connecte() {
+            return Err(Erreur::PasDeReponse);
+        }
+        for (id, son, valeur) in sons {
+            if let Some(l) = liste.iter_mut().find(|l| l.suivi.id == id) {
+                l.suivi.probleme = controle.regler_son(&l.appareil, son, valeur).err().map(|e| e.to_string());
+                l.suivi.sons = controle.sons(&l.appareil);
+            }
         }
         if liste_le.is_none_or(|t| t.elapsed() >= NOUVELLE_LISTE) {
-            liste.clear();
-            for a in icue.appareils()?.into_iter().filter(|a| a.nb_led > 0) {
-                // Un appareil débranché entre-temps ne doit pas cacher les autres.
-                let Ok(p) = icue.positions(&a) else { continue };
-                let suivi = Suivi {
-                    id: a.identifiant(),
-                    nom: a.modele.clone(),
-                    genre: Genre::d_icue(a.genre),
-                    positions: normaliser(&p.iter().map(|p| (p.1, p.2)).collect::<Vec<_>>()),
-                    leds: vec![Rgb::NOIR; p.len()],
-                };
-                liste.push((a, p.iter().map(|p| p.0).collect(), suivi));
+            liste = lister(&icue, &controle, &liste)?;
+            if let Some(e) = &sans_touches {
+                liste.iter_mut().filter(|l| !l.suivi.touches_g.is_empty()).for_each(|l| l.suivi.probleme = Some(format!("Touches G : {e}")));
             }
             liste_le = Some(Instant::now());
+            // Un appareil rebranché a perdu ses couleurs : on les redit.
+            applique.clear();
         }
-        for (a, ids, suivi) in &mut liste {
-            match icue.couleurs(a, ids) {
-                Ok(c) => suivi.leds = c.into_iter().map(|[r, v, b]| Rgb(r, v, b)).collect(),
-                Err(Erreur::PasDeReponse) => return Err(Erreur::PasDeReponse),
-                Err(_) => {}
+        for l in &mut liste {
+            peindre(&controle, l, voulu.get(&l.suivi.id), &mut applique, &mut peints)?;
+            if regarde {
+                lire(&icue, l, voulu.get(&l.suivi.id))?;
             }
         }
-        if !publier(faible, Ok(liste.iter().map(|l| l.2.clone()).collect())) {
+        if !publier(faible, Ok(liste.iter().map(|l| l.suivi.clone()).collect())) {
             return Ok(());
         }
-        std::thread::sleep(RYTHME);
+        let actif = regarde || voulu.values().flatten().any(|c| c.is_some());
+        std::thread::sleep(if actif { RYTHME } else { REPOS });
     }
+}
+
+fn lister(icue: &Icue, controle: &Controle, avant: &[Ligne]) -> Result<Vec<Ligne>, Erreur> {
+    let mut liste = Vec::new();
+    for a in icue.appareils()?.into_iter().filter(|a| a.nb_led > 0) {
+        // Un appareil débranché entre-temps ne doit pas cacher les autres.
+        let Ok(p) = icue.positions(&a) else { continue };
+        let id = a.identifiant();
+        let ids: Vec<u32> = p.iter().map(|p| p.0).collect();
+        let ancien = avant.iter().find(|l| l.suivi.id == id && l.suivi.ids == ids).map(|l| l.suivi.clone());
+        let suivi = Suivi {
+            id,
+            nom: a.modele.clone(),
+            genre: Genre::d_icue(a.genre),
+            positions: normaliser(&p.iter().map(|p| (p.1, p.2)).collect::<Vec<_>>()),
+            leds: ancien.as_ref().map_or_else(|| vec![Rgb::NOIR; p.len()], |s| s.leds.clone()),
+            ids,
+            batterie: controle.batterie(&a),
+            sons: controle.sons(&a),
+            touches_g: controle.touches_g(&a),
+            probleme: ancien.and_then(|s| s.probleme),
+        };
+        liste.push(Ligne { appareil: a, suivi });
+    }
+    Ok(liste)
+}
+
+fn peindre(c: &Controle, l: &mut Ligne, voulu: Option<&Peinture>, applique: &mut HashMap<String, Peinture>, peints: &mut HashSet<String>) -> Result<(), Erreur> {
+    let s = &mut l.suivi;
+    let Some(v) = voulu.filter(|v| v.len() == s.ids.len() && !s.genre.laisse_a_icue()) else { return Ok(()) };
+    if applique.get(&s.id) == Some(v) || (!peints.contains(&s.id) && v.iter().all(|c| c.is_none())) {
+        return Ok(());
+    }
+    match c.peindre(&l.appareil, &s.ids, v) {
+        Err(Erreur::PasDeReponse) => return Err(Erreur::PasDeReponse),
+        r => s.probleme = r.err().map(|e| e.to_string()),
+    }
+    peints.insert(s.id.clone());
+    applique.insert(s.id.clone(), v.clone());
+    Ok(())
+}
+
+fn lire(icue: &Icue, l: &mut Ligne, voulu: Option<&Peinture>) -> Result<(), Erreur> {
+    let s = &mut l.suivi;
+    if voulu.is_some_and(|v| v.len() == s.ids.len() && v.iter().all(|c| c.is_some())) {
+        return Ok(()); // tout est à nous : rien à apprendre d'iCUE
+    }
+    match icue.couleurs(&l.appareil, &s.ids) {
+        Ok(c) => s.leds = c.into_iter().map(|[r, v, b]| Rgb(r, v, b)).collect(),
+        Err(Erreur::PasDeReponse) => return Err(Erreur::PasDeReponse),
+        Err(_) => {}
+    }
+    Ok(())
 }
 
 /// Ramène des positions quelconques entre 0 et 1, du coin haut gauche au coin bas droit.
@@ -126,10 +250,10 @@ mod tests {
 
     #[test]
     fn sans_dll_un_message_et_pas_de_plantage() {
-        let mut d = Direct::demarrer(PathBuf::from(r"C:\dossier-qui-n-existe-pas"));
+        let mut d = Direct::demarrer(PathBuf::from(r"C:\dossier-qui-n-existe-pas"), channel().0);
         let debut = Instant::now();
         loop {
-            let e = d.appareils().unwrap_err();
+            let e = d.appareils(true).unwrap_err();
             if e.contains("DLL") || e.contains(".dll") {
                 break;
             }

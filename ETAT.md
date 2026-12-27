@@ -12,10 +12,13 @@ Mis à jour le 27/12/2026. Étape 1 livrée, étape 2 (souris) écrite mais **ja
 - La fenêtre et l'arrêt marchent sur la S30. Fenêtre fermée : 5 Mo, 0 % de processeur. Ouverte : environ 290 Mo (WebView2) et 4 % du processeur de la S30.
 - **Réglage complet de la souris** (0.3.0) : 1 à 5 vitesses avec leur couleur, mode précision, 10 boutons sur 11 (touche, clic, son, programme, texte, macro enregistrable), couleur par zone, fréquence, veille, capteur. Tout est essayable en démo.
 - **Pilote de la souris** (`core/src/pilote.rs`) : rien n'est ouvert ni envoyé avant un clic sur « Connecter ma souris ». Il lit la liste de la clé et s'arrête si la 2B1C n'y est pas. Souris rendue à la fermeture, à l'arrêt de Windows, à la veille et après un plantage du programme (`panic`).
+- **Clavier, RAM, casque et tout appareil connu d'iCUE** (0.4.0) : suivent l'ambiance, ont leur propre couleur, ou se peignent touche par touche ; touches G programmables ; micro, retour de voix, surround et égaliseur du casque. Passe par le SDK d'iCUE en mode partagé. Rien n'est envoyé aux ventilos ni à la pompe, pas même une couleur.
+- `outils/faux-icue` : un faux iCUE compilé avec le vrai `iCUESDK.h`, pour essayer tout ça sur la S30.
 - Échanges avec la clé notés dans `%APPDATA%\CinnaSync\souris.log`, sur le PC seulement.
-- 69 tests automatiques (63 pour le cœur, 6 pour l'appli), dont le pilote contre une fausse clé. Les frappes simulées sont vérifiées pour de vrai (test `vraie_touche`, à lancer à la main).
+- 72 tests automatiques (66 pour le cœur, 6 pour l'appli), dont le pilote contre une fausse clé. Les frappes simulées sont vérifiées pour de vrai (test `vraie_touche`, à lancer à la main).
 
 ## Pas testé
+- Peindre, régler le son et suivre les touches G avec un **vrai** iCUE : seulement chez Luc. Les changements de son dépendent de ce qu'iCUE autorise pour chaque casque.
 - Les couleurs en direct avec un vrai iCUE : seulement chez Luc. La S30 dit bien « iCUE ne répond pas ». À vérifier : la place des LED du K100, l'ordre des LED de la RAM et du casque.
 - Le menu de l'icône près de l'horloge, à la main.
 - La création du code GitHub depuis l'appli (page préremplie), et le bouton Redémarrer.
@@ -23,7 +26,7 @@ Mis à jour le 27/12/2026. Étape 1 livrée, étape 2 (souris) écrite mais **ja
 
 ## Reste à faire
 1. Luc connecte sa souris et dit ce qui marche. En cas de souci : lire son `souris.log`.
-2. « Tout pouvoir configurer comme Corsair, voire plus », la suite : profils (un par jeu, changés tout seuls), puis Stream Deck (canal nommé, étape 3), puis clavier, RAM et casque.
+2. « Tout pouvoir configurer comme Corsair, voire plus », la suite : Stream Deck (canal nommé, étape 3), puis profils (un par jeu, changés tout seuls).
 3. Premier lancement en 3 écrans, installeur.
 4. Hub, pompe et ventilos (étape 4) : pas sans la validation de Luc.
 
@@ -40,9 +43,10 @@ Mis à jour le 27/12/2026. Étape 1 livrée, étape 2 (souris) écrite mais **ja
 - Appli en Rust qui se met à jour par GitHub (27/12/2026).
 - Il remettra lui-même ses vitesses et ses boutons : on part de 400/800/1200/1600/3200, modifiables (27/12/2026).
 - Tout doit pouvoir se régler comme chez Corsair, voire plus (27/12/2026).
+- Les autres appareils Corsair et le Stream Deck aussi (27/12/2026).
 
 ## À décider avec Luc
 - Le dépôt reste privé, donc chaque PC a besoin d'un code GitHub en lecture seule. Le passer en public demanderait d'abord de retirer les photos de Corsair de l'exe.
-- Tant qu'iCUE garde le clavier et la RAM (étapes 1 à 3), une ambiance autre que « Suivre iCUE », la luminosité et « tout éteindre » n'agiront que sur la souris. Est-ce que ça convient ?
+- Les couleurs des ventilos et de la pompe, à travers iCUE : CinnaSync sait faire, mais c'est bloqué (`Genre::laisse_a_icue`) tant que Luc n'a pas dit oui.
 - Le nom définitif (« CinnaSync » est provisoire).
 - La DLL du SDK iCUE : la licence de Corsair n'autorise pas à la transmettre à quelqu'un d'autre. Usage perso seulement.
