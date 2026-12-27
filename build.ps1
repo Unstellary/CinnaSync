@@ -1,90 +1,55 @@
 <#
 .SYNOPSIS
-    Builds OpenLinkHub.exe and the OpenLinkHub-Setup installer into .\dist
-
+    Compile CinnaSync. D'après le build.ps1 d'OpenLinkHubWindows.
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File .\build.ps1
+    pwsh -File build.ps1            # tests, puis dist\CinnaSync.exe (mode démo)
+    pwsh -File build.ps1 -Diag      # tests, puis dist\CinnaSync-diag.exe et son zip
 #>
-param(
-    # Build only OpenLinkHub.exe, skip the installer.
-    [switch]$NoInstaller,
-    # Skip the unit tests.
-    [switch]$SkipTests,
-    # Fail if Inno Setup is missing instead of skipping the installer (used by CI).
-    [switch]$RequireInstaller
-)
-
+param([switch]$Diag, [switch]$SansTests)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
-function Fail($message) {
-    Write-Host ""
-    Write-Host $message -ForegroundColor Red
-    exit 1
-}
-
-function Find-Iscc {
-    $cmd = Get-Command iscc -ErrorAction SilentlyContinue
-    if ($cmd) { return $cmd.Source }
-    foreach ($dir in @("${env:ProgramFiles(x86)}\Inno Setup 6", "$env:ProgramFiles\Inno Setup 6", "$env:LOCALAPPDATA\Programs\Inno Setup 6")) {
-        $exe = Join-Path $dir 'ISCC.exe'
-        if (Test-Path $exe) { return $exe }
+# Sans les Build Tools C++, Rust (chaîne gnu) a besoin d'un dlltool : c'est llvm-ar, livré
+# avec Rust (composant llvm-tools), sous un autre nom.
+$hote = ((rustc -vV) -match '^host:') -replace '^host: ', ''
+if ($hote -like '*-gnu') {
+    $outil = Join-Path $PSScriptRoot '.outils\dlltool.exe'
+    if (-not (Test-Path $outil)) {
+        New-Item -ItemType Directory -Force .outils | Out-Null
+        Copy-Item (Join-Path (rustc --print sysroot) "lib\rustlib\$hote\bin\llvm-ar.exe") $outil
     }
-    return $null
+    $env:Path = "$(Split-Path $outil);$env:Path"
 }
 
-# --- Prerequisites -----------------------------------------------------------
-if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
-    $cargoBin = Join-Path $env:USERPROFILE '.cargo\bin'
-    if (Test-Path (Join-Path $cargoBin 'cargo.exe')) {
-        $env:Path = "$cargoBin;$env:Path"
-    } else {
-        Fail "Rust is not installed. Install it with:`n    winget install Rustlang.Rustup`nthen open a new terminal and run this script again."
-    }
+function Lancer { cargo @args; if ($LASTEXITCODE -ne 0) { throw "cargo $args a échoué" } }
+
+$gnu = $hote -like '*-gnu'
+
+# Avec la chaîne gnu, l'exe de l'appli plante au démarrage (table des imports incomplète,
+# voir ETAT.md) : on teste le coeur et on vérifie seulement que l'appli compile.
+if (-not $SansTests) {
+    if ($gnu) { Lancer test --locked -p cinnasync-core -p cinnasync-diag; Lancer check --locked -p cinnasync }
+    else { Lancer test --locked --workspace }
 }
 
-$iscc = $null
-if (-not $NoInstaller) {
-    $iscc = Find-Iscc
-    if (-not $iscc) {
-        if ($RequireInstaller) { Fail "Inno Setup 6 not found." }
-        Write-Host "Inno Setup not found, so only OpenLinkHub.exe will be built." -ForegroundColor Yellow
-        Write-Host "To also build the installer:  winget install JRSoftware.InnoSetup" -ForegroundColor Yellow
-    }
-}
-
-$version = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
-Write-Host "Building OpenLinkHub $version" -ForegroundColor Cyan
-
-# --- Build -------------------------------------------------------------------
-if (-not $SkipTests) {
-    cargo test --locked
-    if ($LASTEXITCODE -ne 0) { Fail "Tests failed." }
-}
-
-cargo build --locked --release
-if ($LASTEXITCODE -ne 0) {
-    Fail ("Build failed. If the error mentions link.exe or rc.exe, install the C++ build tools:`n" +
-          "    winget install Microsoft.VisualStudio.2022.BuildTools --override `"--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended`"")
-}
-
-New-Item -ItemType Directory -Force dist | Out-Null
-Copy-Item target\release\OpenLinkHub.exe dist\OpenLinkHub.exe -Force
-Copy-Item target\release\OpenLinkHubSensors.exe dist\OpenLinkHubSensors.exe -Force
-
-if ($iscc) {
-    & $iscc /Qp "/DAppVersion=$version" installer\OpenLinkHub.iss
-    if ($LASTEXITCODE -ne 0) { Fail "Installer build failed." }
-}
-
-# --- Summary -----------------------------------------------------------------
-Write-Host ""
-Write-Host "Done:" -ForegroundColor Green
-Get-ChildItem dist -File | ForEach-Object {
-    $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
-    Write-Host ("  dist\{0}  ({1:N1} MB, sha256 {2})" -f $_.Name, ($_.Length / 1MB), $hash)
-}
-if ($iscc) {
-    Write-Host ""
-    Write-Host "Run dist\OpenLinkHub-Setup-$version.exe to install." -ForegroundColor Green
+if ($Diag) {
+    # SDK iCUE 4.0.84 de Corsair, à télécharger à part : https://github.com/CorsairOfficial/cue-sdk/releases
+    $dll = '..\thirdparty\icuesdk\x\iCUESDK\redist\x64\iCUESDK.x64_2019.dll'
+    if (-not (Test-Path $dll)) { throw "DLL du SDK iCUE introuvable : $dll" }
+    Lancer build --locked --release -p cinnasync-diag
+    New-Item -ItemType Directory -Force dist | Out-Null
+    Copy-Item target\release\CinnaSync-diag.exe, $dll dist -Force
+    Get-Content diag\LISEZ-MOI.txt | Set-Content dist\LISEZ-MOI.txt -Encoding utf8BOM
+    Compress-Archive dist\CinnaSync-diag.exe, dist\iCUESDK.x64_2019.dll, dist\LISEZ-MOI.txt dist\CinnaSync-diag.zip -Force
+    Get-Item dist\CinnaSync-diag.*
+} elseif ($gnu) {
+    Write-Host "`nL'appli a besoin des Build Tools C++ (accord de Luc nécessaire) :" -ForegroundColor Yellow
+    Write-Host '  winget install Microsoft.VisualStudio.2022.BuildTools --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"'
+    Write-Host '  rustup toolchain install stable-x86_64-pc-windows-msvc'
+    Write-Host '  rustup override set stable-x86_64-pc-windows-msvc   # dans ce dossier seulement'
+} else {
+    Lancer build --locked --release
+    New-Item -ItemType Directory -Force dist | Out-Null
+    Copy-Item target\release\CinnaSync.exe dist -Force
+    Get-Item dist\CinnaSync.exe
 }

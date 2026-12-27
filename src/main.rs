@@ -1,25 +1,21 @@
-//! OpenLinkHub for Windows: control Corsair iCUE LINK System Hubs without iCUE.
+//! CinnaSync : tout le matériel Corsair dans une seule appli.
 //!
-//! Usage: `OpenLinkHub.exe [--background] [--stop]`
-//! - `--background`: don't open the dashboard (used when starting with Windows)
-//! - `--stop`: ask a running OpenLinkHub to quit, and wait for it (used by the installer)
+//! `CinnaSync.exe [--background] [--stop]`
+//! - `--background` : démarre sans ouvrir la fenêtre
+//! - `--stop` : demande à CinnaSync de se fermer, et attend que ce soit fait
+//!
+//! Pour l'instant, l'appli ne tourne qu'en mode démo : elle n'ouvre aucun appareil.
+//!
+//! Dérivé d'OpenLinkHubWindows (CodeCat04, GPL-3.0), voir AUTEURS.md.
 
-// Release builds are a GUI app (tray icon, no console window). Debug builds keep the console.
+// La version finale n'a pas de console ; la version de développement la garde.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
 mod config;
-mod fantest;
-mod hub;
 mod icon;
-mod lcd;
 mod logging;
-mod profiles;
-mod rgb;
-mod rgb_profiles;
-mod sensors;
-mod server;
-mod temperatures;
+mod serveur;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -30,8 +26,7 @@ fn main() {
         return;
     }
 
-    // Single instance: a second launch just brings up the running dashboard. This happens
-    // before logging starts so a second launch never touches the log file.
+    // Une seule instance : un deuxième lancement ramène la fenêtre au premier plan.
     let Some(instance) = app::Instance::acquire() else {
         if !flag("--background") {
             app::show_running_instance();
@@ -39,12 +34,9 @@ fn main() {
         return;
     };
 
-    let cfg = config::init();
-    logging::init(cfg.debug);
-    log::info!("OpenLinkHub {} starting", env!("CARGO_PKG_VERSION"));
+    logging::init(cfg!(debug_assertions));
+    log::info!("CinnaSync {} démarre (mode démo)", env!("CARGO_PKG_VERSION"));
+    serveur::demarrer(config::charger());
     let _ = ctrlc::set_handler(app::request_shutdown);
-
-    sensors::start();
-    hub::manager::start();
-    app::run(instance, cfg.open_dashboard && !flag("--background"));
+    app::run(instance, !flag("--background"));
 }

@@ -1,5 +1,24 @@
 //! Coeur de CinnaSync, sans interface : ce que l'appli, le diagnostic et plus tard le
 //! plugin Stream Deck partagent.
+//!
+//! | Module | Rôle |
+//! |---|---|
+//! | `hid` | inventaire des interfaces Corsair, en lecture seule |
+//! | `icue` | couleurs affichées par iCUE, en lecture seule |
+//! | `souris` | trames de la clé SLIPSTREAM v2 et de la Nightsword v2 (rien n'est envoyé ici) |
+//! | `couleur` | couleurs, luminosité, moyenne |
+//! | `ambiances` | la liste des ambiances et leur calcul |
+//! | `appareil` | interface commune à toutes les familles d'appareils |
+//! | `commandes` | **la** commande interne unique, et l'état qu'elle renvoie |
+//! | `demo` | faux appareils |
+//! | `rgb` | effets lumineux d'OpenLinkHub |
 
+pub mod ambiances;
+pub mod appareil;
+pub mod commandes;
+pub mod couleur;
+pub mod demo;
 pub mod hid;
 pub mod icue;
+pub mod rgb;
+pub mod souris;

@@ -1,41 +1,32 @@
-//! Logger writing to `%APPDATA%\OpenLinkHub\openlinkhub.log` (previous run kept as `.old.log`),
-//! stderr, and an in-memory tail shown on the dashboard.
+//! Logger writing to `%APPDATA%\CinnaSync\cinnasync.log` (previous run kept as `.old.log`)
+//! and stderr.
 
 use log::{Level, LevelFilter, Log, Metadata, Record};
-use std::collections::VecDeque;
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const TAIL_LINES: usize = 300;
-
 struct Logger {
     file: Mutex<Option<File>>,
-    tail: Mutex<VecDeque<String>>,
     level: LevelFilter,
 }
 
 static LOGGER: OnceLock<Logger> = OnceLock::new();
 
 pub fn init(debug: bool) {
-    let path = crate::config::path("openlinkhub.log");
-    let _ = std::fs::rename(&path, crate::config::path("openlinkhub.old.log"));
+    let path = crate::config::path("cinnasync.log");
+    let _ = std::fs::rename(&path, crate::config::path("cinnasync.old.log"));
     let mut file = OpenOptions::new().create(true).write(true).truncate(true).open(&path).ok();
     // UTF-8 BOM so Notepad and Windows PowerShell 5.1 show "°C" and "…" correctly.
     if let Some(f) = file.as_mut() {
         let _ = f.write_all("\u{feff}".as_bytes());
     }
     let level = if debug { LevelFilter::Debug } else { LevelFilter::Info };
-    let logger = LOGGER.get_or_init(|| Logger { file: Mutex::new(file), tail: Mutex::new(VecDeque::new()), level });
+    let logger = LOGGER.get_or_init(|| Logger { file: Mutex::new(file), level });
     if log::set_logger(logger).is_ok() {
         log::set_max_level(level);
     }
-}
-
-/// Most recent log lines, oldest first.
-pub fn tail() -> Vec<String> {
-    LOGGER.get().map(|l| l.tail.lock().unwrap().iter().cloned().collect()).unwrap_or_default()
 }
 
 fn timestamp() -> String {
@@ -66,11 +57,6 @@ impl Log for Logger {
             let _ = writeln!(f, "{line}");
         }
         eprintln!("{line}");
-        let mut tail = self.tail.lock().unwrap();
-        if tail.len() >= TAIL_LINES {
-            tail.pop_front();
-        }
-        tail.push_back(line);
     }
 
     fn flush(&self) {

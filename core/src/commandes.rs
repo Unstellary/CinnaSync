@@ -1,0 +1,406 @@
+//! **La** commande interne unique. L'interface, l'icône près de l'horloge et, plus tard, le
+//! plugin Stream Deck passent tous par [`Coeur::executer`], et par rien d'autre.
+//!
+//! En JSON, une commande s'écrit `{"commande":"luminosite","valeur":60}`. La réponse est
+//! toujours l'état complet, pour que chacun affiche la réalité.
+
+use crate::ambiances::{self, Ambiance, Animation, COULEUR_FIXE, SUIVRE_ICUE};
+use crate::appareil::{Appareil, Genre, Source};
+use crate::couleur::{moyenne, repartir, Rgb};
+use serde::{Deserialize, Serialize};
+use std::time::{Duration, Instant};
+
+pub const PALIERS_DPI: [u16; 5] = [400, 800, 1200, 1600, 3200];
+const MAX_ANNULER: usize = 50;
+/// Une glissade de curseur ou un tour de molette compte pour un seul « Annuler ».
+const MEME_GESTE: Duration = Duration::from_millis(800);
+
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(tag = "commande", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum Commande {
+    /// Ne change rien, renvoie l'état.
+    Etat,
+    Ambiance { id: String },
+    CouleurFixe { couleur: Rgb },
+    /// `false` revient à l'ambiance d'avant.
+    SuivreIcue { actif: bool },
+    /// Quel appareil d'iCUE donne ses couleurs.
+    SourceIcue { id: String },
+    /// Sans valeur : inverse.
+    Lumieres { allumees: Option<bool> },
+    Luminosite { valeur: u8 },
+    /// Pour une molette.
+    LuminositeEcart { ecart: i16 },
+    /// Compté à partir de 0.
+    PalierDpi { palier: usize },
+    PalierDpiSuivant,
+    /// Remet la souris sur ses réglages internes, jusqu'au prochain choix d'ambiance.
+    RendreLaMain,
+    Annuler,
+}
+
+/// Ce que Luc a choisi, gardé d'un lancement à l'autre.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Reglages {
+    pub ambiance: String,
+    /// Dernière ambiance autre que « Suivre iCUE ».
+    pub ambiance_perso: String,
+    pub couleur: Rgb,
+    pub source: String,
+    pub allumees: bool,
+    pub luminosite: u8,
+    pub palier_dpi: usize,
+    pub main_rendue: bool,
+}
+
+impl Default for Reglages {
+    fn default() -> Self {
+        Reglages {
+            ambiance: SUIVRE_ICUE.into(),
+            ambiance_perso: "violet".into(),
+            couleur: Rgb(0x8b, 0x5c, 0xf6),
+            source: String::new(),
+            allumees: true,
+            luminosite: 100,
+            palier_dpi: 1,
+            main_rendue: false,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct VueAppareil {
+    pub id: String,
+    pub nom: String,
+    pub genre: Genre,
+    pub etat: String,
+    pub batterie: Option<u8>,
+    /// Couleur d'ensemble, puis LED par LED.
+    pub couleur: Rgb,
+    pub leds: Vec<Rgb>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct VueSource {
+    pub id: String,
+    pub nom: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Etat {
+    pub demo: bool,
+    pub reglages: Reglages,
+    pub peut_annuler: bool,
+    pub ambiances: &'static [Ambiance],
+    pub sources: Vec<VueSource>,
+    pub paliers_dpi: &'static [u16],
+    pub appareils: Vec<VueAppareil>,
+    /// Un problème à montrer, avec ce qu'il faut faire.
+    pub message: Option<String>,
+}
+
+pub struct Coeur {
+    demo: bool,
+    reglages: Reglages,
+    avant: Vec<Reglages>,
+    dernier_glissement: Option<Instant>,
+    appareils: Vec<Box<dyn Appareil>>,
+    source: Box<dyn Source>,
+    animation: Animation,
+}
+
+impl Coeur {
+    pub fn nouveau(demo: bool, reglages: Reglages, appareils: Vec<Box<dyn Appareil>>, source: Box<dyn Source>) -> Coeur {
+        let mut c = Coeur {
+            demo,
+            reglages: assainir(reglages),
+            avant: Vec::new(),
+            dernier_glissement: None,
+            appareils,
+            source,
+            animation: Animation::nouvelle(),
+        };
+        let sources = c.source.appareils();
+        if !sources.iter().any(|(id, _)| *id == c.reglages.source) {
+            c.reglages.source = sources.first().map(|(id, _)| id.clone()).unwrap_or_default();
+        }
+        c
+    }
+
+    pub fn demo(reglages: Reglages) -> Coeur {
+        Coeur::nouveau(true, reglages, crate::demo::appareils(), Box::new(crate::demo::FauxIcue::nouveau()))
+    }
+
+    pub fn reglages(&self) -> &Reglages {
+        &self.reglages
+    }
+
+    /// Le seul point d'entrée. En cas d'erreur, rien n'a changé.
+    pub fn executer(&mut self, commande: Commande) -> Result<Etat, String> {
+        let mut r = self.reglages.clone();
+        let glissement = matches!(commande, Commande::Luminosite { .. } | Commande::LuminositeEcart { .. } | Commande::CouleurFixe { .. });
+        match commande {
+            Commande::Etat => return Ok(self.etat()),
+            Commande::Annuler => {
+                let Some(ancien) = self.avant.pop() else { return Err("Il n'y a rien à annuler.".into()) };
+                self.dernier_glissement = None;
+                self.appliquer(ancien)?;
+                return Ok(self.etat());
+            }
+            Commande::Ambiance { id } => choisir(&mut r, &id)?,
+            Commande::CouleurFixe { couleur } => {
+                r.couleur = couleur;
+                choisir(&mut r, COULEUR_FIXE)?;
+            }
+            Commande::SuivreIcue { actif: true } => choisir(&mut r, SUIVRE_ICUE)?,
+            Commande::SuivreIcue { actif: false } => {
+                if r.ambiance == SUIVRE_ICUE {
+                    let perso = r.ambiance_perso.clone();
+                    choisir(&mut r, &perso)?;
+                }
+            }
+            Commande::SourceIcue { id } => {
+                if !self.source.appareils().iter().any(|(s, _)| *s == id) {
+                    return Err("Cet appareil n'est pas dans iCUE.".into());
+                }
+                r.source = id;
+            }
+            Commande::Lumieres { allumees } => r.allumees = allumees.unwrap_or(!r.allumees),
+            Commande::Luminosite { valeur } => r.luminosite = valeur.min(100),
+            Commande::LuminositeEcart { ecart } => r.luminosite = (r.luminosite as i32 + ecart as i32).clamp(0, 100) as u8,
+            Commande::PalierDpi { palier } => {
+                if palier >= PALIERS_DPI.len() {
+                    return Err(format!("Il y a {} vitesses de curseur.", PALIERS_DPI.len()));
+                }
+                r.palier_dpi = palier;
+            }
+            Commande::PalierDpiSuivant => r.palier_dpi = (r.palier_dpi + 1) % PALIERS_DPI.len(),
+            Commande::RendreLaMain => r.main_rendue = true,
+        }
+        if r != self.reglages {
+            let ancien = self.reglages.clone();
+            self.appliquer(r)?;
+            let meme_geste = glissement && self.dernier_glissement.is_some_and(|t| t.elapsed() < MEME_GESTE);
+            if !meme_geste {
+                self.avant.push(ancien);
+                if self.avant.len() > MAX_ANNULER {
+                    self.avant.remove(0);
+                }
+            }
+        }
+        self.dernier_glissement = glissement.then(Instant::now);
+        Ok(self.etat())
+    }
+
+    fn appliquer(&mut self, nouveaux: Reglages) -> Result<(), String> {
+        if nouveaux.palier_dpi != self.reglages.palier_dpi {
+            let souris = self.appareils.iter_mut().find(|a| a.genre() == Genre::Souris).ok_or("Aucune souris n'est connectée.")?;
+            souris.regler_dpi(PALIERS_DPI[nouveaux.palier_dpi])?;
+        }
+        if nouveaux.main_rendue && !self.reglages.main_rendue {
+            for a in self.appareils.iter_mut().filter(|a| a.genre() == Genre::Souris) {
+                a.rendre_la_main()?;
+            }
+        }
+        if nouveaux.ambiance != self.reglages.ambiance {
+            self.animation = Animation::nouvelle();
+        }
+        self.reglages = nouveaux;
+        Ok(())
+    }
+
+    /// Calcule l'image du moment, l'envoie aux appareils, et décrit le tout.
+    fn etat(&mut self) -> Etat {
+        let r = self.reglages.clone();
+        let ambiance = ambiances::trouver(&r.ambiance).unwrap_or(&ambiances::toutes()[0]);
+        let mut message = None;
+        let mut suivie = Vec::new();
+        if ambiance.id == SUIVRE_ICUE {
+            match self.source.couleurs(&r.source) {
+                Ok(c) => suivie = c,
+                Err(e) => message = Some(e),
+            }
+        }
+        let mut appareils = Vec::new();
+        for (i, a) in self.appareils.iter_mut().enumerate() {
+            let n = a.nb_led();
+            let rendu = r.main_rendue && a.genre() == Genre::Souris;
+            let mut leds = self.animation.image(ambiance, r.couleur, i, n).unwrap_or_else(|| repartir(&suivie, n));
+            let luminosite = if r.allumees { r.luminosite } else { 0 };
+            leds.iter_mut().for_each(|c| *c = c.attenuer(luminosite));
+            let mut etat = "Connecté".to_string();
+            if rendu {
+                etat = "Sur ses réglages internes".into();
+                leds.fill(Rgb(0x55, 0x55, 0x60));
+            } else if let Err(e) = a.afficher(&leds) {
+                etat = e;
+            }
+            appareils.push(VueAppareil {
+                id: a.id().into(),
+                nom: a.nom().into(),
+                genre: a.genre(),
+                etat,
+                batterie: a.batterie(),
+                couleur: moyenne(&leds),
+                leds,
+            });
+        }
+        Etat {
+            demo: self.demo,
+            peut_annuler: !self.avant.is_empty(),
+            ambiances: ambiances::toutes(),
+            sources: self.source.appareils().into_iter().map(|(id, nom)| VueSource { id, nom }).collect(),
+            paliers_dpi: &PALIERS_DPI,
+            appareils,
+            message,
+            reglages: r,
+        }
+    }
+}
+
+impl Drop for Coeur {
+    /// À la fermeture, chaque appareil retrouve ses réglages internes.
+    fn drop(&mut self) {
+        for a in &mut self.appareils {
+            let _ = a.rendre_la_main();
+        }
+    }
+}
+
+fn choisir(r: &mut Reglages, id: &str) -> Result<(), String> {
+    let a = ambiances::trouver(id).ok_or_else(|| format!("L'ambiance « {id} » n'existe pas."))?;
+    r.ambiance = a.id.into();
+    if a.id != SUIVRE_ICUE {
+        r.ambiance_perso = a.id.into();
+    }
+    r.main_rendue = false;
+    Ok(())
+}
+
+/// Un fichier de réglages abîmé ou d'une autre version ne doit jamais bloquer l'appli.
+fn assainir(mut r: Reglages) -> Reglages {
+    let defaut = Reglages::default();
+    if ambiances::trouver(&r.ambiance).is_none() {
+        r.ambiance = defaut.ambiance;
+    }
+    if ambiances::trouver(&r.ambiance_perso).is_none() || r.ambiance_perso == SUIVRE_ICUE {
+        r.ambiance_perso = defaut.ambiance_perso;
+    }
+    r.luminosite = r.luminosite.min(100);
+    if r.palier_dpi >= PALIERS_DPI.len() {
+        r.palier_dpi = defaut.palier_dpi;
+    }
+    r
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn coeur() -> Coeur {
+        Coeur::demo(Reglages::default())
+    }
+
+    fn json(c: &mut Coeur, s: &str) -> Result<Etat, String> {
+        c.executer(serde_json::from_str(s).map_err(|e| e.to_string())?)
+    }
+
+    #[test]
+    fn toutes_les_commandes_en_json() {
+        let mut c = coeur();
+        for s in [
+            r#"{"commande":"etat"}"#,
+            r#"{"commande":"ambiance","id":"arc-en-ciel"}"#,
+            r##"{"commande":"couleur-fixe","couleur":"#00ff80"}"##,
+            r#"{"commande":"suivre-icue","actif":true}"#,
+            r#"{"commande":"source-icue","id":"clavier"}"#,
+            r#"{"commande":"lumieres","allumees":false}"#,
+            r#"{"commande":"lumieres"}"#,
+            r#"{"commande":"luminosite","valeur":60}"#,
+            r#"{"commande":"luminosite-ecart","ecart":-10}"#,
+            r#"{"commande":"palier-dpi","palier":3}"#,
+            r#"{"commande":"palier-dpi-suivant"}"#,
+            r#"{"commande":"rendre-la-main"}"#,
+            r#"{"commande":"annuler"}"#,
+        ] {
+            json(&mut c, s).unwrap_or_else(|e| panic!("{s} : {e}"));
+        }
+        assert_eq!(c.reglages().luminosite, 50);
+        assert_eq!(c.reglages().palier_dpi, 4);
+    }
+
+    #[test]
+    fn commandes_refusees_sans_rien_changer() {
+        let mut c = coeur();
+        let avant = c.reglages().clone();
+        for s in [
+            r#"{"commande":"formater"}"#,
+            r#"{"commande":"ambiance","id":"disco"}"#,
+            r#"{"commande":"couleur-fixe","couleur":"rouge"}"#,
+            r#"{"commande":"palier-dpi","palier":9}"#,
+            r#"{"commande":"source-icue","id":"grille-pain"}"#,
+            r#"{"commande":"luminosite","valeur":60,"extra":1}"#,
+            r#"{"commande":"annuler"}"#,
+        ] {
+            assert!(json(&mut c, s).is_err(), "{s} aurait dû être refusée");
+        }
+        assert_eq!(*c.reglages(), avant);
+    }
+
+    #[test]
+    fn la_souris_suit_icue() {
+        let mut c = coeur();
+        let e = c.executer(Commande::Etat).unwrap();
+        assert!(e.message.is_none());
+        assert_eq!(e.appareils[0].leds.len(), 3);
+        assert_ne!(e.appareils[0].couleur, Rgb::NOIR);
+    }
+
+    #[test]
+    fn eteindre_garde_l_ambiance() {
+        let mut c = coeur();
+        c.executer(Commande::Ambiance { id: "violet".into() }).unwrap();
+        let e = c.executer(Commande::Lumieres { allumees: None }).unwrap();
+        assert!(e.appareils.iter().all(|a| a.couleur == Rgb::NOIR));
+        let e = c.executer(Commande::Lumieres { allumees: None }).unwrap();
+        assert_eq!(e.appareils[0].couleur, Rgb(0x7c, 0x3a, 0xed));
+    }
+
+    #[test]
+    fn annuler_remonte_pas_a_pas_et_groupe_un_glissement() {
+        let mut c = coeur();
+        c.executer(Commande::Ambiance { id: "violet".into() }).unwrap();
+        for v in [90, 70, 50, 30] {
+            c.executer(Commande::Luminosite { valeur: v }).unwrap();
+        }
+        assert_eq!(c.executer(Commande::Annuler).unwrap().reglages.luminosite, 100);
+        let e = c.executer(Commande::Annuler).unwrap();
+        assert_eq!(e.reglages.ambiance, SUIVRE_ICUE);
+        assert!(!e.peut_annuler);
+    }
+
+    #[test]
+    fn ne_plus_suivre_icue_revient_a_l_ambiance_d_avant() {
+        let mut c = coeur();
+        c.executer(Commande::Ambiance { id: "pastel".into() }).unwrap();
+        c.executer(Commande::SuivreIcue { actif: true }).unwrap();
+        assert_eq!(c.executer(Commande::SuivreIcue { actif: false }).unwrap().reglages.ambiance, "pastel");
+    }
+
+    #[test]
+    fn rendre_la_main_puis_reprendre() {
+        let mut c = coeur();
+        assert!(c.executer(Commande::RendreLaMain).unwrap().reglages.main_rendue);
+        assert!(!c.executer(Commande::Ambiance { id: "violet".into() }).unwrap().reglages.main_rendue);
+    }
+
+    #[test]
+    fn reglages_abimes() {
+        let r: Reglages = serde_json::from_str(r#"{"ambiance":"x","ambiance_perso":"suivre-icue","luminosite":255,"palier_dpi":99}"#).unwrap();
+        let c = Coeur::demo(r);
+        assert_eq!(c.reglages().ambiance, SUIVRE_ICUE);
+        assert_eq!(c.reglages().ambiance_perso, "violet");
+        assert_eq!((c.reglages().luminosite, c.reglages().palier_dpi), (100, 1));
+    }
+}

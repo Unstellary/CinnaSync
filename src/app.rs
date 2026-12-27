@@ -1,15 +1,14 @@
-//! Windows integration: tray icon, dashboard window, single instance, autostart.
+//! Intégration à Windows : icône près de l'horloge, fenêtre, instance unique.
+//! D'après `app.rs` d'OpenLinkHubWindows (CodeCat04, GPL-3.0).
 //!
-//! The dashboard is a native window hosting WebView2, which talks to `server::handle`
-//! in-process through a custom scheme. Instances coordinate through named Windows objects
-//! (a mutex and two events), so the app has no network listener of any kind.
+//! La fenêtre héberge WebView2, qui parle à `serveur::handle` dans le même processus.
+//! Les instances se coordonnent par des objets Windows nommés (un mutex, deux
+//! événements) : l'appli n'écoute sur aucun port.
 
-use crate::{hub, icon, profiles, server};
-use std::cell::RefCell;
+use crate::{icon, serveur};
+use cinnasync_core::commandes::{Commande, Etat};
 use std::ffi::OsStr;
-use std::io;
 use std::os::windows::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -17,31 +16,22 @@ use tao::dpi::LogicalSize;
 use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy, EventLoopWindowTarget};
 use tao::window::{Window, WindowBuilder};
-use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
+use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{MouseButton, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE, WAIT_OBJECT_0};
 use windows_sys::Win32::System::Threading::{
-    CreateEventW, CreateMutexW, OpenEventW, OpenMutexW, SetEvent, WaitForMultipleObjects, WaitForSingleObject, INFINITE,
-    EVENT_MODIFY_STATE, SYNCHRONIZATION_SYNCHRONIZE,
+    CreateEventW, CreateMutexW, OpenEventW, OpenMutexW, SetEvent, WaitForMultipleObjects, WaitForSingleObject, EVENT_MODIFY_STATE,
+    INFINITE, SYNCHRONIZATION_SYNCHRONIZE,
 };
-use windows_sys::Win32::UI::Shell::ShellExecuteW;
-use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-use winreg::enums::HKEY_CURRENT_USER;
-use winreg::RegKey;
 use wry::{NewWindowResponse, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows};
 
-pub const APP_NAME: &str = "OpenLinkHub";
-/// Same value name the installer's "Start with Windows" task writes.
-const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-const DASHBOARD_URL: &str = "http://olh.localhost/";
-/// The only page outside the app the dashboard may open (in the default browser).
-const PROJECT_URL: &str = "https://github.com/CodeCat04/OpenLinkHubWindows";
+const URL: &str = "http://cinnasync.localhost/";
 
-const INSTANCE_MUTEX: &str = "Local\\OpenLinkHub.Instance";
-const SHOW_EVENT: &str = "Local\\OpenLinkHub.Show";
-const STOP_EVENT: &str = "Local\\OpenLinkHub.Stop";
+const INSTANCE_MUTEX: &str = "Local\\CinnaSync.Instance";
+const SHOW_EVENT: &str = "Local\\CinnaSync.Show";
+const STOP_EVENT: &str = "Local\\CinnaSync.Stop";
 
-/// Edge features that would otherwise contact Microsoft services in the background.
+/// Coupe les fonctions d'Edge qui contacteraient Microsoft en arrière-plan.
 const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
      --disable-background-networking --disable-component-update --disable-domain-reliability --no-pings";
 
@@ -50,8 +40,8 @@ enum UserEvent {
     Menu(MenuEvent),
     Tray(TrayIconEvent),
     Show,
-    /// The profile changed (from the dashboard); refresh the tray's check marks.
-    Profile,
+    /// Les réglages ont changé : remettre les coches du menu à jour.
+    Etat,
     Quit,
 }
 
@@ -61,15 +51,17 @@ static PROXY: OnceLock<Mutex<EventLoopProxy<UserEvent>>> = OnceLock::new();
 /// Ask the app to quit (tray menu, dashboard, Ctrl+C, `--stop`).
 pub fn request_shutdown() {
     SHUTDOWN.store(true, Ordering::SeqCst);
-    if let Some(p) = PROXY.get() {
-        let _ = p.lock().unwrap().send_event(UserEvent::Quit);
-    }
+    envoyer(UserEvent::Quit);
 }
 
-/// Tell the tray menu that the profile (or a fan's curve) changed.
-pub fn profile_changed() {
+/// Prévient l'icône que les réglages ont changé.
+pub fn etat_change() {
+    envoyer(UserEvent::Etat);
+}
+
+fn envoyer(e: UserEvent) {
     if let Some(p) = PROXY.get() {
-        let _ = p.lock().unwrap().send_event(UserEvent::Profile);
+        let _ = p.lock().unwrap().send_event(e);
     }
 }
 
@@ -89,7 +81,7 @@ pub struct Instance {
 unsafe impl Send for Instance {}
 
 impl Instance {
-    /// Become the primary instance, or `None` if OpenLinkHub is already running.
+    /// Become the primary instance, or `None` if CinnaSync is already running.
     pub fn acquire() -> Option<Instance> {
         unsafe {
             let mutex = CreateMutexW(std::ptr::null(), 1, wide(INSTANCE_MUTEX).as_ptr());
@@ -124,7 +116,7 @@ pub fn show_running_instance() {
 }
 
 /// Ask a running instance to quit and wait (up to 15 s) until it has exited, so its files
-/// can be replaced and the hubs are back in hardware mode. Used by the installer.
+/// can be replaced and the devices are back in hardware mode. Used by the installer.
 pub fn stop_running_instance() {
     if !signal(STOP_EVENT) {
         return; // not running
@@ -141,156 +133,100 @@ pub fn stop_running_instance() {
     std::thread::sleep(Duration::from_millis(500));
 }
 
-// ---------------------------------------------------------------- autostart
+// ---------------------------------------------------------------- fenêtre et icône
 
-/// Where the installer puts the app (Inno Setup `{autopf}` for a per-user install).
-fn installed_exe() -> PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-    base.join("Programs").join(APP_NAME).join("OpenLinkHub.exe")
-}
-
-fn current_exe() -> PathBuf {
-    std::env::current_exe().unwrap_or_else(|_| PathBuf::from("OpenLinkHub.exe"))
-}
-
-pub fn is_installed_copy() -> bool {
-    same_path(&current_exe(), &installed_exe())
-}
-
-fn same_path(a: &Path, b: &Path) -> bool {
-    match (a.canonicalize(), b.canonicalize()) {
-        (Ok(a), Ok(b)) => a == b,
-        _ => a.as_os_str().eq_ignore_ascii_case(b.as_os_str()),
-    }
-}
-
-pub fn autostart_enabled() -> bool {
-    RegKey::predef(HKEY_CURRENT_USER)
-        .open_subkey(RUN_KEY)
-        .and_then(|k| k.get_value::<String, _>(APP_NAME))
-        .is_ok()
-}
-
-/// Start with Windows, pointing at the running executable.
-pub fn set_autostart(enabled: bool) -> io::Result<()> {
-    let (run, _) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(RUN_KEY)?;
-    if enabled {
-        run.set_value(APP_NAME, &format!("\"{}\" --background", current_exe().display()))
-    } else {
-        match run.delete_value(APP_NAME) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-            r => r,
-        }
-    }
-}
-
-/// Open the project page in the default browser. Nothing else may leave the app.
-fn open_external(url: &str) {
-    if !url.starts_with(PROJECT_URL) {
-        log::warn!("Blocked navigation to {url}");
-        return;
-    }
-    let (verb, file) = (wide("open"), wide(url));
-    unsafe {
-        ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), file.as_ptr(), std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL);
-    }
-}
-
-// ---------------------------------------------------------------- event loop
-
-struct Dashboard {
+struct Fenetre {
     webview: WebView,
     window: Window,
 }
 
-fn open_dashboard(target: &EventLoopWindowTarget<UserEvent>, context: &mut WebContext) -> Option<Dashboard> {
+fn ouvrir(target: &EventLoopWindowTarget<UserEvent>, context: &mut WebContext) -> Option<Fenetre> {
     let (rgba, size) = icon::rgba(32);
     let window = WindowBuilder::new()
-        .with_title("OpenLinkHub")
-        .with_inner_size(LogicalSize::new(1240.0, 900.0))
-        .with_min_inner_size(LogicalSize::new(720.0, 520.0))
+        .with_title("CinnaSync")
+        .with_inner_size(LogicalSize::new(1080.0, 860.0))
+        .with_min_inner_size(LogicalSize::new(720.0, 560.0))
         .with_window_icon(tao::window::Icon::from_rgba(rgba, size, size).ok())
         .build(target)
-        .map_err(|e| log::error!("Unable to create the dashboard window: {e}"))
+        .map_err(|e| log::error!("Impossible d'ouvrir la fenêtre : {e}"))
         .ok()?;
     let webview = WebViewBuilder::new_with_web_context(context)
-        .with_custom_protocol("olh".into(), |_id, request| server::handle(request))
-        .with_url(DASHBOARD_URL)
-        .with_navigation_handler(|url| {
-            if url.starts_with(DASHBOARD_URL) {
-                return true;
-            }
-            open_external(&url);
-            false
-        })
-        .with_new_window_req_handler(|url, _features| {
-            open_external(&url);
-            NewWindowResponse::Deny
-        })
+        .with_custom_protocol("cinnasync".into(), |_id, request| serveur::handle(request))
+        .with_url(URL)
+        .with_navigation_handler(|url| url.starts_with(URL))
+        .with_new_window_req_handler(|_url, _features| NewWindowResponse::Deny)
         .with_devtools(cfg!(debug_assertions))
-        .with_background_color((15, 16, 19, 255))
+        .with_background_color((14, 12, 20, 255))
         .with_additional_browser_args(BROWSER_ARGS)
         .with_default_context_menus(cfg!(debug_assertions))
         .build(&window)
-        .map_err(|e| {
-            log::error!("Unable to start WebView2 ({e}). Is the Microsoft Edge WebView2 Runtime installed?");
-        })
+        .map_err(|e| log::error!("Impossible de démarrer WebView2 ({e}). Le composant Microsoft Edge WebView2 est-il installé ?"))
         .ok()?;
-    Some(Dashboard { webview, window })
+    Some(Fenetre { webview, window })
 }
 
-/// Tray menu entries for the profile switcher: Quiet, Normal, Performance, then custom
-/// profiles. Rebuilt when curves are added or deleted.
-struct ProfileItems {
-    menu: Menu,
-    /// Menu position of the first profile entry (after "Open dashboard", a separator and the heading).
-    first: usize,
-    items: RefCell<Vec<(String, CheckMenuItem)>>,
+struct Icone {
+    tray: Option<TrayIcon>,
+    ouvrir: MenuItem,
+    ambiances: Vec<(&'static str, CheckMenuItem)>,
+    eteindre: CheckMenuItem,
+    batterie: MenuItem,
+    quitter: MenuItem,
 }
 
-impl ProfileItems {
-    fn profile_for(&self, id: &MenuId) -> Option<String> {
-        self.items.borrow().iter().find(|(_, item)| item.id() == id).map(|(name, _)| name.clone())
+impl Icone {
+    fn nouvelle(etat: &Etat) -> Icone {
+        let ouvrir = MenuItem::new("Ouvrir CinnaSync", true, None);
+        let ambiances: Vec<_> = etat.ambiances.iter().map(|a| (a.id, CheckMenuItem::new(a.nom, true, false, None))).collect();
+        let eteindre = CheckMenuItem::new("Tout éteindre", true, false, None);
+        let batterie = MenuItem::new("", false, None);
+        let quitter = MenuItem::new("Quitter", true, None);
+        let menu = Menu::new();
+        let _ = menu.append_items(&[&ouvrir, &PredefinedMenuItem::separator()]);
+        for (_, a) in &ambiances {
+            let _ = menu.append(a);
+        }
+        let _ = menu.append_items(&[&PredefinedMenuItem::separator(), &eteindre, &batterie, &PredefinedMenuItem::separator(), &quitter]);
+        let (rgba, size) = icon::rgba(32);
+        let tray = TrayIconBuilder::new()
+            .with_menu(Box::new(menu))
+            .with_menu_on_left_click(false)
+            .with_icon(tray_icon::Icon::from_rgba(rgba, size, size).expect("valid icon"))
+            .build()
+            .map_err(|e| log::warn!("Icône près de l'horloge indisponible : {e}"))
+            .ok();
+        let i = Icone { tray, ouvrir, ambiances, eteindre, batterie, quitter };
+        i.synchroniser(etat);
+        i
     }
 
-    fn sync(&self) {
-        let names = profiles::names();
-        let mut items = self.items.borrow_mut();
-        if !items.iter().map(|(n, _)| n).eq(names.iter()) {
-            for (_, item) in items.drain(..) {
-                let _ = self.menu.remove(&item);
-            }
-            for (i, name) in names.into_iter().enumerate() {
-                // '&' marks a keyboard shortcut in Windows menus.
-                let item = CheckMenuItem::new(name.replace('&', "&&"), true, false, None);
-                let _ = self.menu.insert(&item, self.first + i);
-                items.push((name, item));
-            }
+    /// Le menu montre toujours l'état réel.
+    fn synchroniser(&self, etat: &Etat) {
+        for (id, a) in &self.ambiances {
+            a.set_checked(*id == etat.reglages.ambiance);
         }
-        let active = profiles::active();
-        for (name, item) in items.iter() {
-            item.set_checked(active.as_ref() == Some(name));
+        self.eteindre.set_checked(!etat.reglages.allumees);
+        let batterie = match etat.appareils.iter().find_map(|a| a.batterie) {
+            Some(b) => format!("Batterie de la souris : {b} %"),
+            None => "Batterie de la souris : inconnue".into(),
+        };
+        self.batterie.set_text(&batterie);
+        if let Some(t) = &self.tray {
+            let _ = t.set_tooltip(Some(format!("CinnaSync{}\n{batterie}", if etat.demo { " (démo)" } else { "" })));
         }
+    }
+
+    /// Commande qui correspond à un clic dans le menu.
+    fn commande(&self, e: &MenuEvent) -> Option<Commande> {
+        if e.id == self.eteindre.id() {
+            return Some(Commande::Lumieres { allumees: None });
+        }
+        self.ambiances.iter().find(|(_, a)| e.id == a.id()).map(|(id, _)| Commande::Ambiance { id: id.to_string() })
     }
 }
 
-fn build_tray(menu: &Menu, autostart: &CheckMenuItem, open: &MenuItem, quit: &MenuItem) -> Option<TrayIcon> {
-    let heading = MenuItem::new("Profile", false, None);
-    let _ = menu.append_items(&[open, &PredefinedMenuItem::separator(), &heading]);
-    let _ = menu.append_items(&[&PredefinedMenuItem::separator(), autostart, &PredefinedMenuItem::separator(), quit]);
-    let (rgba, size) = icon::rgba(32);
-    TrayIconBuilder::new()
-        .with_menu(Box::new(menu.clone()))
-        .with_menu_on_left_click(false)
-        .with_tooltip("OpenLinkHub")
-        .with_icon(tray_icon::Icon::from_rgba(rgba, size, size).expect("valid icon"))
-        .build()
-        .map_err(|e| log::warn!("Tray icon unavailable: {e}"))
-        .ok()
-}
-
-/// Run the tray and window event loop on the main thread. Never returns.
-pub fn run(instance: Instance, show_dashboard: bool) -> ! {
+/// Fait tourner l'icône et la fenêtre sur le fil principal. Ne revient jamais.
+pub fn run(instance: Instance, montrer: bool) -> ! {
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
     let _ = PROXY.set(Mutex::new(proxy.clone()));
@@ -328,73 +264,64 @@ pub fn run(instance: Instance, show_dashboard: bool) -> ! {
         .expect("spawn instance thread");
 
     let mut context = WebContext::new(Some(crate::config::path("webview")));
-    let open = MenuItem::new("Open dashboard", true, None);
-    let autostart = CheckMenuItem::new("Start with Windows", true, autostart_enabled(), None);
-    let quit = MenuItem::new("Quit (return lighting to hardware mode)", true, None);
-    let menu = Menu::new();
-    let profile_items = ProfileItems { menu: menu.clone(), first: 3, items: RefCell::default() };
-    let mut tray: Option<TrayIcon> = None;
-    let mut dashboard: Option<Dashboard> = None;
+    let mut icone: Option<Icone> = None;
+    let mut fenetre: Option<Fenetre> = None;
     let _instance = instance;
 
     event_loop.run(move |event, target, control_flow| {
         *control_flow = ControlFlow::Wait;
         match event {
             Event::NewEvents(StartCause::Init) => {
-                tray = build_tray(&menu, &autostart, &open, &quit);
-                profile_items.sync();
-                if show_dashboard {
-                    dashboard = open_dashboard(target, &mut context);
+                icone = serveur::commander(Commande::Etat).ok().map(|e| Icone::nouvelle(&e));
+                if montrer {
+                    fenetre = ouvrir(target, &mut context);
                 }
             }
-            Event::UserEvent(UserEvent::Show) => match &dashboard {
-                Some(d) => {
-                    d.window.set_minimized(false);
-                    d.window.set_visible(true);
-                    d.window.set_focus();
+            Event::UserEvent(UserEvent::Show) => match &fenetre {
+                Some(f) => {
+                    f.window.set_minimized(false);
+                    f.window.set_visible(true);
+                    f.window.set_focus();
                 }
-                None => dashboard = open_dashboard(target, &mut context),
+                None => fenetre = ouvrir(target, &mut context),
             },
             Event::UserEvent(UserEvent::Menu(e)) => {
-                if e.id == open.id() {
-                    let _ = PROXY.get().map(|p| p.lock().unwrap().send_event(UserEvent::Show));
-                } else if e.id == quit.id() {
+                let Some(i) = &icone else { return };
+                if e.id == i.ouvrir.id() {
+                    envoyer(UserEvent::Show);
+                } else if e.id == i.quitter.id() {
                     request_shutdown();
-                } else if e.id == autostart.id() {
-                    if let Err(err) = set_autostart(autostart.is_checked()) {
-                        log::error!("Unable to change autostart: {err}");
+                } else if let Some(c) = i.commande(&e) {
+                    if let Err(e) = serveur::commander(c) {
+                        log::warn!("{e}");
                     }
-                    autostart.set_checked(autostart_enabled());
-                } else if let Some(name) = profile_items.profile_for(&e.id) {
-                    if let Err(err) = profiles::switch(&name) {
-                        log::warn!("Unable to switch profile: {err}");
-                    }
-                    profile_items.sync();
+                    // Windows a déjà basculé la coche : on remet l'état réel.
+                    envoyer(UserEvent::Etat);
                 }
             }
-            // Hovering the icon comes before any right click, so the menu opens up to date.
-            Event::UserEvent(UserEvent::Profile) | Event::UserEvent(UserEvent::Tray(TrayIconEvent::Enter { .. })) => profile_items.sync(),
-            Event::UserEvent(UserEvent::Tray(TrayIconEvent::DoubleClick { button: MouseButton::Left, .. })) => {
-                let _ = PROXY.get().map(|p| p.lock().unwrap().send_event(UserEvent::Show));
+            // Le survol précède tout clic droit : le menu s'ouvre à jour.
+            Event::UserEvent(UserEvent::Etat) | Event::UserEvent(UserEvent::Tray(TrayIconEvent::Enter { .. })) => {
+                if let (Some(i), Ok(e)) = (&icone, serveur::commander(Commande::Etat)) {
+                    i.synchroniser(&e);
+                }
             }
+            Event::UserEvent(UserEvent::Tray(TrayIconEvent::DoubleClick { button: MouseButton::Left, .. })) => envoyer(UserEvent::Show),
             Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
-                // Destroy the WebView so the browser engine's memory is released while the
-                // dashboard is closed; the app keeps running in the tray.
-                if let Some(d) = dashboard.take() {
-                    drop(d.webview);
-                    drop(d.window);
+                // Détruit WebView2 pour rendre sa mémoire ; l'appli reste près de l'horloge.
+                if let Some(f) = fenetre.take() {
+                    drop(f.webview);
+                    drop(f.window);
                 }
             }
             Event::UserEvent(UserEvent::Quit) => {
-                dashboard = None;
-                tray = None;
-                log::info!("Shutting down");
-                hub::manager::stop_all();
+                fenetre = None;
+                icone = None;
+                log::info!("CinnaSync se ferme");
+                serveur::arreter();
                 log::logger().flush();
                 *control_flow = ControlFlow::Exit;
             }
             _ => {}
         }
-        let _ = &tray;
     })
 }

@@ -22,3 +22,13 @@ Le détail (étapes, protocole, interface, Stream Deck) est dans **CAHIER-DES-CH
 - La S30 (cette machine) n'a **ni la souris ni le hub** : on y code et on y compile, avec un mode démo.
 - La Nightsword v2 est sur le PC gamer de Luc (UNSTELLARY-PC). Le hub iCUE LINK et le Titan 360 RX RGB sont sur le PC de Yujin.
 - Tout essai réel est fait par Luc. Lui donner un exe prêt et des étapes courtes, à l'écran.
+
+## Architecture
+- `core/` (cinnasync-core) : tout sauf l'interface. `commandes.rs` est **la seule entrée** (`Coeur::executer`) pour la page, l'icône et plus tard le Stream Deck ; ne pas la contourner. Une famille d'appareils = un module qui respecte `appareil.rs`.
+- `diag/` : CinnaSync-diag, lecture seule (appareils ouverts sans droit d'écriture, hub jamais ouvert).
+- `src/`, `web/index.html` : icône, fenêtre WebView2, page. Mode démo uniquement pour l'instant.
+- Le code d'origine du hub, des courbes, des écrans et de l'installeur est dans le premier commit (`git show 6a637df:src/hub/mod.rs`), à reprendre à l'étape 4.
+
+## Commandes
+- `pwsh -File build.ps1` : tests, puis l'appli. `-Diag` : diagnostic et son zip dans `dist\`.
+- Essayer les commandes sans interface : exemple `core/examples/commande.rs`.
