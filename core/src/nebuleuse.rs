@@ -49,12 +49,12 @@ fn ciel(x: f64, y: f64, t: f64) -> Rgb {
     let (cx, cy) = (bruit(x * 0.8, y * 0.8, t * VIE * 0.8), bruit(x * 0.8 + 41.0, y * 0.8 + 17.0, t * VIE * 0.8));
     let (px, py) = (x + 0.9 * cx + t * VENT, y + 0.9 * cy + t * VENT * 0.35);
     let gaz = bruit(px, py, t * VIE) + 0.35 * bruit(px * 2.1 + 9.0, py * 2.1, t * VIE * 1.7);
-    let densite = marche(-0.75, 0.55, gaz);
+    let densite = marche(-0.85, 0.45, gaz);
     let teinte = (bruit(px * 0.45 + 73.0, py * 0.45 + 5.0, t * VIE * 0.9) * 0.9 + 0.5 + t * 0.013).rem_euclid(1.0) * GAZ.len() as f64;
     let (i, f) = (teinte as usize % GAZ.len(), marche(0.0, 1.0, teinte.fract()));
     // Un fond jamais tout à fait noir, des volutes vives, et un cœur plus clair.
-    // Une LED à 10 % paraît déjà claire à l'œil : le creux des nuages descend donc très bas.
-    let (force, coeur) = (0.015 + 0.985 * densite.powf(2.6), 0.22 * marche(0.80, 1.0, densite));
+    // Une LED à 10 % paraît déjà claire à l'œil : le creux des nuages descend donc bien plus bas.
+    let (force, coeur) = (0.045 + 0.955 * densite.powf(1.7), 0.22 * marche(0.80, 1.0, densite));
     let c = |k: usize| {
         let g = GAZ[i][k] + (GAZ[(i + 1) % GAZ.len()][k] - GAZ[i][k]) * f;
         (((g + (1.0 - g) * coeur) * force).clamp(0.0, 1.0) * 255.0).round() as u8

@@ -38,11 +38,18 @@ PHOTOS = {
             ("rect", (1234, 104, 1294, 149), 0.30),
         ],
     ),
-    # Corsair montre la même photo QWERTY pour toutes les langues de cette édition.
+    # Corsair montre la même photo QWERTY pour toutes les langues de cette édition. Les touches
+    # françaises viennent donc de la photo du noir : même cadrage, 8 pixels plus haut.
     "k100-or": dict(
         url="Gaming-Keyboards/CH-912A21A-FR/Gallery/K100_Midnight_FR_01.png", repere=1500, largeur=1500, rogne=82,
         metal=(0.78, 0.67, 0.54), zone=(0, 85, 1500, 584),
         formes=[("rect", (0, 175, 1500, 584), 0.27)],
+        greffe=("k100", 8, [
+            (108, 192, 174, 262), (212, 192, 456, 262), (495, 192, 737, 262), (777, 192, 1020, 262),
+            (108, 260, 1020, 569),
+            (1036, 192, 1220, 262), (1036, 260, 1220, 390), (1100, 444, 1160, 508), (1036, 505, 1220, 569),
+            (1235, 260, 1478, 569),
+        ]),
     ),
     "souris": dict(
         url="Gaming-Mice/NIGHTSWORD-v2-WIRELESS/Gallery/NIGHTSWORLD_v2_WIRELESS_SD_Artboard01_AA.png", repere=629, largeur=560,
@@ -111,6 +118,21 @@ def metal(rvb, zone, teinte):
     return chassis, teinte * np.maximum(ombre, 0.45 * (lumiere > 0))[..., None], lumiere
 
 
+def greffer(base, lumiere, nom, decalage, zones):
+    """Reprend des touches d'une autre photo du même clavier, aux bords légèrement fondus."""
+    h, l = lumiere.shape
+    q = PHOTOS[nom]
+    autre, eclat = separer(charger(nom, q["url"]), {**q, "largeur": l})
+    e = l / 1500
+    masque = Image.new("L", (l, h))
+    for z in zones:
+        ImageDraw.Draw(masque).rounded_rectangle([z[0] * e, (z[1] + decalage) * e, z[2] * e, (z[3] + decalage) * e], radius=6 * e, fill=255)
+    m = np.asarray(masque.filter(ImageFilter.GaussianBlur(1.2 * e)), np.float32) / 255
+    pose = lambda im: np.asarray(im.transform((l, h), Image.AFFINE, (1, 0, 0, 0, 1, -decalage * e)), np.float32) / 255
+    autre, eclat = pose(autre)[..., :3], pose(eclat)[..., 3]
+    return base * (1 - m[..., None]) + autre * m[..., None], lumiere * (1 - m) + eclat * m
+
+
 def separer(im, p):
     e = im.width / p["repere"]
     if "rogne" in p:
@@ -155,6 +177,8 @@ def separer(im, p):
         chassis, nu, eclat = metal(rvb, np.asarray(zone, np.float32) / 255, p["metal"])
         base = nu * chassis[..., None] + base * (1 - chassis[..., None])
         lumiere = eclat * chassis + lumiere * (1 - chassis)
+    if "greffe" in p:
+        base, lumiere = greffer(base, lumiere, *p["greffe"])
     base = np.dstack([base, alpha])
     lum = np.dstack([np.ones_like(rvb), lumiere * alpha])
     vers = lambda t: Image.fromarray((np.clip(t, 0, 1) * 255 + 0.5).astype(np.uint8), "RGBA")

@@ -142,6 +142,9 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
 .touches span { position: absolute; inset: 0 0 4px; display: grid; place-items: center; font-style: normal; color: color-mix(in srgb, var(--t) 62%, #fff); text-shadow: 0 0 5px var(--c), 0 0 10px var(--c); }
 .touches [data-id].noire span { color: #55515f; text-shadow: none; }
 .touches [data-id].peinte { box-shadow: 0 0 0 1.5px rgba(255,255,255,.85); }
+.clavier.photo { background: none; border: 0; padding: 0; box-shadow: none; } .clavier.photo .vitrine { margin: 4px 0 0; padding: 26px 24px; } .clavier.photo .vitrine > div { max-width: 1100px; margin-bottom: -13%; } .clavier.photo .halo { opacity: .5; }
+.clavier.photo .vue img { mask-image: linear-gradient(#000 72%, transparent 87%); }
+.photo [data-id] { position: absolute; background: none; border-radius: 6px; } .photo [data-id]:hover { background: rgba(255,255,255,.12); filter: none; } .photo [data-id].peinte { box-shadow: 0 0 0 1px rgba(255,255,255,.55); }
 .clavier.rang { display: flex; flex-wrap: wrap; gap: 7px; padding: 16px; } .clavier.rang i { width: 34px; aspect-ratio: 1; border-radius: 26%; } .clavier.rang i.peinte { box-shadow: inset 0 0 0 2px #fff; }
 .vitrine { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; padding: 34px 40px; margin: 4px 0 14px; background: var(--scene); border: 1px solid var(--trait); border-radius: 14px; overflow: hidden; }
 .vitrine > div { position: relative; width: 100%; max-width: 520px; } .vitrine .halo { opacity: .8; }
@@ -278,10 +281,20 @@ const ligne = (n, x1, y1, x2, y2, debut = 0) =>
   Array.from({ length: n }, (_, i) => { const t = (i + 0.5) / n; return [debut + i, x1 + (x2 - x1) * t, y1 + (y2 - y1) * t]; });
 const cercle = (n, cx, cy, rx, ry, debut = 0) =>
   Array.from({ length: n }, (_, i) => { const a = (i / n) * 2 * Math.PI - Math.PI / 2; return [debut + i, cx + rx * Math.cos(a), cy + ry * Math.sin(a)]; });
+/** La place de chaque LED sur la photo, avec la taille de sa touche : la lumière d'une touche
+    reste chez elle, et se mélange seulement dans les interstices. */
+function placesClavier(a, haut) {
+  const t = plan(true);
+  return a.positions.map(([x, y], i) => {
+    const groupe = a.ids[i] >>> 16, k = groupe === 0 && t[a.ids[i] & 0xffff], [l, h] = k ? [k[2] * 61 - 7, k[3] * 61 - 7] : groupe === 1 ? [70, 52] : [0, 0];
+    // Une LED est un peu au-dessus du milieu de sa touche.
+    return [i, x * 1500, haut + y * 487 + (h ? 8 : 0), l, h];
+  });
+}
 const PHOTOS = {
   // Le bord lumineux fait le tour du clavier, sans le repose-poignets.
-  k100: { l: 1500, h: 840, places: (a) => (a.positions.length ? a.positions.map(([x, y], i) => [i, x * 1500, 88 + y * 487]) : ligne(a.leds.length, 0, 330, 1500, 330)) },
-  "k100-or": { l: 1500, h: 847, places: (a) => (a.positions.length ? a.positions.map(([x, y], i) => [i, x * 1500, 96 + y * 487]) : ligne(a.leds.length, 0, 338, 1500, 338)) },
+  k100: { l: 1500, h: 840, places: (a) => (a.positions.length ? placesClavier(a, 88) : ligne(a.leds.length, 0, 330, 1500, 330)) },
+  "k100-or": { l: 1500, h: 847, places: (a) => (a.positions.length ? placesClavier(a, 96) : ligne(a.leds.length, 0, 338, 1500, 338)) },
   // Logo, molette, lumière à l'avant.
   souris: { l: 629, h: 1017, places: () => [[0, 400, 930], [1, 366, 210], [2, 300, -20]] },
   casque: { l: 1500, h: 1328, places: (a) => cercle(a.leds.length, 1290, 960, 200, 250) },
@@ -349,7 +362,8 @@ function vitrine(a) {
     photos.forEach((n, k) => {
       const p = PHOTOS[n], h = 1000 * p.h / p.l, d = el("div", { style: `aspect-ratio:${p.l}/${p.h}` });
       // En grand, la lumière reste plus près de sa source.
-      creerVue(d, [n, 0, 0, 1000], k, [a], { x: 0, y: 0, l: 1000, h }, vuesFiche).large = 260;
+      const v = creerVue(d, [n, 0, 0, 1000], k, [a], { x: 0, y: 0, l: 1000, h }, vuesFiche);
+      v.large = 260; v.eclatant = a.genre === "clavier";
       boite.append(d);
     });
     vitrineVue = { cle, boite };
@@ -362,12 +376,12 @@ function vitrine(a) {
 function preparer(v, appareils) {
   const places = [];
   let debut = 0;
-  for (const a of appareils) { for (const [i, x, y] of v.p.places(a, v.k)) places.push([debut + i, x, y]); debut += a.leds.length; }
+  for (const a of appareils) { for (const [i, ...ou] of v.p.places(a, v.k)) places.push([debut + i, ...ou]); debut += a.leds.length; }
   const w = v.petit.width, h = v.petit.height, V = 4;
   v.qui = new Uint16Array(w * h * V); v.part = new Float32Array(w * h * V);
   for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++, o += V) {
     const px = (x + 0.5) * FINESSE, py = (y + 0.5) * FINESSE;
-    const d = places.map(([i, a, b]) => [(a - px) ** 2 + (b - py) ** 2 + 30, i]).sort((a, b) => a[0] - b[0]).slice(0, V);
+    const d = places.map(([i, a, b, l = 0, k = 0]) => [Math.max(Math.abs(a - px) - l / 2, 0) ** 2 + Math.max(Math.abs(b - py) - k / 2, 0) ** 2 + 30, i]).sort((a, b) => a[0] - b[0]).slice(0, V);
     const poids = d.map(([q]) => (d[0][0] / q) ** (v.p.fondu || 3)), somme = poids.reduce((a, b) => a + b, 0);
     d.forEach(([, i], n) => { v.qui[o + n] = i; v.part[o + n] = poids[n] / somme; });
   }
@@ -382,6 +396,16 @@ const rvb = (c) => { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 
 /** La couleur telle qu'on la voit. Une LED à 10 % éclaire encore bien une pièce sombre ; le même
     nombre à l'écran serait presque noir. Même teinte, juste plus claire. */
 const vu = (c) => { const q = rvb(c), m = Math.max(...q); return m ? q.map((x) => Math.round(x * (m / 255) ** (1 / 2.2 - 1))) : q; };
+/** L'éclat d'une lettre allumée déborde un peu, comme sur une photo de nuit. Il ne dépend pas des
+    couleurs : calculé une fois par taille, il ne coûte plus rien ensuite. */
+function masqueEclatant(v, large, haut) {
+  if (v.eclat2 && v.eclat2.width === large) return v.eclat2;
+  const c = v.eclat2 = document.createElement("canvas"), g = c.getContext("2d");
+  c.width = large; c.height = haut; g.globalCompositeOperation = "lighter";
+  g.drawImage(v.masque, 0, 0, large, haut); g.drawImage(v.masque, 0, 0, large, haut);
+  g.filter = `blur(${large / 260}px)`; g.drawImage(v.masque, 0, 0, large, haut);
+  return c;
+}
 function peindre(v, e) {
   const appareils = v.ids.map((id) => e.appareils.find((a) => a.id === id)).filter(Boolean);
   const leds = appareils.flatMap((a) => a.leds), cle = leds.join("") + v.lumiere.clientWidth;
@@ -401,7 +425,7 @@ function peindre(v, e) {
   d.globalCompositeOperation = "copy"; d.imageSmoothingQuality = "medium";
   d.drawImage(v.petit, 0, 0, large, haut);
   d.globalCompositeOperation = "destination-in"; d.imageSmoothingQuality = "high";
-  d.drawImage(v.masque, 0, 0, large, haut);
+  d.drawImage(v.eclatant ? masqueEclatant(v, large, haut) : v.masque, 0, 0, large, haut);
   // Reflet : la couleur des LED proches, qui s'efface avec la distance.
   const hg = v.halo.getContext("2d"), hi = hg.createImageData(v.halo.width, v.halo.height), N = v.places.length;
   for (let i = 0; i < hi.width * hi.height; i++) {
@@ -944,10 +968,25 @@ function dessinClavier(r, a) {
   const dedans = el("div", {}, coins.length ? el("div", { className: "dessus" }, el("div", { title: "Molette" }, ...molette), logo.length ? el("div", { className: "plaque", title: "Logo" }, ...lampes(logo)) : null, el("div", { title: "Son" }, ...lampes(son))) : null, zone);
   return bord.length ? el("div", { className: "cadre" }, el("div"), ligne(haut, 0, ""), el("div"), ligne(gauche, 1, " debout"), dedans, ligne(droite, 1, " debout")) : dedans;
 }
-/** De quoi peindre : le clavier dessiné, ou une rangée de lumières. */
+/** La vraie photo du clavier, éclairée en direct. Par-dessus, une case invisible par lumière. */
+function photoClavier(r, a) {
+  const nom = finitionDe(a), p = PHOTOS[nom];
+  if (!p || !/k100/i.test(a.nom) || a.ids.length !== a.positions.length) return null;
+  const boite = vitrine(a), scene = boite.firstChild;
+  scene.querySelectorAll("[data-id]").forEach((e) => e.remove());
+  // Les petites lumières d'abord, les touches par-dessus.
+  for (const [i, x, y, l = 0, h = 0] of p.places(a).sort((a, b) => (a[4] || 0) - (b[4] || 0))) {
+    const e = caseLed(r, a, [i]), [w, k] = l ? [l, h] : a.ids[i] >>> 16 === 2 ? [y < 110 ? 62 : 26, y < 110 ? 16 : 40] : [26, 26];
+    e.style.cssText += `left:${(x - w / 2) / p.l * 100}%;top:${(y - k / 2) / p.h * 100}%;width:${w / p.l * 100}%;height:${k / p.h * 100}%`;
+    scene.append(e);
+  }
+  return boite;
+}
+/** De quoi peindre : la photo du clavier, son dessin, ou une rangée de lumières. */
 function planche(r, a) {
-  const dessin = a.genre === "clavier" && a.positions.length ? dessinClavier(r, a) : null;
-  const boite = dessin ? el("div", { className: "clavier" + (finitionDe(a) === "k100-or" ? " or" : "") }, dessin) : el("div", { className: "clavier rang" }, ...a.ids.flatMap((_, i) => {
+  const photo = a.genre === "clavier" && a.positions.length ? photoClavier(r, a) : null;
+  const dessin = !photo && a.genre === "clavier" && a.positions.length ? dessinClavier(r, a) : null;
+  const boite = photo ? el("div", { className: "clavier photo" }, photo) : dessin ? el("div", { className: "clavier" + (finitionDe(a) === "k100-or" ? " or" : "") }, dessin) : el("div", { className: "clavier rang" }, ...a.ids.flatMap((_, i) => {
     // Une rangée par barrette de RAM : la suivante repart du haut.
     const suivante = i > 0 && a.genre === "ram" && a.positions.length > 0 && a.positions[i][1] < a.positions[i - 1][1];
     return [...(suivante ? [el("b", { style: "flex-basis:100%" })] : []), caseLed(r, a, [i])];
@@ -960,7 +999,10 @@ function planche(r, a) {
     if (!e || !e.dataset.id || !boite.contains(e)) return;
     e.dataset.id.split(",").forEach((id) => pinceau.trait.add(id));
     e.classList.toggle("peinte", !pinceau.gomme);
-    if (!pinceau.gomme) { teinter(e, pinceau.couleur); eclairer(boite); }
+    if (pinceau.gomme) return;
+    teinter(e, pinceau.couleur); eclairer(boite);
+    // Sur la photo, la couleur se voit sous le doigt, sans attendre la réponse de l'appli.
+    if (photo) { const leds = [...a.leds]; e.dataset.i.split(",").forEach((i) => { leds[i] = pinceau.couleur; }); a.leds = leds; vuesFiche.forEach((v) => peindre(v, { appareils: [a] })); }
   };
   const passer = (ev) => {
     if (!pinceau.trait) return;
