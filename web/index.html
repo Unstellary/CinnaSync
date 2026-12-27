@@ -1202,6 +1202,7 @@ function panneauCasque(r, a) {
     ligne("bruit", "Réduction de bruit", son.retour_voix ? "Coupée tant que le retour de voix est en marche." : "Transparence : tu entends ce qui se passe autour de toi.", [["0", "Coupée"], ["1", "En marche"], ["2", "Transparence"]]),
     ligne("retour_voix", "Retour de voix", "Tu entends ta propre voix dans le casque.", [["0", "Coupé"], ["25", "Léger"], ["50", "Moyen"], ["75", "Fort"], ["100", "Au maximum"]]),
     ligne("veille", "Mise en veille", "Le casque s'éteint si tu ne t'en sers pas.", [["0", "Jamais"], ...[1, 5, 10, 15, 30, 60].map((m) => [String(m), m === 60 ? "Après 1 heure" : `Après ${m} min`])]),
+    el("div", { className: "rangee" }, el("div", { className: "large" }, "Son du bouton micro", el("small", {}, "Deux notes qui descendent : micro coupé. Deux notes qui montent : micro rallumé.")), choix([["0", "Aucun"], ["1", "Doux"], ["2", "Normal"], ["3", "Fort"]], String(son.son_micro ?? 2), (v) => regler("son_micro", v), "Son du bouton micro")),
   ];
 }
 

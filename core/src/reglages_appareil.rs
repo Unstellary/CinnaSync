@@ -38,7 +38,7 @@ pub struct ReglagesAppareil {
 }
 
 /// Le son du casque, quand CinnaSync le pilote. `None` = ne pas y toucher.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct SonCasque {
     /// 0 coupée, 1 en marche, 2 transparence.
@@ -47,6 +47,14 @@ pub struct SonCasque {
     pub retour_voix: Option<u8>,
     /// En minutes, 0 = jamais.
     pub veille: Option<u8>,
+    /// Le petit son quand le micro se coupe ou se rallume : 0 aucun, 1 doux, 2 normal, 3 fort.
+    pub son_micro: u8,
+}
+
+impl Default for SonCasque {
+    fn default() -> Self {
+        SonCasque { bruit: None, retour_voix: None, veille: None, son_micro: 2 }
+    }
 }
 
 /// En JSON, une clé est toujours un texte, et serde ne la convertit pas à l'intérieur d'une

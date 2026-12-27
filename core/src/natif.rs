@@ -176,6 +176,11 @@ impl Engin for Casque {
         casque::couleurs(leds)
     }
     fn regler(&self, avant: Option<&ReglagesAppareil>, r: &ReglagesAppareil) -> Vec<Trame> {
+        crate::micro::regler_son(r.son.son_micro);
+        if avant.is_some_and(|a| a.son.son_micro != r.son.son_micro) {
+            // Pour l'entendre en le choisissant.
+            crate::micro::jouer(false);
+        }
         if avant.is_some_and(|a| a.son == r.son) { Vec::new() } else { casque::regler(&r.son) }
     }
     fn rendre(&self) -> Vec<Trame> {
@@ -185,7 +190,7 @@ impl Engin for Casque {
         Box::new(|d, s| match casque::lire_evenement(d) {
             Some(casque::Evenement::Batterie(b)) => drop(s.ordres.send(Ordre::Batterie(b))),
             Some(casque::Evenement::Presence(la)) => drop(s.ordres.send(Ordre::Presence(la))),
-            Some(casque::Evenement::Micro) => drop(crate::micro::basculer()),
+            Some(casque::Evenement::Micro) => crate::micro::appuyer(),
             None => {}
         })
     }
