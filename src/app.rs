@@ -144,7 +144,7 @@ fn ouvrir(target: &EventLoopWindowTarget<UserEvent>, context: &mut WebContext) -
     let (rgba, size) = icon::rgba(32);
     let window = WindowBuilder::new()
         .with_title("CinnaSync")
-        .with_inner_size(LogicalSize::new(1080.0, 860.0))
+        .with_inner_size(LogicalSize::new(1080.0, 895.0))
         .with_min_inner_size(LogicalSize::new(720.0, 560.0))
         .with_window_icon(tao::window::Icon::from_rgba(rgba, size, size).ok())
         .build(target)

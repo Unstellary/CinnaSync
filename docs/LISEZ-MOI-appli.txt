@@ -1,0 +1,14 @@
+CINNASYNC
+
+1. Mets le dossier CinnaSync où tu veux (par exemple dans Documents), avec ses deux fichiers ensemble.
+2. Laisse iCUE ouvert.
+3. Double-clique sur CinnaSync.exe.
+   Si Windows affiche un écran bleu : Informations complémentaires, puis Exécuter quand même.
+
+Fermer la fenêtre laisse CinnaSync près de l'horloge. Pour l'arrêter : clic droit sur l'icône, Quitter.
+
+Pour l'instant, CinnaSync montre les couleurs d'iCUE en direct. Il ne change rien sur ton matériel.
+
+Mises à jour : bouton en bas à droite de la fenêtre. Il faut un code GitHub, une seule fois par an.
+
+Usage personnel : ne donne pas ce dossier, il contient un fichier et des photos de Corsair.
