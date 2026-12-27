@@ -16,3 +16,5 @@ Le plugin Stream Deck (`streamdeck/`) embarque le SDK d'Elgato ([@elgato/streamd
 Le SDK iCUE (`iCUESDK.x64_2019.dll`, version 4.0.84) appartient à Corsair. Il n'est **pas** dans ce dépôt.
 
 Corsair et iCUE sont des marques de Corsair Gaming, Inc. Ce projet n'est ni affilié à Corsair, ni approuvé par Corsair.
+
+Les images des touches sont dessinées par [resvg](https://github.com/linebender/resvg) (Apache-2.0 ou MIT) et [jpeg-encoder](https://github.com/vstroebel/jpeg-encoder) (MIT ou Apache-2.0, et IJG).

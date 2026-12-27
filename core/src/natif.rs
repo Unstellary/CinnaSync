@@ -525,6 +525,10 @@ impl Drop for Ouvert {
 }
 
 pub fn icue_ouvert() -> bool {
+    programme_ouvert("icue.exe")
+}
+
+pub fn programme_ouvert(nom: &str) -> bool {
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
     unsafe {
@@ -538,7 +542,7 @@ pub fn icue_ouvert() -> bool {
         let mut vu = false;
         while encore && !vu {
             let fin = p.szExeFile.iter().position(|c| *c == 0).unwrap_or(p.szExeFile.len());
-            vu = String::from_utf16_lossy(&p.szExeFile[..fin]).eq_ignore_ascii_case("icue.exe");
+            vu = String::from_utf16_lossy(&p.szExeFile[..fin]).eq_ignore_ascii_case(nom);
             encore = Process32NextW(h, &mut p) != 0;
         }
         CloseHandle(h);

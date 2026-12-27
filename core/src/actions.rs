@@ -72,7 +72,7 @@ impl Boutons {
     }
 
     /// `masque` : un bit par bouton enfoncé.
-    pub fn changer(&mut self, masque: u32) {
+    pub fn changer(&mut self, masque: u64) {
         for i in 0..self.actions.len() {
             match (masque & (1 << i) != 0, self.enfonces[i].is_some()) {
                 (true, false) => {
@@ -113,6 +113,7 @@ impl Boutons {
             Action::VitesseSuivante => s.commande(Commande::PalierDpiSuivant),
             Action::Precision => s.precision(true),
             Action::AmbianceSuivante => s.commande(Commande::AmbianceSuivante),
+            Action::Ambiance { id } => s.commande(Commande::Ambiance { id: id.clone() }),
             Action::Lumieres => s.commande(Commande::Lumieres { allumees: None }),
             Action::LuminositePlus => s.commande(Commande::LuminositeEcart { ecart: 10 }),
             Action::LuminositeMoins => s.commande(Commande::LuminositeEcart { ecart: -10 }),

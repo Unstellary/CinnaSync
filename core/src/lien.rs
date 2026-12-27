@@ -1,13 +1,14 @@
 //! Le fil avec la clé de la souris : envoyer une trame et lire sa réponse, avec délai.
 //!
-//! C'est le seul endroit qui ouvre un appareil en écriture, et il n'ouvre **que** la clé
-//! SLIPSTREAM v2 (1B1C:2B1B), sur son interface de commande. Le hub ne passe jamais ici.
+//! C'est le seul endroit qui ouvre un appareil en écriture, et il n'ouvre **que** ceux de
+//! `PERMIS` et les Stream Deck connus. Le hub ne passe jamais ici.
 
 use crate::hid::{self, Interface};
 use crate::souris::Trame;
+use crate::streamdeck;
 use std::time::Instant;
 use std::ptr::{null, null_mut};
-use windows_sys::Win32::Devices::HumanInterfaceDevice::HidD_FlushQueue;
+use windows_sys::Win32::Devices::HumanInterfaceDevice::{HidD_FlushQueue, HidD_SetFeature};
 use windows_sys::Win32::Foundation::{
     CloseHandle, GetLastError, ERROR_ACCESS_DENIED, ERROR_IO_PENDING, ERROR_SHARING_VIOLATION, GENERIC_READ, GENERIC_WRITE, HANDLE,
     INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
@@ -40,6 +41,7 @@ pub struct Hid {
     evenement: HANDLE,
     entree: usize,
     sortie: usize,
+    fonction: usize,
     /// Ses réponses reprennent la demande : on peut écarter celle d'avant.
     reconnait: bool,
 }
@@ -64,7 +66,8 @@ pub fn trouver_cle() -> Result<(Interface, Interface), String> {
 impl Hid {
     pub fn ouvrir(i: &Interface, ecrire: bool) -> Result<Hid, String> {
         let r = i.rapports.as_ref().ok_or("interface illisible")?;
-        if i.vid != hid::VID_CORSAIR || !PERMIS.contains(&i.pid) {
+        let connu = (i.vid == hid::VID_CORSAIR && PERMIS.contains(&i.pid)) || streamdeck::modele(i.vid, i.pid).is_some();
+        if !connu {
             return Err("CinnaSync ne connaît pas cet appareil.".into());
         }
         let chemin: Vec<u16> = i.chemin.encode_utf16().chain(std::iter::once(0)).collect();
@@ -73,12 +76,12 @@ impl Hid {
             let h = CreateFileW(chemin.as_ptr(), acces, FILE_SHARE_READ | FILE_SHARE_WRITE, null(), OPEN_EXISTING, FILE_FLAG_OVERLAPPED, null_mut());
             if h == INVALID_HANDLE_VALUE {
                 return Err(match GetLastError() {
-                    ERROR_ACCESS_DENIED | ERROR_SHARING_VIOLATION => if i.pid == hid::PID_CLE { "Un autre programme utilise la souris : ferme l'onglet du Web Hub de Corsair." } else { "Un autre programme utilise cet appareil : ferme iCUE et le Web Hub de Corsair." }.into(),
+                    ERROR_ACCESS_DENIED | ERROR_SHARING_VIOLATION => if i.vid == streamdeck::VID_ELGATO { "Un autre programme utilise le Stream Deck." } else if i.pid == hid::PID_CLE { "Un autre programme utilise la souris : ferme l'onglet du Web Hub de Corsair." } else { "Un autre programme utilise cet appareil : ferme iCUE et le Web Hub de Corsair." }.into(),
                     e => format!("Windows refuse l'accès à l'appareil (erreur {e})."),
                 });
             }
             let evenement = CreateEventW(null(), 1, 0, null());
-            Ok(Hid { h, evenement, entree: r.entree as usize, sortie: r.sortie as usize, reconnait: i.pid == hid::PID_CLE })
+            Ok(Hid { h, evenement, entree: r.entree as usize, sortie: r.sortie as usize, fonction: r.fonction as usize, reconnait: i.pid == hid::PID_CLE })
         }
     }
 
@@ -119,6 +122,23 @@ impl Hid {
     fn ecrire(&mut self, octets: &[u8]) -> Result<(), Panne> {
         let (h, p, l) = (self.h, octets.as_ptr(), octets.len() as u32);
         unsafe { self.attendre(DELAI_ECRITURE, |o| WriteFile(h, p, l, null_mut(), o)).map(|_| ()) }
+    }
+}
+
+/// Un Stream Deck : il ne répond pas aux envois, et parle quand on l'appuie.
+impl crate::deck::Tuyau for Hid {
+    fn lire(&mut self, delai: u32) -> Result<Vec<u8>, Panne> {
+        Hid::lire(self, delai)
+    }
+    fn image(&mut self, morceau: &[u8]) -> Result<(), Panne> {
+        self.ecrire(morceau)
+    }
+    fn regler(&mut self, rapport: &[u8]) -> Result<(), Panne> {
+        // Windows veut la taille annoncée par l'appareil.
+        let mut rapport = rapport.to_vec();
+        rapport.resize(self.fonction.max(rapport.len()), 0);
+        let ok = unsafe { HidD_SetFeature(self.h, rapport.as_ptr().cast(), rapport.len() as u32) };
+        if ok { Ok(()) } else { Err(Panne::Perdu(format!("Le Stream Deck refuse un réglage (erreur {}).", unsafe { GetLastError() }))) }
     }
 }
 

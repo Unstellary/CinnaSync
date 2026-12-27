@@ -86,6 +86,20 @@ pub fn inventaire() -> Result<Inventaire, String> {
     Ok(Inventaire { total: chemins.len(), corsair })
 }
 
+/// Les appareils d'Elgato. Sans rien ouvrir s'il n'y en a pas : peut se demander souvent.
+pub fn elgato() -> Result<Vec<Interface>, String> {
+    let vid_elgato = crate::streamdeck::VID_ELGATO;
+    let v = chemins_hid(CM_GET_DEVICE_INTERFACE_LIST_PRESENT)?;
+    Ok(v.into_iter()
+        .filter_map(|chemin| {
+            let (vid, pid) = vid_pid(&chemin).filter(|(v, _)| *v == vid_elgato)?;
+            let mut i = Interface { vid, pid, ..Interface::default() };
+            lire_description(&chemin, &mut i);
+            Some(Interface { chemin, ..i })
+        })
+        .collect())
+}
+
 fn decrire(chemin: &str) -> Option<Interface> {
     let (vid, pid) = vid_pid(chemin)?;
     if vid != VID_CORSAIR {

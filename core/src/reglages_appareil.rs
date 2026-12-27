@@ -51,7 +51,7 @@ pub struct SonCasque {
 
 /// En JSON, une clé est toujours un texte, et serde ne la convertit pas à l'intérieur d'une
 /// commande.
-fn par_numero<'de, D: Deserializer<'de>, K: Ord + std::str::FromStr, V: Deserialize<'de>>(d: D) -> Result<BTreeMap<K, V>, D::Error> {
+pub fn par_numero<'de, D: Deserializer<'de>, K: Ord + std::str::FromStr, V: Deserialize<'de>>(d: D) -> Result<BTreeMap<K, V>, D::Error> {
     let m = BTreeMap::<String, V>::deserialize(d)?;
     m.into_iter().map(|(k, v)| k.parse().map(|k| (k, v)).map_err(|_| serde::de::Error::custom(format!("numéro attendu : {k}")))).collect()
 }

@@ -59,6 +59,7 @@ fn main() {
     std::panic::set_hook(Box::new(move |p| {
         cinnasync_core::pilote::rendre_en_urgence();
         cinnasync_core::natif::rendre_en_urgence();
+        cinnasync_core::deck::rendre_en_urgence();
         log::error!("Plantage : {p}");
         habituel(p);
     }));

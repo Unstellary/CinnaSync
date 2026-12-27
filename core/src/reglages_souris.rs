@@ -80,6 +80,7 @@ pub enum Action {
     /// Vitesse lente tant que le bouton est appuyé.
     Precision,
     AmbianceSuivante,
+    Ambiance { id: String },
     Lumieres,
     LuminositePlus,
     LuminositeMoins,
@@ -158,6 +159,7 @@ pub fn verifier_action(a: &Action) -> Result<(), String> {
     match a {
         Action::Touches { touches, .. } => verifier_touches(touches),
         Action::Ouvrir { cible } if cible.trim().is_empty() || cible.len() > 1000 => Err("Indique le programme, le dossier ou le site à ouvrir.".into()),
+        Action::Ambiance { id } if crate::ambiances::trouver(id).is_none() => Err("Cette ambiance n'existe pas.".into()),
         Action::Texte { texte } => verifier_texte(texte),
         Action::Macro { etapes, .. } => {
             if etapes.is_empty() || etapes.len() > MAX_ETAPES {

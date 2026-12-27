@@ -7,8 +7,10 @@
 use crate::ambiances::{self, Ambiance, Animation, COULEUR_FIXE, SUIVRE_ICUE};
 use crate::appareil::{Appareil, Genre, Pilotage, Source, Suivi};
 use crate::couleur::{moyenne, repartir, Rgb};
+use crate::deck::{Deck, VueDeck};
 use crate::reglages_appareil::{Lumiere, ReglagesAppareil, Son, VueSon};
 use crate::reglages_souris::{Palier, ReglagesSouris, Zone, NOMS_BOUTONS};
+use crate::streamdeck::ReglagesDeck;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::mem::{discriminant, Discriminant};
@@ -59,6 +61,10 @@ pub enum Commande {
     ReglerSon { id: String, son: Son, valeur: i32 },
     /// `true` : CinnaSync parle lui-même au clavier et au casque. iCUE doit être fermé.
     SansIcue { actif: bool },
+    /// `true` : CinnaSync s'occupe du Stream Deck. L'appli d'Elgato doit être fermée.
+    PiloterStreamDeck { actif: bool },
+    /// Toutes ses touches d'un coup. `pilote` n'est pas pris en compte ici.
+    ReglerStreamDeck { reglages: Box<ReglagesDeck> },
     /// Thème clair ou sombre. « Annuler » n'y touche pas.
     Theme { clair: bool },
     Annuler,
@@ -81,6 +87,7 @@ pub struct Reglages {
     pub clair: bool,
     /// Par modèle : iCUE peut changer l'identifiant d'un appareil.
     pub appareils: BTreeMap<String, ReglagesAppareil>,
+    pub stream_deck: ReglagesDeck,
 }
 
 impl Default for Reglages {
@@ -97,6 +104,7 @@ impl Default for Reglages {
             sans_icue: false,
             clair: false,
             appareils: BTreeMap::new(),
+            stream_deck: ReglagesDeck::default(),
         }
     }
 }
@@ -160,6 +168,7 @@ pub struct Etat {
     pub sources: Vec<VueSource>,
     pub noms_boutons: &'static [&'static str],
     pub appareils: Vec<VueAppareil>,
+    pub stream_deck: VueDeck,
     /// Un problème à montrer, avec ce qu'il faut faire.
     pub message: Option<String>,
 }
@@ -174,10 +183,11 @@ pub struct Coeur {
     appareils: Vec<Box<dyn Appareil>>,
     source: Box<dyn Source>,
     animation: Animation,
+    deck: Deck,
 }
 
 impl Coeur {
-    pub fn nouveau(demo: bool, reglages: Reglages, appareils: Vec<Box<dyn Appareil>>, mut source: Box<dyn Source>) -> Coeur {
+    pub fn nouveau(demo: bool, reglages: Reglages, appareils: Vec<Box<dyn Appareil>>, mut source: Box<dyn Source>, deck: Deck) -> Coeur {
         let reglages = assainir(reglages);
         let mut appareils = appareils;
         for a in &mut appareils {
@@ -194,11 +204,12 @@ impl Coeur {
             appareils,
             source,
             animation: Animation::nouvelle(),
+            deck,
         }
     }
 
     pub fn demo(reglages: Reglages) -> Coeur {
-        Coeur::nouveau(true, reglages, vec![crate::demo::souris()], Box::new(crate::demo::FauxIcue::nouveau()))
+        Coeur::nouveau(true, reglages, vec![crate::demo::souris()], Box::new(crate::demo::FauxIcue::nouveau()), Deck::demo())
     }
 
     /// Le vrai matériel : iCUE en lecture seule, depuis la DLL de `dossier`, et la souris.
@@ -206,8 +217,9 @@ impl Coeur {
     pub fn direct(reglages: Reglages, dossier: PathBuf, commandes: Sender<Commande>, journal: PathBuf) -> Coeur {
         let reglages = assainir(reglages);
         let source = Mixte { dossier, commandes: commandes.clone(), journaux: journal.with_file_name(""), source: None, natif: false };
+        let deck = Deck::demarrer(commandes.clone());
         let souris = crate::pilote::PiloteSouris::demarrer(&reglages.souris, reglages.palier_dpi, commandes, journal);
-        Coeur::nouveau(false, reglages, vec![Box::new(souris)], Box::new(source))
+        Coeur::nouveau(false, reglages, vec![Box::new(souris)], Box::new(source), deck)
     }
 
     pub fn reglages(&self) -> &Reglages {
@@ -219,7 +231,7 @@ impl Coeur {
         let mut r = self.reglages.clone();
         let glissement = matches!(
             commande,
-            Commande::Luminosite { .. } | Commande::LuminositeEcart { .. } | Commande::CouleurFixe { .. } | Commande::ReglerSouris { .. } | Commande::ReglerAppareil { .. }
+            Commande::Luminosite { .. } | Commande::LuminositeEcart { .. } | Commande::CouleurFixe { .. } | Commande::ReglerSouris { .. } | Commande::ReglerAppareil { .. } | Commande::ReglerStreamDeck { .. }
         )
         .then(|| discriminant(&commande));
         match commande {
@@ -294,6 +306,11 @@ impl Coeur {
                 }
             }
             Commande::PiloterSouris { actif } => r.souris.pilotee = actif,
+            Commande::PiloterStreamDeck { actif } => r.stream_deck.pilote = actif,
+            Commande::ReglerStreamDeck { reglages } => {
+                reglages.verifier()?;
+                r.stream_deck = ReglagesDeck { pilote: r.stream_deck.pilote, ..*reglages };
+            }
             Commande::ReglerSouris { souris } => {
                 souris.verifier()?;
                 r.souris = ReglagesSouris { pilotee: r.souris.pilotee, ..*souris };
@@ -358,6 +375,8 @@ impl Coeur {
         // Les couleurs d'iCUE ne sont lues en arrière-plan que si la souris les suit.
         let mut suivis = self.source.appareils(souris && self.reglages.ambiance == SUIVRE_ICUE).unwrap_or_default();
         let peint = self.peindre(&mut suivis);
+        // La batterie ou la souris ont pu changer depuis la dernière commande.
+        self.deck.montrer(&self.reglages.stream_deck, &self.resumer());
         for i in (0..self.appareils.len()).filter(|i| pilote(&*self.appareils[*i])).collect::<Vec<_>>() {
             let leds = self.image(i, &suivis);
             let _ = self.appareils[i].afficher(&leds);
@@ -412,6 +431,7 @@ impl Coeur {
     pub fn veille_du_pc(&mut self, dort: bool) {
         self.appareils.iter_mut().for_each(|a| a.veille_du_pc(dort));
         self.source.veille_du_pc(dort);
+        self.deck.veille_du_pc(dort);
     }
 
     /// Les couleurs d'un appareil à cet instant.
@@ -460,6 +480,7 @@ impl Coeur {
     }
 
     fn etat(&mut self) -> Etat {
+        self.deck.montrer(&self.reglages.stream_deck, &self.resumer());
         let mut message = None;
         let mut suivis = self.source.appareils(true).unwrap_or_else(|e| {
             message = Some(e);
@@ -503,6 +524,7 @@ impl Coeur {
             sources,
             noms_boutons: &NOMS_BOUTONS,
             appareils,
+            stream_deck: self.deck.vue(),
             message,
             reglages: self.reglages.clone(),
         }
@@ -631,6 +653,9 @@ fn assainir(mut r: Reglages) -> Reglages {
         r.souris = ReglagesSouris { pilotee: r.souris.pilotee, ..defaut.souris };
     }
     r.appareils.retain(|_, a| a.verifier().is_ok());
+    if r.stream_deck.verifier().is_err() {
+        r.stream_deck = ReglagesDeck { pilote: r.stream_deck.pilote, ..Default::default() };
+    }
     if r.palier_dpi >= r.souris.paliers.len() {
         r.palier_dpi = defaut.palier_dpi.min(r.souris.paliers.len() - 1);
     }
@@ -659,6 +684,8 @@ mod tests {
             r#"{"commande":"suivre-icue","actif":true}"#,
             r#"{"commande":"source-icue","id":"clavier"}"#,
             r#"{"commande":"lumieres","allumees":false}"#,
+            r#"{"commande":"piloter-stream-deck","actif":true}"#,
+            r#"{"commande":"regler-stream-deck","reglages":{"luminosite":40,"touches":{"3":{"action":{"type":"ambiance","id":"violet"},"titre":"Nuit"}}}}"#,
             r#"{"commande":"lumieres"}"#,
             r#"{"commande":"luminosite","valeur":60}"#,
             r#"{"commande":"luminosite-ecart","ecart":-10}"#,
@@ -755,7 +782,7 @@ mod tests {
     #[test]
     fn en_suivant_icue_ses_appareils_gardent_leurs_couleurs() {
         let source = SourceEssai(Ok(vec![suivi("clavier", Rgb(255, 0, 0)), suivi("ram", Rgb(0, 0, 255))]));
-        let mut c = Coeur::nouveau(false, Reglages::default(), vec![Box::new(SourisEssai)], Box::new(source));
+        let mut c = Coeur::nouveau(false, Reglages::default(), vec![Box::new(SourisEssai)], Box::new(source), Deck::demo());
         let e = c.executer(Commande::Etat).unwrap();
         assert_eq!(e.appareils.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(), ["souris", "clavier", "ram"]);
         assert_eq!((e.reglages.source.as_str(), e.appareils[0].couleur), ("clavier", Rgb(255, 0, 0)));
@@ -768,7 +795,7 @@ mod tests {
     #[test]
     fn icue_ferme_garde_la_source_et_dit_quoi_faire() {
         let r = Reglages { source: "ram".into(), ..Reglages::default() };
-        let mut c = Coeur::nouveau(false, r, vec![Box::new(SourisEssai)], Box::new(SourceEssai(Err("ouvre iCUE".into()))));
+        let mut c = Coeur::nouveau(false, r, vec![Box::new(SourisEssai)], Box::new(SourceEssai(Err("ouvre iCUE".into()))), Deck::demo());
         let e = c.executer(Commande::Etat).unwrap();
         assert_eq!((e.message.as_deref(), e.reglages.source.as_str(), e.appareils.len()), (Some("ouvre iCUE"), "ram", 1));
     }

@@ -112,6 +112,10 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
 .liste button.touche { background: var(--accent); color: #fff; transition: none; }
 .liste small { display: block; color: var(--doux); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .liste .touche small { color: #fff; }
 .editeur { position: sticky; top: 0; border: 1px solid var(--trait); border-radius: 12px; padding: 14px 16px; background: var(--carte); }
+#sd-grille { display: grid; gap: 10px; background: #0a090f; border: 1px solid var(--trait); border-radius: 18px; padding: 16px; margin: 12px 0; width: fit-content; max-width: 100%; }
+#sd-grille button { padding: 0; border: 2px solid transparent; border-radius: 14px; background: none; overflow: hidden; aspect-ratio: 1; max-width: 92px; } #sd-grille svg { display: block; width: 100%; height: auto; }
+#sd-grille button[aria-pressed=true] { border-color: var(--accent); } #sd-grille button.appuyee { transform: scale(.93); }
+#sd-elgato { margin-top: 24px; } #sd-elgato summary { cursor: pointer; color: var(--doux); }
 .editeur > select, .editeur > .champ { width: 100%; margin-top: 10px; }
 .capture { display: block; width: 100%; margin-top: 10px; padding: 16px 10px; border: 1px dashed var(--survol); border-radius: 10px; background: var(--carte-2); text-align: center; }
 .capture.ecoute { border: 1px solid var(--accent); background: var(--carte-2); }
@@ -180,15 +184,24 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
     </div>
   </div>
   <div class="page" id="p-stream-deck" hidden>
-    <section><p id="sd-etat" role="status"></p><button class="bouton fort" id="sd-installer" style="margin-top:12px">Installer dans Stream Deck</button></section>
-    <section id="sd-aide">
-      <h3>Comment faire</h3>
-      <ol>
-        <li>Clique sur le bouton au-dessus : l'appli Stream Deck s'ouvre et demande si tu veux installer CinnaSync. Dis oui.</li>
-        <li>Dans l'appli Stream Deck, cherche <b>CinnaSync</b> dans la liste à droite.</li>
-        <li>Glisse ce que tu veux sur une touche ou une molette.</li>
-      </ol>
-    </section>
+    <div class="carte" id="sd-carte"><div><b id="sd-titre"></b><p id="sd-texte" role="status"></p></div><button class="bouton" id="sd-bouton"></button></div>
+    <div id="sd-natif" style="margin-top:12px" hidden>
+      <div class="rangee"><div class="large">Luminosité des touches</div><input type="range" id="sd-lum" min="5" max="100" step="5" style="width:180px" aria-label="Luminosité des touches"><span id="sd-lum-valeur" style="width:46px;text-align:right"></span></div>
+      <div id="sd-grille"></div>
+      <div class="editeur" id="sd-editeur"></div>
+    </div>
+    <details id="sd-elgato">
+      <summary>Je préfère garder l'appli d'Elgato</summary>
+      <section><p>CinnaSync peut aussi ajouter ses touches dans l'appli Stream Deck.</p><p id="sd-etat" role="status"></p><button class="bouton" id="sd-installer" style="margin-top:12px">Installer dans Stream Deck</button></section>
+      <section id="sd-aide">
+        <h3>Comment faire</h3>
+        <ol>
+          <li>Clique sur le bouton au-dessus : l'appli Stream Deck s'ouvre et demande si tu veux installer CinnaSync. Dis oui.</li>
+          <li>Dans l'appli Stream Deck, cherche <b>CinnaSync</b> dans la liste à droite.</li>
+          <li>Glisse ce que tu veux sur une touche ou une molette.</li>
+        </ol>
+      </section>
+    </details>
   </div>
   <div class="page" id="p-reglages" hidden>
     <section>
@@ -462,6 +475,7 @@ function afficher(e) {
   for (const b of document.querySelectorAll("[data-clair]")) b.setAttribute("aria-pressed", b.dataset.clair === String(r.clair));
   $("sans-icue").setAttribute("aria-checked", r.sans_icue);
   remplirMenu(e);
+  if (page === "stream-deck") remplirDeck(e);
   $("mode").textContent = e.demo ? "Démo : faux appareils" : "";
   $("annuler").disabled = !e.peut_annuler;
   if (!glisse) $("luminosite").value = r.luminosite;
@@ -665,7 +679,7 @@ addEventListener("blur", arreterCapture);
 
 const TYPES = [
   ["normal", "Son rôle normal"], ["rien", "Ne rien faire"], ["touches", "Touche ou raccourci clavier"], ["clic", "Clic de souris"], ["media", "Musique et son"],
-  ["cinna", "Vitesse et lumières"], ["ouvrir", "Ouvrir un programme ou un site"], ["texte", "Écrire un texte"], ["macro", "Macro (plusieurs actions)"],
+  ["cinna", "Vitesse et lumières"], ["ambiance", "Une ambiance précise"], ["ouvrir", "Ouvrir un programme ou un site"], ["texte", "Écrire un texte"], ["macro", "Macro (plusieurs actions)"],
 ];
 const MEDIAS = [["lecture-pause", "Lecture / pause"], ["suivant", "Morceau suivant"], ["precedent", "Morceau précédent"], ["stop", "Arrêter"], ["muet", "Couper le son"], ["volume-plus", "Monter le son"], ["volume-moins", "Baisser le son"]];
 const CLICS = [["gauche", "Clic gauche"], ["droit", "Clic droit"], ["milieu", "Clic molette"], ["double", "Double-clic"], ["avancer", "Page suivante"], ["reculer", "Page précédente"]];
@@ -678,6 +692,7 @@ function resume(a, i, souris) {
     case "touches": return a.nom;
     case "media": return dans(MEDIAS, a.media);
     case "clic": return dans(CLICS, a.clic);
+    case "ambiance": return "Ambiance " + ((etat.ambiances.find((x) => x.id === a.id) || {}).nom || "inconnue");
     case "ouvrir": return "Ouvre " + a.cible;
     case "texte": return "Écrit « " + a.texte + " »";
     case "macro": return `Macro, ${a.etapes.length} étape${a.etapes.length > 1 ? "s" : ""}`;
@@ -693,20 +708,21 @@ function panneauTouches(r, a) {
   return choixActions(a.natif ? "Choisis une touche, puis ce qu'elle doit faire." : "Choisis une touche, puis ce qu'elle doit faire. Si elle a déjà un rôle dans iCUE, enlève-le là-bas : sinon les deux se feront en même temps.",
     a.touches_g.map((n) => "G" + n), actions, (i, action) => reglerAppareil(a, (r) => { if (action.type === "normal") delete r.touches_g[a.touches_g[i]]; else r.touches_g[a.touches_g[i]] = action; }), false);
 }
+// Les rôles complets dès qu'on les choisit, et ceux qui attendent une précision.
+const DEPART = { normal: { type: "normal" }, rien: { type: "rien" }, clic: { type: "clic", clic: "double" }, media: { type: "media", media: "lecture-pause" }, cinna: { type: "precision" }, ambiance: { type: "ambiance", id: "violet" } };
+const VIDES = { touches: { type: "touches", touches: [], nom: "" }, ouvrir: { type: "ouvrir", cible: "" }, texte: { type: "texte", texte: "" }, macro: { type: "macro", etapes: [], repeter: false } };
+const familleDe = (a) => (CINNA.some(([id]) => id === a.type) ? "cinna" : a.type);
 function choixActions(aide, noms, actions, changer, souris) {
   const i = Math.min(boutonChoisi, noms.length - 1), a = brouillon || actions[i];
   const envoyer = (action) => { brouillon = null; vuPanneau = ""; return changer(i, action); };
   // Un rôle qui a encore besoin d'une précision reste un brouillon : rien n'est envoyé.
   const garder = (action) => { brouillon = action; vuPanneau = ""; remplirFiche(); };
-  const famille = CINNA.some(([id]) => id === a.type) ? "cinna" : a.type;
-  const depart = { normal: { type: "normal" }, rien: { type: "rien" }, clic: { type: "clic", clic: "double" }, media: { type: "media", media: "lecture-pause" }, cinna: { type: "precision" } };
-  const vides = { touches: { type: "touches", touches: [], nom: "" }, ouvrir: { type: "ouvrir", cible: "" }, texte: { type: "texte", texte: "" }, macro: { type: "macro", etapes: [], repeter: false } };
   return [
     el("p", {}, aide),
     el("div", { className: "deux" },
       el("div", { className: "liste" }, ...noms.map((nom, n) => { const b = el("button", { disabled: souris && n === 0, "aria-pressed": n === i, onclick: () => { boutonChoisi = n; brouillon = null; remplirFiche(); } }, nom, el("small", {}, souris && n === 0 ? "Toujours normal, pour ne jamais être bloqué" : resume(actions[n], n, souris))); b.dataset.i = n; return b; })),
       el("div", { className: "editeur" }, el("h3", {}, noms[i]),
-        choix(souris ? TYPES : TYPES.filter(([t]) => t !== "rien").map(([t, n]) => [t, t === "normal" ? "Rien de plus" : n]), famille, (t) => (depart[t] ? envoyer(depart[t]) : garder(vides[t])), "Ce que fait ce bouton"),
+        choix(souris ? TYPES : TYPES.filter(([t]) => t !== "rien").map(([t, n]) => [t, t === "normal" ? "Rien de plus" : n]), familleDe(a), (t) => (DEPART[t] ? envoyer(DEPART[t]) : garder(VIDES[t])), "Ce que fait ce bouton"),
         ...editeur(a, i, envoyer, garder, souris))),
   ];
 }
@@ -715,6 +731,7 @@ function editeur(a, i, envoyer, garder, souris) {
   switch (a.type) {
     case "normal": return [el("p", {}, !souris ? "CinnaSync n'ajoute rien à cette touche." : NORMAUX[i] ? NORMAUX[i] + "." : "Le bouton fait ce pour quoi il est prévu.")];
     case "rien": return [el("p", {}, "Le bouton est coupé.")];
+    case "ambiance": return [choix(etat.ambiances.filter((x) => x.id === a.id || x.id !== "suivre-icue" || !etat.reglages.sans_icue).map((x) => [x.id, x.nom]), a.id, (id) => envoyer({ type: "ambiance", id }), "Quelle ambiance")];
     case "clic": return [choix(CLICS, a.clic, (clic) => envoyer({ type: "clic", clic }), "Quel clic")];
     case "media": return [choix(MEDIAS, a.media, (media) => envoyer({ type: "media", media }), "Quelle action")];
     case "ouvrir": return [texte("input", "cible", "Exemple : youtube.com ou C:\\Jeux\\jeu.exe"), el("p", {}, "Colle l'adresse du site, ou le chemin du programme ou du dossier.")];
@@ -966,6 +983,58 @@ setInterval(() => { if (!document.hidden && !$("ram").hidden) parlerRam("etat");
 parlerRam("etat");
 
 // ---------------------------------------------------------------- Stream Deck
+let toucheChoisie = 0, brouillonDeck = null, deckVu = "", grilleVue = "", sdGlisse = false;
+function reglerDeck(f) {
+  const reglages = structuredClone(etat.reglages.stream_deck);
+  f(reglages);
+  return commander({ commande: "regler-stream-deck", reglages });
+}
+const DECK = {
+  absent: ["Aucun Stream Deck", "Branche-le en USB : il apparaît ici tout seul."],
+  pret: ["", "CinnaSync peut s'en occuper directement. Ferme d'abord l'appli Stream Deck d'Elgato."],
+  connecte: ["", "Clique sur une touche pour choisir ce qu'elle fait."],
+  probleme: ["", ""],
+};
+function remplirDeck(e) {
+  const d = e.stream_deck, r = e.reglages.stream_deck, [titre, texte] = DECK[d.situation];
+  $("sd-titre").textContent = titre || d.nom || "Stream Deck";
+  $("sd-texte").textContent = d.message || texte;
+  $("sd-bouton").hidden = d.situation === "absent" && !r.pilote;
+  $("sd-bouton").textContent = r.pilote ? "Ne plus l'utiliser" : "Utiliser avec CinnaSync";
+  $("sd-bouton").classList.toggle("fort", !r.pilote);
+  $("sd-natif").hidden = !r.pilote || !d.dessins.length;
+  if ($("sd-natif").hidden) return;
+  if (!sdGlisse) $("sd-lum").value = r.luminosite;
+  $("sd-lum-valeur").textContent = $("sd-lum").value + " %";
+  $("sd-lum").style.setProperty("--v", $("sd-lum").value + "%");
+  const g = $("sd-grille"), forme = d.colonnes + "x" + d.lignes;
+  if (grilleVue !== forme) {
+    grilleVue = forme; toucheChoisie = Math.min(toucheChoisie, d.dessins.length - 1);
+    g.style.gridTemplateColumns = `repeat(${d.colonnes}, minmax(0, 92px))`;
+    g.replaceChildren(...d.dessins.map((_, i) => el("button", { onclick: () => { toucheChoisie = i; brouillonDeck = null; remplirDeck(etat); } })));
+  }
+  d.dessins.forEach((svg, i) => {
+    const b = g.children[i], t = r.touches[i];
+    if (b.vu !== svg) { b.vu = svg; b.innerHTML = svg; }
+    b.setAttribute("aria-pressed", i === toucheChoisie);
+    b.setAttribute("aria-label", `Touche ${i + 1} : ` + (t ? t.titre || resume(t.action, i, false) : "vide"));
+    b.classList.toggle("appuyee", Math.floor(d.appuis / 2 ** i) % 2 === 1);
+  });
+  const cle = JSON.stringify([toucheChoisie, brouillonDeck, r.touches[toucheChoisie], e.reglages.sans_icue]);
+  if (cle === deckVu || capture) return;
+  deckVu = cle;
+  const i = toucheChoisie, t = r.touches[i] || { action: { type: "normal" }, titre: "" }, a = brouillonDeck || t.action;
+  const envoyer = (action) => { brouillonDeck = null; return reglerDeck((r) => { if (action.type === "normal") delete r.touches[i]; else r.touches[i] = { action, titre: t.titre || "" }; }); };
+  const garder = (action) => { brouillonDeck = action; remplirDeck(etat); };
+  $("sd-editeur").replaceChildren(el("h3", {}, "Touche " + (i + 1)),
+    choix(TYPES.filter(([t]) => t !== "rien").map(([t, n]) => [t, t === "normal" ? "Vide" : n]), familleDe(a), (t) => (DEPART[t] ? envoyer(DEPART[t]) : garder(VIDES[t])), "Ce que fait cette touche"),
+    ...(a.type === "normal" ? [] : editeur(a, i, envoyer, garder, false)),
+    ...(brouillonDeck || !r.touches[i] ? [] : [el("input", { className: "champ", value: t.titre || "", maxLength: 24, placeholder: "Nom affiché (facultatif)", "aria-label": "Nom affiché", spellcheck: false, onchange: (ev) => reglerDeck((r) => { r.touches[i].titre = ev.target.value.trim(); }) })]));
+}
+$("sd-bouton").onclick = () => { brouillonDeck = null; commander({ commande: "piloter-stream-deck", actif: !etat.reglages.stream_deck.pilote }); };
+$("sd-lum").oninput = () => { sdGlisse = true; $("sd-lum-valeur").textContent = $("sd-lum").value + " %"; $("sd-lum").style.setProperty("--v", $("sd-lum").value + "%"); reglerDeck((r) => { r.luminosite = +$("sd-lum").value; }); };
+$("sd-lum").onchange = () => { sdGlisse = false; };
+
 let sdErreur = 0;
 async function streamDeck(action) {
   try {

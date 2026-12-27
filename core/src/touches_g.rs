@@ -40,7 +40,7 @@ pub fn demarrer(commandes: Sender<Commande>) -> Sender<Message> {
                     });
                     let bit = 1 << (n - 1);
                     *masque = if appuyee { *masque | bit } else { *masque & !bit };
-                    boutons.changer(*masque);
+                    boutons.changer((*masque).into());
                 }
                 Message::Touche(..) => {}
                 Message::Actions(a) => {
