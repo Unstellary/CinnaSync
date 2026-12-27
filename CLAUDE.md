@@ -16,7 +16,7 @@ Le détail (étapes, protocole, interface, Stream Deck) est dans **CAHIER-DES-CH
 - Interface en français, sobre et violette, thème sombre ou clair, une page par catégorie.
 - Légère : Luc joue avec. Rien de lourd en fond, l'interface libère sa mémoire quand on la ferme.
 - Mise à jour par GitHub (demande de Luc du 27/12/2026) : `src/maj.rs` est le **seul** accès réseau permis. Aucun port ouvert, aucune télémétrie.
-- Tourne sans droits administrateur. **Seule exception, acceptée par Luc le 27/12/2026 : la RAM**, par une copie de l'appli lancée avec `--ram`, après un clic et l'accord de Windows.
+- Tourne sans droits administrateur. **Seule exception, acceptée par Luc le 27/12/2026 : la RAM**, par une copie de l'appli lancée avec `--ram`, après un clic et l'accord de Windows. Luc a aussi accepté (27/12/2026, son PC gamer seulement) une tâche planifiée et une copie dans Program Files, posées par l'interrupteur « L'allumer toute seule » (`src/tache.rs`). Cette copie ne fait que la RAM et n'est jamais remplacée sans l'accord de Windows. Ne pas poser la tâche sur la S30.
 - Licence : le code vient de projets **GPL-3.0**. Garder les licences et les auteurs d'origine. Usage perso : rien à publier. Si l'appli est donnée ou publiée un jour, son code source doit l'être aussi.
 
 ## Matériel et machines

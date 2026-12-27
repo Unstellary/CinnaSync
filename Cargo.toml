@@ -3,7 +3,7 @@ members = ["core", "diag"]
 
 [package]
 name = "cinnasync"
-version = "0.8.0"
+version = "0.8.1"
 edition = "2021"
 description = "Tout le matériel Corsair de Luc dans une seule appli"
 license = "GPL-3.0-or-later"
@@ -21,6 +21,13 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tao = "0.37.1"
 tray-icon = "0.26.1"
+windows = { version = "0.62.2", features = [
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_System_Ole",
+    "Win32_System_TaskScheduler",
+    "Win32_System_Variant",
+] }
 windows-sys = { version = "0.61.2", features = [
     "Win32_Foundation",
     "Win32_Networking_WinHttp",

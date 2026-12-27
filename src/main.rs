@@ -4,7 +4,8 @@
 //! - `--background` : démarre sans ouvrir la fenêtre
 //! - `--demo` : faux appareils, même si iCUE est là
 //! - `--redemarrer` : ferme l'instance en cours et prend sa place, après une mise à jour
-//! - `--ram` : lancé par l'appli elle-même avec les droits administrateur, pour allumer la RAM
+//! - `--ram`, `--ram-auto`, `--ram-poser`, `--ram-retirer` : lancés par l'appli elle-même avec les
+//!   droits administrateur, pour allumer la RAM et pour installer ou retirer sa tâche planifiée
 //! - `--stop` : demande à CinnaSync de se fermer, et attend que ce soit fait
 //!
 //! L'appli règle les appareils d'iCUE à travers iCUE, sauf les ventilos et la pompe. Elle
@@ -24,19 +25,25 @@ mod logging;
 mod maj;
 mod ram;
 mod serveur;
+mod tache;
 mod veille;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let flag = |f: &str| args.iter().any(|a| a.eq_ignore_ascii_case(f));
 
-    if flag("--stop") {
-        app::stop_running_instance();
-        return;
+    // Lancés avec les droits administrateur : le premier mot décide seul, le reste n'y peut rien.
+    let deuxieme = args.get(1).map(String::as_str);
+    match args.first().map(String::as_str) {
+        Some("--ram") => return ram::travailler(deuxieme, true),
+        Some(tache::OPTION) => return ram::travailler(deuxieme, false),
+        Some(ram::POSER) => std::process::exit(ram::poser()),
+        Some(ram::RETIRER) => std::process::exit(ram::retirer()),
+        _ => {}
     }
 
-    if flag("--ram") {
-        ram::travailler(args.iter().skip_while(|a| !a.eq_ignore_ascii_case("--ram")).nth(1).map(String::as_str));
+    if flag("--stop") {
+        app::stop_running_instance();
         return;
     }
 

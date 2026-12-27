@@ -105,9 +105,8 @@ fn nom() -> Option<String> {
     ok.then(|| format!(r"\\.\pipe\CinnaSync.{}", String::from_utf16_lossy(&t[..n as usize - 1])))
 }
 
-/// Un descripteur de sécurité qui n'autorise que l'utilisateur courant. Gardé pour toute la
-/// vie de l'appli.
-pub fn pour_moi_seul() -> Option<*mut c_void> {
+/// L'identifiant Windows de l'utilisateur courant.
+pub fn mon_sid() -> Option<String> {
     unsafe {
         let mut jeton: HANDLE = null_mut();
         if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut jeton) == 0 {
@@ -124,6 +123,15 @@ pub fn pour_moi_seul() -> Option<*mut c_void> {
         let n = (0..).take_while(|&i| *texte.add(i) != 0).count();
         let sid = String::from_utf16_lossy(std::slice::from_raw_parts(texte, n));
         LocalFree(texte.cast());
+        Some(sid)
+    }
+}
+
+/// Un descripteur de sécurité qui n'autorise que l'utilisateur courant. Gardé pour toute la
+/// vie de l'appli.
+pub fn pour_moi_seul() -> Option<*mut c_void> {
+    let sid = mon_sid()?;
+    unsafe {
         let mut d: *mut c_void = null_mut();
         let sddl = wide(&format!("D:P(A;;GA;;;{sid})"));
         let ok = ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.as_ptr(), SDDL_REVISION_1, &mut d, null_mut());

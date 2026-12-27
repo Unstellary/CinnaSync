@@ -171,6 +171,7 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
       <div class="rangee"><div class="large">Piloter la RAM sans iCUE<small id="ram-etat" role="status"></small></div><button class="bouton fort" id="ram-allumer">Allumer ma RAM</button></div>
       <p id="ram-aide" style="margin-top:12px">Windows va demander ton accord : CinnaSync installe PawnIO, un pilote signé et gratuit, puis donne leurs couleurs aux barrettes. L'anti-triche FACEIT refuse ce pilote ; il se retire dans les applications de Windows.</p>
     </div>
+    <div class="rangee" id="ram-auto-rangee" hidden><div class="large">L'allumer toute seule<small id="ram-auto-etat" role="status"></small></div><button class="inter" id="ram-auto" role="switch" aria-label="Allumer la RAM toute seule"></button></div>
     <div id="fiche">
       <h2 id="f-nom"></h2>
       <p id="f-etat"></p>
@@ -460,6 +461,7 @@ function remplirCategorie(e) {
   }
   const ramSeule = page === "ram" && !a && ram.barrettes.length > 0;
   $("vide").hidden = !!a || ramSeule; $("fiche").hidden = !a; $("ram").hidden = !ramSeule;
+  $("ram-auto-rangee").hidden = page !== "ram" || !e.reglages.sans_icue || !ram.barrettes.some((b) => b.leds);
   if (a) remplirFiche();
   else $("vide").textContent = page === "ram" && e.reglages.sans_icue ? "Windows ne voit aucune barrette Corsair sur ce PC." : "Aucun appareil trouvé ici pour l'instant.";
 }
@@ -964,22 +966,25 @@ maj({ action: "etat" });
 
 // ---------------------------------------------------------------- RAM sans iCUE
 let ram = { etape: "a-faire", message: "", barrettes: [] }, ramErreur = 0;
-async function parlerRam(action) {
+async function parlerRam(action, plus = {}) {
   try {
-    const r = await fetch("/api/ram", { method: "POST", headers: { "X-CinnaSync": "1" }, body: JSON.stringify({ action }) });
+    const r = await fetch("/api/ram", { method: "POST", headers: { "X-CinnaSync": "1" }, body: JSON.stringify({ action, ...plus }) });
     const v = await r.json();
     if (!r.ok) throw new Error(v.erreur);
     ram = v;
+    $("ram-auto").setAttribute("aria-checked", v.auto); $("ram-auto").disabled = v.auto_en_cours;
+    $("ram-auto-etat").textContent = v.auto_en_cours ? "Dis oui à la question de Windows…" : v.auto_message || (v.auto ? "À chaque démarrage de CinnaSync, sans question. L'éteindre retire tout." : "Windows te demande une seule fois, puis plus jamais.");
     const cours = v.etape === "en-cours";
-    if (action === "allumer" || Date.now() > ramErreur) $("ram-etat").textContent = v.message || (v.etape === "allumee" ? "Tes barrettes s'allument…" : "Tes barrettes suivront l'ambiance, comme le reste. À refaire à chaque démarrage de CinnaSync.");
+    if (action === "allumer" || Date.now() > ramErreur) $("ram-etat").textContent = v.message || (v.etape === "allumee" ? "Tes barrettes s'allument…" : "Tes barrettes suivront l'ambiance, comme le reste. Sans l'interrupteur du dessous, c'est à refaire à chaque démarrage.");
     $("ram-allumer").disabled = cours;
     $("ram-allumer").textContent = cours ? "Un instant…" : v.etape === "erreur" ? "Réessayer" : "Allumer ma RAM";
     $("ram-liste").replaceChildren(...v.barrettes.map((b) => el("div", { className: "rangee" }, el("div", { className: "large" }, b.modele, el("small", {}, `${b.go} Go · DDR${b.ddr} · ${b.reference}${b.leds ? "" : " · sans lumière"}`)), el("span", { style: "color:var(--doux);font-size:12.5px" }, b.emplacement))));
-    if (cours) setTimeout(() => parlerRam("etat"), 700);
+    if (cours || v.auto_en_cours) setTimeout(() => parlerRam("etat"), 700);
   } catch (e) { ramErreur = Date.now() + 8000; $("ram-etat").textContent = e.message; }
 }
 $("ram-allumer").onclick = () => parlerRam("allumer");
-setInterval(() => { if (!document.hidden && !$("ram").hidden) parlerRam("etat"); }, 3000);
+$("ram-auto").onclick = () => parlerRam("auto", { actif: !ram.auto });
+setInterval(() => { if (!document.hidden && (!$("ram").hidden || !$("ram-auto-rangee").hidden)) parlerRam("etat"); }, 3000);
 parlerRam("etat");
 
 // ---------------------------------------------------------------- Stream Deck

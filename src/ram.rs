@@ -7,8 +7,12 @@
 //! d'abord ce qu'elle a trouvé, une ligne JSON. Ensuite l'appli envoie des images, toujours de la
 //! même taille (rouge, vert, bleu de chaque LED), et la copie répond un octet par image : 0 si
 //! tout est passé. Elle ne sait rien faire d'autre, et se ferme avec le canal.
+//!
+//! « L'allumer toute seule » range une copie de l'appli dans Program Files, hors de portée des
+//! programmes sans droits, et pose une tâche planifiée qui la lance (voir `tache`). La copie ne
+//! suit pas les mises à jour : une appli sans droits ne doit pas pouvoir la changer.
 
-use crate::{canal, config};
+use crate::{canal, config, tache};
 use cinnasync_core::natif::icue_ouvert;
 use cinnasync_core::couleur::Rgb;
 use cinnasync_core::pawnio::{Echec, Pilote};
@@ -18,22 +22,27 @@ use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
 use std::sync::atomic::Ordering;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use windows_sys::Win32::Foundation::{GetLastError, ERROR_CANCELLED, ERROR_PIPE_CONNECTED, INVALID_HANDLE_VALUE, WAIT_TIMEOUT};
+use windows_sys::Win32::Foundation::{GetLastError, ERROR_CANCELLED, ERROR_PIPE_CONNECTED, INVALID_HANDLE_VALUE, WAIT_OBJECT_0, WAIT_TIMEOUT};
 use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
-use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX, SECURITY_IDENTIFICATION};
+use windows_sys::Win32::Storage::FileSystem::{MoveFileExW, FILE_FLAG_FIRST_PIPE_INSTANCE, MOVEFILE_DELAY_UNTIL_REBOOT, PIPE_ACCESS_DUPLEX, SECURITY_IDENTIFICATION};
 use windows_sys::Win32::System::Com::CoTaskMemFree;
 use windows_sys::Win32::System::Pipes::{ConnectNamedPipe, CreateNamedPipeW, GetNamedPipeClientProcessId, SetNamedPipeHandleState, PIPE_NOWAIT, PIPE_REJECT_REMOTE_CLIENTS, PIPE_WAIT};
-use windows_sys::Win32::System::Threading::{GetProcessId, WaitForSingleObject};
+use windows_sys::Win32::System::Threading::{GetExitCodeProcess, GetProcessId, WaitForSingleObject};
 use windows_sys::Win32::UI::Shell::{FOLDERID_ProgramFiles, SHGetKnownFolderPath, ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
 
 /// Livrés sans modification, voir `outils/pawnio/LISEZ-MOI.md`.
 static INSTALLEUR: &[u8] = include_bytes!("../outils/pawnio/PawnIO_setup.exe");
 static MODULES: [(&str, &[u8]); 2] = [("Intel", include_bytes!("../outils/pawnio/SmbusI801.bin")), ("AMD", include_bytes!("../outils/pawnio/SmbusPIIX4.bin"))];
+/// À augmenter si ce que les deux se disent change : la copie de Program Files peut être vieille.
+const PROTOCOLE: u32 = 1;
+pub const POSER: &str = "--ram-poser";
+pub const RETIRER: &str = "--ram-retirer";
+const COPIE: &str = "CinnaSync-RAM.exe";
 const FICHIER: &str = "ram.json";
 const FERMER_ICUE: &str = "Ferme d'abord iCUE : un seul programme à la fois peut parler à la RAM.";
 const PAS_SANS_ICUE: &str = "Choisis d'abord « Me passer d'iCUE » dans Réglages.";
@@ -43,11 +52,15 @@ const RYTHME: Duration = Duration::from_millis(66);
 const REGARDER_ICUE: Duration = Duration::from_secs(4);
 /// Images refusées de suite avant de le dire.
 const REFUS: u32 = 10;
+/// Allumages automatiques ratés de suite avant d'attendre un clic.
+const ESSAIS: u32 = 3;
+const ENTRE_ESSAIS: Duration = Duration::from_secs(15);
 
 /// Ce que la recherche a donné. Gardé sur le PC, pour s'y retrouver en cas de souci.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Rapport {
+    protocole: u32,
     version: String,
     barrettes: Vec<Barrette>,
     pilote_installe: bool,
@@ -71,6 +84,10 @@ pub struct Vue {
     etape: Etape,
     message: String,
     barrettes: Vec<Barrette>,
+    /// Elle s'allume toute seule.
+    auto: bool,
+    auto_en_cours: bool,
+    auto_message: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -79,6 +96,8 @@ pub enum Action {
     Etat,
     /// Installe le pilote s'il manque, cherche les barrettes et les allume. Windows demande l'accord.
     Allumer,
+    /// Pose ou retire la tâche planifiée. Windows demande l'accord.
+    Auto { actif: bool },
 }
 
 struct Suivi {
@@ -86,9 +105,14 @@ struct Suivi {
     en_cours: bool,
     barrettes: Vec<Barrette>,
     erreur: Option<String>,
+    /// L'allumage en cours passe par la tâche, sans question de Windows.
+    par_tache: bool,
+    auto: bool,
+    auto_en_cours: bool,
+    auto_message: String,
 }
 
-static SUIVI: Mutex<Suivi> = Mutex::new(Suivi { demo: false, en_cours: false, barrettes: Vec::new(), erreur: None });
+static SUIVI: Mutex<Suivi> = Mutex::new(Suivi { demo: false, en_cours: false, barrettes: Vec::new(), erreur: None, par_tache: false, auto: false, auto_en_cours: false, auto_message: String::new() });
 
 pub fn demarrer(demo: bool) {
     let mut s = SUIVI.lock().unwrap();
@@ -98,7 +122,61 @@ pub fn demarrer(demo: bool) {
         s.barrettes = vec![b("DIMM_A2", "CMT32GX4M2Z3600C18", "DOMINATOR PLATINUM RGB", 12), b("DIMM_B2", "CMT32GX4M2Z3600C18", "DOMINATOR PLATINUM RGB", 12)];
     } else {
         s.barrettes = ram::barrettes();
+        if s.barrettes.iter().any(|b| b.leds > 0) {
+            crate::serveur::fil("ram auto", veiller);
+        }
     }
+}
+
+/// Allume la RAM toute seule, si c'est demandé, dès que CinnaSync se passe d'iCUE.
+fn veiller() {
+    SUIVI.lock().unwrap().auto = tache::existe();
+    let (mut essais, mut prochain) = (0, Instant::now());
+    loop {
+        std::thread::sleep(Duration::from_secs(2));
+        if ALLUMEES.lock().unwrap().is_some() {
+            essais = 0;
+        }
+        let libre = |s: &Suivi| s.auto && !s.auto_en_cours && !s.en_cours;
+        if Instant::now() < prochain || essais >= ESSAIS || !libre(&SUIVI.lock().unwrap()) || !SANS_ICUE.load(Ordering::SeqCst) || icue_ouvert() {
+            continue;
+        }
+        let mut s = SUIVI.lock().unwrap();
+        if libre(&s) {
+            (essais, prochain) = (essais + 1, Instant::now() + ENTRE_ESSAIS);
+            if let Err(e) = commencer(&mut s, true) {
+                s.erreur = Some(e);
+            }
+        }
+    }
+}
+
+/// Lance le fil qui allume la RAM.
+fn commencer(s: &mut Suivi, par_tache: bool) -> Result<(), String> {
+    std::thread::Builder::new()
+        .name("ram".into())
+        .spawn(move || {
+            let erreur = allumer(par_tache).err();
+            log::info!("RAM : {}", erreur.as_deref().unwrap_or("rendue"));
+            *ALLUMEES.lock().unwrap() = None;
+            let mut s = SUIVI.lock().unwrap();
+            (s.erreur, s.en_cours) = (erreur, false);
+        })
+        .map_err(|e| e.to_string())?;
+    (s.en_cours, s.erreur, s.par_tache) = (true, None, par_tache);
+    Ok(())
+}
+
+/// Pose ou retire la tâche, avec l'accord de Windows.
+fn changer_auto(actif: bool) -> Result<(), String> {
+    let copie = lancer(if actif { POSER } else { RETIRER })?;
+    let mut code = 1u32;
+    unsafe {
+        if WaitForSingleObject(copie.as_raw_handle(), 60_000) != WAIT_OBJECT_0 || GetExitCodeProcess(copie.as_raw_handle(), &mut code) == 0 {
+            return Err("Windows n'a pas fini à temps. Réessaie.".into());
+        }
+    }
+    if code == 0 { Ok(()) } else { Err(format!("Ça n'a pas marché (erreur {code:#x}).")) }
 }
 
 pub fn agir(a: Action) -> Result<Vue, String> {
@@ -115,30 +193,36 @@ pub fn agir(a: Action) -> Result<Vue, String> {
             if icue_ouvert() {
                 return Err(FERMER_ICUE.into());
             }
-            (s.en_cours, s.erreur) = (true, None);
-            std::thread::Builder::new()
-                .name("ram".into())
-                .spawn(|| {
-                    let erreur = allumer().err();
-                    log::info!("RAM : {}", erreur.as_deref().unwrap_or("rendue"));
-                    *ALLUMEES.lock().unwrap() = None;
-                    let mut s = SUIVI.lock().unwrap();
-                    (s.erreur, s.en_cours) = (erreur, false);
-                })
-                .map_err(|e| {
-                    s.en_cours = false;
-                    e.to_string()
-                })?;
+            // Après un échec, on repasse par Windows : lui seul peut réinstaller le pilote.
+            let par_tache = s.auto && s.erreur.is_none();
+            commencer(&mut s, par_tache)?;
+        }
+    }
+    if let (Action::Auto { actif }, false) = (&a, s.auto_en_cours) {
+        let actif = *actif;
+        s.auto_message.clear();
+        if s.demo {
+            s.auto = actif;
+        } else {
+            s.auto_en_cours = true;
+            crate::serveur::fil("ram tache", move || {
+                let r = changer_auto(actif);
+                let auto = tache::existe();
+                log::info!("RAM toute seule : {auto}{}", r.as_ref().err().map(|e| format!(", {e}")).unwrap_or_default());
+                let mut s = SUIVI.lock().unwrap();
+                (s.auto, s.auto_en_cours, s.auto_message) = (auto, false, r.err().unwrap_or_default());
+            });
         }
     }
     let allumee = ALLUMEES.lock().unwrap().is_some();
     let (etape, message) = match (&s.erreur, s.en_cours) {
         _ if allumee => (Etape::Allumee, String::new()),
+        (_, true) if s.par_tache => (Etape::EnCours, "Tes barrettes s'allument…".into()),
         (_, true) => (Etape::EnCours, "Dis oui à la question de Windows, puis attends quelques secondes…".into()),
         (Some(e), _) => (Etape::Erreur, e.clone()),
         (None, _) => (Etape::AFaire, String::new()),
     };
-    Ok(Vue { etape, message, barrettes: s.barrettes.clone() })
+    Ok(Vue { etape, message, barrettes: s.barrettes.clone(), auto: s.auto, auto_en_cours: s.auto_en_cours, auto_message: s.auto_message.clone() })
 }
 
 /// Modèle, nombre de barrettes lumineuses et LED par barrette. Deux modèles mélangés sont
@@ -172,13 +256,20 @@ fn nom_du_canal(numero: u64) -> String {
 }
 
 /// Lance la copie qui a les droits et lui envoie les couleurs. Revient quand la RAM est rendue.
-fn allumer() -> Result<(), String> {
+fn allumer(par_tache: bool) -> Result<(), String> {
     let heure = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64);
     let numero = heure ^ ((std::process::id() as u64) << 32);
     let tuyau = creer_canal(&nom_du_canal(numero))?;
-    let copie = lancer(numero)?;
-    attendre(&tuyau, &copie)?;
+    if par_tache {
+        tache::lancer(numero).map_err(|e| format!("La tâche de la RAM ne démarre pas (erreur {:#x}).", e.code().0))?;
+        attendre(&tuyau, None)?;
+    } else {
+        attendre(&tuyau, Some(&lancer(&format!("--ram {numero}"))?))?;
+    }
     let r = lire_rapport(&tuyau)?;
+    if r.protocole != PROTOCOLE {
+        return Err("La copie qui allume la RAM est trop vieille. Éteins puis rallume « L'allumer toute seule ».".into());
+    }
     // Gardé sur le PC, pour s'y retrouver en cas de souci.
     if let Ok(t) = serde_json::to_vec_pretty(&r) {
         let _ = fs::write(config::path(FICHIER), t);
@@ -206,9 +297,10 @@ fn creer_canal(nom: &str) -> Result<File, String> {
     Ok(unsafe { File::from_raw_handle(h) })
 }
 
-fn lancer(numero: u64) -> Result<OwnedHandle, String> {
+/// Une copie avec les droits administrateur : Windows demande l'accord.
+fn lancer(option: &str) -> Result<OwnedHandle, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let (verbe, exe, option) = (wide("runas"), wide(&exe.display().to_string()), wide(&format!("--ram {numero}")));
+    let (verbe, exe, option) = (wide("runas"), wide(&exe.display().to_string()), wide(option));
     unsafe {
         let mut i: SHELLEXECUTEINFOW = std::mem::zeroed();
         i.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
@@ -217,24 +309,33 @@ fn lancer(numero: u64) -> Result<OwnedHandle, String> {
         if ShellExecuteExW(&mut i) == 0 || i.hProcess.is_null() {
             return Err(match GetLastError() {
                 ERROR_CANCELLED => "Tu as répondu non à Windows : rien n'a changé.".into(),
-                e => format!("Windows n'a pas voulu lancer la RAM (erreur {e})."),
+                e => format!("Windows n'a pas voulu lancer la copie (erreur {e})."),
             });
         }
         Ok(OwnedHandle::from_raw_handle(i.hProcess))
     }
 }
 
-/// Attend la copie sur le canal, et refuse tout autre programme.
-fn attendre(tuyau: &File, copie: &OwnedHandle) -> Result<(), String> {
-    let (h, p) = (tuyau.as_raw_handle(), copie.as_raw_handle());
+/// Attend la copie sur le canal, et refuse tout autre programme. Lancée par la tâche, on ne sait
+/// pas qui elle est : sans risque, celui qui répond ne reçoit que des couleurs.
+fn attendre(tuyau: &File, copie: Option<&OwnedHandle>) -> Result<(), String> {
+    let h = tuyau.as_raw_handle();
+    let debut = Instant::now();
     unsafe {
         while ConnectNamedPipe(h, null_mut()) == 0 && GetLastError() != ERROR_PIPE_CONNECTED {
-            if WaitForSingleObject(p, 50) != WAIT_TIMEOUT {
-                return Err("La copie qui parle à la RAM s'est arrêtée tout de suite. Un antivirus la bloque peut-être.".into());
+            let finie = match copie {
+                Some(c) => WaitForSingleObject(c.as_raw_handle(), 50) != WAIT_TIMEOUT,
+                None => {
+                    std::thread::sleep(Duration::from_millis(50));
+                    debut.elapsed() > Duration::from_secs(20)
+                }
+            };
+            if finie {
+                return Err("La copie qui parle à la RAM n'a pas répondu. Un antivirus la bloque peut-être.".into());
             }
         }
         let mut client = 0u32;
-        if GetNamedPipeClientProcessId(h, &mut client) == 0 || client != GetProcessId(p) {
+        if copie.is_some_and(|c| GetNamedPipeClientProcessId(h, &mut client) == 0 || client != GetProcessId(c.as_raw_handle())) {
             return Err("Un autre programme a répondu à la place de CinnaSync.".into());
         }
         if SetNamedPipeHandleState(h, &PIPE_WAIT, null(), null()) == 0 {
@@ -307,13 +408,13 @@ fn en_octets(r: &Allumees) -> Vec<u8> {
 
 // ---------------------------------------------------------------- la copie qui a les droits
 
-/// `CinnaSync.exe --ram <numéro>`
-pub fn travailler(numero: Option<&str>) {
+/// `CinnaSync.exe --ram <numéro>`. `installer` : peut installer le pilote s'il manque.
+pub fn travailler(numero: Option<&str>, installer: bool) {
     let Some(numero) = numero.and_then(|n| n.parse::<u64>().ok()) else { return };
     // Celui qui tient l'autre bout ne peut pas se servir de nos droits.
     let Ok(mut tuyau) = File::options().read(true).write(true).security_qos_flags(SECURITY_IDENTIFICATION).open(nom_du_canal(numero)) else { return };
-    let mut r = Rapport { version: env!("CARGO_PKG_VERSION").into(), barrettes: ram::barrettes(), ..Default::default() };
-    let pilote = remplir(&mut r);
+    let mut r = Rapport { protocole: PROTOCOLE, version: env!("CARGO_PKG_VERSION").into(), barrettes: ram::barrettes(), ..Default::default() };
+    let pilote = remplir(&mut r, installer);
     if let Err(e) = &pilote {
         r.erreur = e.clone();
     }
@@ -342,7 +443,7 @@ fn servir(mut tuyau: File, n: usize, mut peindre: impl FnMut(&[Rgb]) -> bool) {
     }
 }
 
-fn remplir(r: &mut Rapport) -> Result<Pilote, String> {
+fn remplir(r: &mut Rapport, peut_installer: bool) -> Result<Pilote, String> {
     compter(&r.barrettes)?;
     let ddr = r.barrettes.iter().find(|b| b.leds > 0).map_or(4, |b| b.ddr);
     if icue_ouvert() {
@@ -350,9 +451,11 @@ fn remplir(r: &mut Rapport) -> Result<Pilote, String> {
     }
     let (carte_mere, pilote) = match ouvrir() {
         Err(Echec::Absent) => {
-            installer()?;
-            r.pilote_installe = true;
-            // Windows met parfois un instant à démarrer un pilote tout neuf.
+            if peut_installer {
+                installer()?;
+                r.pilote_installe = true;
+            }
+            // Windows met parfois un instant à démarrer le pilote : tout neuf, ou au démarrage du PC.
             let mut essai = ouvrir();
             for _ in 0..20 {
                 if !matches!(essai, Err(Echec::Absent)) {
@@ -391,6 +494,45 @@ fn ouvrir() -> Result<(&'static str, Pilote), Echec> {
         }
     }
     Err(dernier)
+}
+
+/// `CinnaSync.exe --ram-poser` : la copie dans Program Files, puis la tâche. Rend 0, ou l'erreur.
+pub fn poser() -> i32 {
+    let essai = || -> Result<(), i32> {
+        let code = |e: std::io::Error| e.raw_os_error().unwrap_or(1);
+        let copie = programmes().ok_or(1)?.join("CinnaSync").join(COPIE);
+        fs::create_dir_all(copie.parent().ok_or(1)?).map_err(code)?;
+        effacer(&copie);
+        fs::copy(std::env::current_exe().map_err(code)?, &copie).map_err(code)?;
+        let sid = canal::mon_sid().ok_or(1)?;
+        tache::poser(&copie, &sid).map_err(|e| {
+            effacer(&copie);
+            e.code().0
+        })
+    };
+    essai().err().unwrap_or(0)
+}
+
+/// `CinnaSync.exe --ram-retirer`
+pub fn retirer() -> i32 {
+    if let Err(e) = tache::retirer() {
+        return e.code().0;
+    }
+    if let Some(d) = programmes().map(|p| p.join("CinnaSync")) {
+        effacer(&d.join(COPIE));
+        // Seulement s'il est vide.
+        let _ = fs::remove_dir(d);
+    }
+    0
+}
+
+/// Une copie qui tourne ne s'efface pas : on la met de côté, et Windows l'efface en redémarrant.
+fn effacer(copie: &Path) {
+    let vieille = copie.with_extension("ancien");
+    let _ = fs::remove_file(&vieille);
+    if copie.exists() && fs::remove_file(copie).is_err() && fs::rename(copie, &vieille).is_ok() {
+        unsafe { MoveFileExW(wide(&vieille.display().to_string()).as_ptr(), null(), MOVEFILE_DELAY_UNTIL_REBOOT) };
+    }
 }
 
 /// L'installeur passe par un dossier que seul un administrateur peut modifier : personne ne
@@ -471,7 +613,7 @@ mod tests {
             });
         });
         let moi = unsafe { OwnedHandle::from_raw_handle(OpenProcess(0x0010_1000, 0, std::process::id())) };
-        attendre(&tuyau, &moi).unwrap();
+        attendre(&tuyau, Some(&moi)).unwrap();
         assert_eq!(lire_rapport(&tuyau).unwrap().carte_mere, "Intel");
         SANS_ICUE.store(true, Ordering::SeqCst);
         *ALLUMEES.lock().unwrap() = Some(Allumees { modele: "VENGEANCE RGB PRO".into(), barrettes: 1, leds: 2, ..Default::default() });
