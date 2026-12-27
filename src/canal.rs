@@ -107,7 +107,7 @@ fn nom() -> Option<String> {
 
 /// Un descripteur de sécurité qui n'autorise que l'utilisateur courant. Gardé pour toute la
 /// vie de l'appli.
-fn pour_moi_seul() -> Option<*mut c_void> {
+pub fn pour_moi_seul() -> Option<*mut c_void> {
     unsafe {
         let mut jeton: HANDLE = null_mut();
         if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut jeton) == 0 {

@@ -4,9 +4,11 @@
 //! `echo {"commande":"lumieres"} | cargo run -p cinnasync-core --example commande`
 //!
 //! `--direct <dossier>` : avec la DLL de ce dossier, par exemple celle de `outils/faux-icue`.
-//! La ligne `attendre 500` laisse alors vivre le coeur pendant 500 ms.
+//! La ligne `allumer` fait comme si deux barrettes de RAM étaient allumées ; `attendre 500`
+//! laisse vivre le coeur pendant 500 ms.
 
 use cinnasync_core::commandes::{Coeur, Commande, Reglages};
+use cinnasync_core::ram::{Allumees, ALLUMEES};
 use std::io::BufRead;
 use std::time::{Duration, Instant};
 
@@ -27,6 +29,11 @@ fn main() {
                 }
                 std::thread::sleep(coeur.battre().min(Duration::from_millis(50)));
             }
+            continue;
+        }
+        if ligne.trim() == "allumer" {
+            *ALLUMEES.lock().unwrap() = Some(Allumees { modele: "DOMINATOR PLATINUM RGB".into(), barrettes: 2, leds: 12, ..Default::default() });
+            println!("{{}}");
             continue;
         }
         let r = serde_json::from_str::<Commande>(&ligne).map_err(|e| format!("Commande inconnue : {e}")).and_then(|c| coeur.executer(c));

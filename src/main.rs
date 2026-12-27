@@ -4,7 +4,7 @@
 //! - `--background` : démarre sans ouvrir la fenêtre
 //! - `--demo` : faux appareils, même si iCUE est là
 //! - `--redemarrer` : ferme l'instance en cours et prend sa place, après une mise à jour
-//! - `--ram` : lancé par l'appli elle-même avec les droits administrateur, pour chercher la RAM
+//! - `--ram` : lancé par l'appli elle-même avec les droits administrateur, pour allumer la RAM
 //! - `--stop` : demande à CinnaSync de se fermer, et attend que ce soit fait
 //!
 //! L'appli règle les appareils d'iCUE à travers iCUE, sauf les ventilos et la pompe. Elle
@@ -36,7 +36,7 @@ fn main() {
     }
 
     if flag("--ram") {
-        ram::travailler();
+        ram::travailler(args.iter().skip_while(|a| !a.eq_ignore_ascii_case("--ram")).nth(1).map(String::as_str));
         return;
     }
 

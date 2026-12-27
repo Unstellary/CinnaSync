@@ -109,7 +109,8 @@ impl Source for FauxIcue {
         }
         let mut suivis = self.suivis.clone();
         if self.sans_icue {
-            suivis.retain(|s| matches!(s.genre, Genre::Clavier | Genre::Casque));
+            let ram = crate::ram::ALLUMEES.lock().unwrap().as_ref().map(|r| r.modele.clone());
+            suivis.retain(|s| matches!(s.genre, Genre::Clavier | Genre::Casque) || ram.as_ref() == Some(&s.nom));
             suivis.iter_mut().for_each(|s| (s.natif, s.sons) = (true, Vec::new()));
         }
         Ok(suivis)
@@ -123,6 +124,7 @@ impl Source for FauxIcue {
     fn definir_reglages(&mut self, _reglages: &BTreeMap<String, ReglagesAppareil>) {}
     fn sans_icue(&mut self, actif: bool) {
         self.sans_icue = actif;
+        crate::ram::SANS_ICUE.store(actif, std::sync::atomic::Ordering::SeqCst);
     }
 }
 

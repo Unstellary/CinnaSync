@@ -11,6 +11,7 @@ use crate::couleur::Rgb;
 use crate::hid::{self, Interface};
 use crate::k100;
 use crate::lien::{Hid, Lien, Panne};
+use crate::ram;
 use crate::reglages_appareil::{ReglagesAppareil, Son};
 use crate::reglages_souris::{Action, Media};
 use crate::souris::Trame;
@@ -562,6 +563,7 @@ impl Natif {
         let clavier = lancer(Clavier(leds), ids, positions, &touches, &journal);
         // Mêmes numéros que dans iCUE, pour garder les couleurs déjà peintes.
         let casque = lancer(Casque, (1..=casque::NB_LED as u32).map(|i| (6 << 16) + i).collect(), Vec::new(), &touches, &journal);
+        ram::SANS_ICUE.store(true, Ordering::SeqCst);
         Natif { postes: vec![clavier, casque], touches }
     }
 
@@ -607,13 +609,36 @@ fn lancer<E: Engin>(engin: E, ids: Vec<u32>, positions: Vec<[f32; 2]>, touches: 
 
 impl Drop for Natif {
     fn drop(&mut self) {
+        // La RAM garde sa dernière couleur : aucune commande connue ne la rend à elle-même.
+        ram::SANS_ICUE.store(false, Ordering::SeqCst);
         self.rendre(false);
+    }
+}
+
+/// Toutes les barrettes en un seul appareil, comme dans iCUE.
+fn suivi_ram(r: &ram::Allumees) -> Suivi {
+    let n = r.barrettes * r.leds;
+    // Même place de gauche à droite : l'ambiance descend le long de chaque barrette.
+    let hauteur = |i: usize| (i % r.leds) as f32 / (r.leds.max(2) - 1) as f32;
+    Suivi {
+        id: r.modele.clone(),
+        nom: r.modele.clone(),
+        genre: Genre::Ram,
+        positions: (0..n).map(|i| [0.5, hauteur(i)]).collect(),
+        leds: if r.couleurs.len() == n { r.couleurs.clone() } else { vec![Rgb::NOIR; n] },
+        // Groupe 8 : la mémoire, dans la numérotation d'iCUE.
+        ids: (1..=n as u32).map(|i| (8 << 16) + i).collect(),
+        batterie: None,
+        sons: Vec::new(),
+        touches_g: Vec::new(),
+        probleme: r.probleme.clone(),
+        natif: true,
     }
 }
 
 impl Source for Natif {
     fn appareils(&mut self, _regarder: bool) -> Result<Vec<Suivi>, String> {
-        let suivis: Vec<Suivi> = self
+        let mut suivis: Vec<Suivi> = self
             .postes
             .iter()
             .filter_map(|p| {
@@ -633,11 +658,14 @@ impl Source for Natif {
                 })
             })
             .collect();
+        suivis.extend(ram::ALLUMEES.lock().unwrap().as_ref().map(suivi_ram));
         if suivis.is_empty() { Err("Je ne vois ni clavier K100 ni casque VIRTUOSO MAX branché.".into()) } else { Ok(suivis) }
     }
     fn peindre(&mut self, id: &str, leds: Vec<Option<Rgb>>) {
         if let Some(p) = self.postes.iter().find(|p| p.modele == id && p.ids.len() == leds.len()) {
             p.etat.lock().unwrap().leds = leds.into_iter().map(|c| c.unwrap_or(Rgb::NOIR)).collect();
+        } else if let Some(r) = ram::ALLUMEES.lock().unwrap().as_mut().filter(|r| r.modele == id && r.barrettes * r.leds == leds.len()) {
+            r.couleurs = leds.into_iter().map(|c| c.unwrap_or(Rgb::NOIR)).collect();
         }
     }
     fn regler_son(&mut self, _id: &str, _son: Son, _valeur: i32) -> Result<(), String> {
@@ -650,6 +678,9 @@ impl Source for Natif {
         let _ = self.touches.send(Message::Actions(touches_g::actions(reglages)));
     }
     fn veille_du_pc(&mut self, dort: bool) {
+        if let Some(r) = ram::ALLUMEES.lock().unwrap().as_mut() {
+            r.pc_endormi = dort;
+        }
         if dort { self.rendre(true) } else { self.ordonner(|| Ordre::Reveil) }
     }
 }
@@ -753,5 +784,13 @@ mod tests {
     #[test]
     fn regarde_les_programmes_ouverts() {
         icue_ouvert();
+    }
+
+    #[test]
+    fn la_ram_est_un_seul_appareil_et_ses_barrettes_se_ressemblent() {
+        let s = suivi_ram(&ram::Allumees { modele: "DOMINATOR PLATINUM RGB".into(), barrettes: 2, leds: 12, ..Default::default() });
+        assert_eq!((s.leds.len(), s.ids.len(), s.positions.len()), (24, 24, 24));
+        assert_eq!((s.positions[0], s.positions[11]), ([0.5, 0.0], [0.5, 1.0]));
+        assert_eq!(s.positions[..12], s.positions[12..]);
     }
 }

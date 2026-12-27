@@ -1,11 +1,15 @@
-//! La RAM Corsair sans iCUE. Pour l'instant, on la cherche : rien ici ne sait écrire.
+//! La RAM Corsair sans iCUE : la trouver, puis lui donner ses couleurs.
 //!
 //! Windows donne la référence de chaque barrette sans droits particuliers (tables SMBIOS). Leurs
 //! lumières, elles, sont sur le bus SMBus de la carte mère, qu'on n'atteint qu'avec un pilote
-//! (`pawnio`). Adresses, familles et registres viennent d'OpenLinkHub
+//! (`pawnio`). Adresses, familles, registres et trames viennent d'OpenLinkHub
 //! (`src/devices/memory/memory.go`, Nikola Jurkovic, GPL-3.0).
 
+use crate::couleur::Rgb;
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::AtomicBool;
+use std::sync::Mutex;
+use std::time::Duration;
 use windows_sys::Win32::System::SystemInformation::GetSystemFirmwareTable;
 
 /// La lettre après « CM » dans la référence : (lettre, génération, nom, lumières).
@@ -96,10 +100,12 @@ fn lire_smbios(mut t: &[u8]) -> Vec<Barrette> {
     v
 }
 
-/// Le bus de la carte mère, en lecture seule.
+/// Le bus de la carte mère.
 pub trait Bus {
     /// `None` : personne à cette adresse.
     fn lire(&mut self, adresse: u8, registre: u8) -> Option<u8>;
+    /// Un bloc de 1 à 32 octets. `false` : refusé, ou pas de réponse.
+    fn ecrire(&mut self, adresse: u8, registre: u8, bloc: &[u8]) -> bool;
 }
 
 /// Où sont les lumières. Jamais 0x50 à 0x57 : c'est la carte d'identité des barrettes.
@@ -129,6 +135,58 @@ pub fn chercher(bus: &mut dyn Bus, ddr: u8) -> Vec<Reponse> {
         })
         .collect()
 }
+
+// ------------------------------------------------------------------ couleurs
+
+/// Les couleurs, puis leur suite au-delà de 32 octets.
+pub const REGISTRES: std::ops::RangeInclusive<u8> = 0x31..=0x32;
+pub const BLOC: usize = 32;
+
+/// CRC-8, polynôme 0x07 (`crcTable` d'OpenLinkHub).
+fn crc(octets: &[u8]) -> u8 {
+    octets.iter().fold(0, |c, o| (0..8).fold(c ^ o, |c, _| if c & 0x80 != 0 { (c << 1) ^ 7 } else { c << 1 }))
+}
+
+/// Registre et contenu de chaque bloc (`transfer()` d'OpenLinkHub) : nombre de LED, couleurs, CRC.
+fn trames(leds: &[Rgb]) -> Vec<(u8, Vec<u8>)> {
+    let mut t = vec![leds.len() as u8];
+    t.extend(leds.iter().flat_map(|c| [c.0, c.1, c.2]));
+    t.push(crc(&t));
+    REGISTRES.zip(t.chunks(BLOC)).map(|(r, b)| (r, b.to_vec())).collect()
+}
+
+/// Donne ses couleurs à une barrette. `false` : elle n'a pas tout reçu.
+pub fn peindre(bus: &mut dyn Bus, adresse: u8, leds: &[Rgb]) -> bool {
+    trames(leds).iter().all(|(registre, bloc)| {
+        let ok = bus.ecrire(adresse, *registre, bloc);
+        std::thread::sleep(Duration::from_millis(1));
+        ok
+    })
+}
+
+/// Vrai pour les barrettes montées la tête en bas par rapport à l'ordre des LED. Relevé dans
+/// OpenRGB (`CorsairDRAMDevices.cpp`, GPL-2.0-or-later).
+pub fn a_l_envers(modele: &str) -> bool {
+    modele.starts_with("DOMINATOR")
+}
+
+/// Les barrettes que CinnaSync allume en ce moment. L'appli les remplit et envoie leurs couleurs,
+/// la source `natif` les montre avec les autres appareils.
+#[derive(Debug, Clone, Default)]
+pub struct Allumees {
+    pub modele: String,
+    pub barrettes: usize,
+    /// Pour chaque barrette.
+    pub leds: usize,
+    /// Toutes les barrettes à la suite, de haut en bas. Vide tant que rien n'est choisi.
+    pub couleurs: Vec<Rgb>,
+    pub probleme: Option<String>,
+    pub pc_endormi: bool,
+}
+
+pub static ALLUMEES: Mutex<Option<Allumees>> = Mutex::new(None);
+/// CinnaSync se passe d'iCUE : la RAM peut être allumée.
+pub static SANS_ICUE: AtomicBool = AtomicBool::new(false);
 
 #[cfg(test)]
 mod tests {
@@ -173,6 +231,9 @@ mod tests {
             let valeurs = match adresse { 0x58 | 0x5A => [0, 0x1A, 0x04], 0x5B => [0, 0xFF, 0xFF], _ => return None };
             Some(valeurs[match registre { 0x43 => 1, 0x44 => 2, _ => 0 }])
         }
+        fn ecrire(&mut self, _: u8, _: u8, _: &[u8]) -> bool {
+            unreachable!("chercher ne doit rien écrire")
+        }
     }
 
     #[test]
@@ -182,5 +243,44 @@ mod tests {
         assert_eq!(v.iter().map(|r| (r.adresse, r.corsair())).collect::<Vec<_>>(), [(0x58, true), (0x5A, true), (0x5B, false)]);
         assert!(bus.0.iter().all(|(a, _)| (0x58..=0x5F).contains(a)));
         assert_eq!(adresses(5), 0x18..=0x1F);
+    }
+
+    #[derive(Default)]
+    struct Carnet(Vec<(u8, u8, Vec<u8>)>, bool);
+    impl Bus for Carnet {
+        fn lire(&mut self, _: u8, _: u8) -> Option<u8> {
+            unreachable!()
+        }
+        fn ecrire(&mut self, a: u8, r: u8, b: &[u8]) -> bool {
+            self.0.push((a, r, b.to_vec()));
+            !self.1
+        }
+    }
+
+    #[test]
+    fn le_crc_est_celui_d_openlinkhub() {
+        assert_eq!(crc(b"123456789"), 0xF4); // valeur témoin du CRC-8 0x07
+        assert_eq!([crc(&[1]), crc(&[2]), crc(&[0x10]), crc(&[0x40])], [0x07, 0x0E, 0x70, 0xC7]); // crcTable
+    }
+
+    #[test]
+    fn une_dominator_tient_en_deux_blocs() {
+        let leds: Vec<Rgb> = (0..12).map(|i| Rgb(i, 100 + i, 200 + i)).collect();
+        let mut c = Carnet::default();
+        assert!(peindre(&mut c, 0x59, &leds));
+        assert_eq!(c.0.iter().map(|(a, r, b)| (*a, *r, b.len())).collect::<Vec<_>>(), [(0x59, 0x31, 32), (0x59, 0x32, 6)]);
+        let tout: Vec<u8> = c.0.iter().flat_map(|x| x.2.clone()).collect();
+        assert_eq!(tout[..7], [12, 0, 100, 200, 1, 101, 201]);
+        assert_eq!(tout[37], crc(&tout[..37]));
+    }
+
+    #[test]
+    fn dix_led_tiennent_dans_un_bloc_et_un_refus_arrete_tout() {
+        let mut c = Carnet::default();
+        assert!(peindre(&mut c, 0x58, &[Rgb::NOIR; 10]));
+        assert_eq!((c.0.len(), c.0[0].2.len()), (1, 32));
+        let mut c = Carnet(vec![], true);
+        assert!(!peindre(&mut c, 0x58, &[Rgb::NOIR; 12]));
+        assert_eq!(c.0.len(), 1);
     }
 }

@@ -164,8 +164,8 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
     <div class="vide" id="vide"></div>
     <div id="ram" hidden>
       <div id="ram-liste"></div>
-      <div class="rangee"><div class="large">Piloter la RAM sans iCUE<small id="ram-etat" role="status"></small></div><button class="bouton fort" id="ram-chercher">Chercher mes barrettes</button></div>
-      <p id="ram-aide" style="margin-top:12px">Windows va demander ton accord : CinnaSync installe PawnIO, un pilote signé et gratuit, puis cherche les barrettes sans changer leurs couleurs. L'anti-triche FACEIT refuse ce pilote ; il se retire dans les applications de Windows.</p>
+      <div class="rangee"><div class="large">Piloter la RAM sans iCUE<small id="ram-etat" role="status"></small></div><button class="bouton fort" id="ram-allumer">Allumer ma RAM</button></div>
+      <p id="ram-aide" style="margin-top:12px">Windows va demander ton accord : CinnaSync installe PawnIO, un pilote signé et gratuit, puis donne leurs couleurs aux barrettes. L'anti-triche FACEIT refuse ce pilote ; il se retire dans les applications de Windows.</p>
     </div>
     <div id="fiche">
       <h2 id="f-nom"></h2>
@@ -197,7 +197,7 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
     </section>
     <section>
       <h3>iCUE</h3>
-      <div class="rangee"><div class="large">Me passer d'iCUE<small>CinnaSync parle lui-même au clavier K100 et au casque VIRTUOSO MAX. Ferme d'abord iCUE. La RAM garde alors ses propres couleurs pour l'instant.</small></div><button class="inter" id="sans-icue" role="switch" aria-label="Me passer d'iCUE"></button></div>
+      <div class="rangee"><div class="large">Me passer d'iCUE<small>CinnaSync parle lui-même au clavier K100 et au casque VIRTUOSO MAX. Ferme d'abord iCUE. La RAM s'allume ensuite depuis sa page.</small></div><button class="inter" id="sans-icue" role="switch" aria-label="Me passer d'iCUE"></button></div>
     </section>
     <section>
       <h3>Mises à jour</h3>
@@ -778,7 +778,7 @@ function panneauAppareil(r, a) {
       el("button", { className: "puce", "aria-pressed": pinceau.gomme, onclick: () => prendre({ gomme: true }) }, "Gomme"),
       el("button", { className: "bouton petit", disabled: !Object.keys(r.leds).length, onclick: () => reglerAppareil(a, (r) => { r.leds = {}; }) }, "Tout effacer")),
     planche(r, a),
-  ];
+  ].filter(Boolean);
 }
 function prendre(p) { Object.assign(pinceau, p); vuPanneau = ""; remplirFiche(); }
 /** Les touches d'un clavier français : numéro de LED du SDK d'iCUE → [x, y, largeur, hauteur, nom],
@@ -850,7 +850,11 @@ function dessinClavier(r, a) {
 /** De quoi peindre : le clavier dessiné, ou une rangée de lumières. */
 function planche(r, a) {
   const dessin = a.genre === "clavier" && a.positions.length ? dessinClavier(r, a) : null;
-  const boite = dessin ? el("div", { className: "clavier" + (finitionDe(a) === "k100-or" ? " or" : "") }, dessin) : el("div", { className: "clavier rang" }, ...a.ids.map((_, i) => caseLed(r, a, [i])));
+  const boite = dessin ? el("div", { className: "clavier" + (finitionDe(a) === "k100-or" ? " or" : "") }, dessin) : el("div", { className: "clavier rang" }, ...a.ids.flatMap((_, i) => {
+    // Une rangée par barrette de RAM : la suivante repart du haut.
+    const suivante = i > 0 && a.genre === "ram" && a.positions.length > 0 && a.positions[i][1] < a.positions[i - 1][1];
+    return [...(suivante ? [el("b", { style: "flex-basis:100%" })] : []), caseLed(r, a, [i])];
+  }));
   let avant = null;
   const toucher = (x, y) => {
     const e = document.elementFromPoint(x, y);
@@ -943,23 +947,23 @@ maj({ action: "etat" });
 
 // ---------------------------------------------------------------- RAM sans iCUE
 let ram = { etape: "a-faire", message: "", barrettes: [] }, ramErreur = 0;
-async function chercherRam(action) {
+async function parlerRam(action) {
   try {
     const r = await fetch("/api/ram", { method: "POST", headers: { "X-CinnaSync": "1" }, body: JSON.stringify({ action }) });
     const v = await r.json();
     if (!r.ok) throw new Error(v.erreur);
     ram = v;
-    const cours = v.etape === "en-cours", fini = v.etape === "trouvee";
-    if (action === "chercher" || Date.now() > ramErreur) $("ram-etat").textContent = v.message || "CinnaSync cherche d'abord tes barrettes, sans y toucher.";
-    $("ram-chercher").disabled = cours; $("ram-chercher").classList.toggle("fort", !fini);
-    $("ram-chercher").textContent = cours ? "Recherche…" : v.etape === "a-faire" ? "Chercher mes barrettes" : "Chercher encore";
-    $("ram-aide").hidden = fini;
+    const cours = v.etape === "en-cours";
+    if (action === "allumer" || Date.now() > ramErreur) $("ram-etat").textContent = v.message || (v.etape === "allumee" ? "Tes barrettes s'allument…" : "Tes barrettes suivront l'ambiance, comme le reste. À refaire à chaque démarrage de CinnaSync.");
+    $("ram-allumer").disabled = cours;
+    $("ram-allumer").textContent = cours ? "Un instant…" : v.etape === "erreur" ? "Réessayer" : "Allumer ma RAM";
     $("ram-liste").replaceChildren(...v.barrettes.map((b) => el("div", { className: "rangee" }, el("div", { className: "large" }, b.modele, el("small", {}, `${b.go} Go · DDR${b.ddr} · ${b.reference}${b.leds ? "" : " · sans lumière"}`)), el("span", { style: "color:var(--doux);font-size:12.5px" }, b.emplacement))));
-    if (cours) setTimeout(() => chercherRam("etat"), 700);
+    if (cours) setTimeout(() => parlerRam("etat"), 700);
   } catch (e) { ramErreur = Date.now() + 8000; $("ram-etat").textContent = e.message; }
 }
-$("ram-chercher").onclick = () => chercherRam("chercher");
-chercherRam("etat");
+$("ram-allumer").onclick = () => parlerRam("allumer");
+setInterval(() => { if (!document.hidden && !$("ram").hidden) parlerRam("etat"); }, 3000);
+parlerRam("etat");
 
 // ---------------------------------------------------------------- Stream Deck
 let sdErreur = 0;
