@@ -1,8 +1,11 @@
-//! La page et sa seule entrée, `POST /api/commande`, servies directement à la fenêtre par
+//! La page et ses entrées, servies directement à la fenêtre par
 //! WebView2 (`http://cinnasync.localhost/`). Tout reste dans le processus : aucun port
 //! n'est ouvert et rien ne passe par le réseau.
+//!
+//! - `POST /api/commande` : tout ce qui touche au matériel et aux ambiances ;
+//! - `POST /api/maj` : les mises à jour de l'appli elle-même (voir `maj`).
 
-use crate::{app, config};
+use crate::{app, config, maj};
 use cinnasync_core::commandes::{Coeur, Commande, Etat, Reglages};
 use cinnasync_core::icue::NOM_DLL;
 use serde_json::json;
@@ -71,13 +74,19 @@ pub fn handle(request: Request<Vec<u8>>) -> Reply {
             Some((_, octets)) => reply(200, "image/webp", octets.to_vec()),
             None => fail(404, "Page introuvable."),
         },
-        (&Method::POST, "/api/commande") => {
+        (&Method::POST, chemin @ ("/api/commande" | "/api/maj")) => {
             // Défense en plus : seule la page de l'appli met cet en-tête.
             if !request.headers().contains_key("X-CinnaSync") {
                 return fail(403, "Demande refusée.");
             }
             if request.body().len() > MAX_BODY {
                 return fail(413, "Demande trop longue.");
+            }
+            if chemin == "/api/maj" {
+                return match serde_json::from_slice(request.body()).map_err(|e| e.to_string()).and_then(maj::agir) {
+                    Ok(v) => reply(200, "application/json", json!(v).to_string().into_bytes()),
+                    Err(e) => fail(400, &e),
+                };
             }
             let commande: Commande = match serde_json::from_slice(request.body()) {
                 Ok(c) => c,

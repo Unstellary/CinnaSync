@@ -77,6 +77,12 @@ dialog h3 { font-size: 15px; font-weight: 600; margin: 0; }
 .paliers button:hover { border-color: #51467a; }
 .paliers button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); font-weight: 600; }
 dialog section .bouton { margin-top: 10px; }
+footer { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 12px; color: var(--doux); font-size: 13px; }
+footer .bouton { padding: 4px 11px; }
+.bouton.fort { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+dialog ol { padding-left: 20px; font-size: 13.5px; color: var(--doux); } dialog ol b { color: var(--texte); font-weight: 600; } dialog li { margin-bottom: 9px; } dialog li .bouton { margin: 0; color: var(--texte); }
+#maj-form { display: flex; gap: 8px; } #maj-form .bouton { margin: 0; }
+#maj-champ { flex: 1; min-width: 0; background: var(--fond); border: 1px solid var(--trait); border-radius: 9px; padding: 7px 10px; user-select: text; }
 </style>
 </head>
 <body>
@@ -95,7 +101,24 @@ dialog section .bouton { margin-top: 10px; }
     <label id="opt-couleur">Choisis ta couleur <input type="color" id="couleur"></label>
   </div>
   <div id="ambiances"></div>
+  <footer><span id="version"></span><button class="bouton" id="maj-ouvrir">Mises à jour</button></footer>
 </main>
+<dialog id="maj">
+  <div class="tete"><h2>Mises à jour</h2><button class="bouton" id="maj-fermer">Fermer</button></div>
+  <p id="maj-etat" role="status"></p>
+  <section><button class="bouton" id="maj-verifier">Vérifier maintenant</button> <button class="bouton fort" id="maj-redemarrer" hidden>Redémarrer CinnaSync</button></section>
+  <section id="maj-code">
+    <h3>Code GitHub</h3>
+    <p>Il permet à CinnaSync de lire ses nouvelles versions, et rien d'autre. À faire une fois par an.</p>
+    <ol>
+      <li><button class="bouton" id="maj-creer">Ouvrir GitHub</button></li>
+      <li>Dans <b>Repository access</b>, choisis <b>Only select repositories</b>, puis <b>CinnaSync</b>.</li>
+      <li>Vérifie que <b>Contents</b> est sur <b>Read-only</b>, puis clique sur <b>Generate token</b>.</li>
+      <li>Copie le code et colle-le ici :</li>
+    </ol>
+    <form id="maj-form"><input type="password" id="maj-champ" aria-label="Code GitHub" autocomplete="off" spellcheck="false" placeholder="github_pat_…"><button class="bouton fort">Valider</button></form>
+  </section>
+</dialog>
 <dialog id="fiche">
   <div class="tete"><h2 id="f-nom"></h2><button class="bouton" id="f-fermer">Fermer</button></div>
   <p id="f-etat"></p>
@@ -347,6 +370,34 @@ $("fiche").onclick = (ev) => { if (ev.target === $("fiche") && ev.clientX < $("f
 document.onkeydown = (ev) => {
   if (ev.ctrlKey && ev.key.toLowerCase() === "z" && etat && etat.peut_annuler) { ev.preventDefault(); commander({ commande: "annuler" }); }
 };
+
+// ---------------------------------------------------------------- mises à jour
+let majErreur = 0;
+async function maj(demande) {
+  try {
+    const r = await fetch("/api/maj", { method: "POST", headers: { "X-CinnaSync": "1" }, body: JSON.stringify(demande) });
+    const v = await r.json();
+    if (!r.ok) throw new Error(v.erreur);
+    const prete = v.etape === "prete", texte = v.etape === "verification" ? "Recherche d'une nouvelle version…" : v.message;
+    $("version").textContent = `CinnaSync ${v.version}${v.etape === "a-jour" ? " · à jour" : ""}`;
+    $("maj-ouvrir").textContent = { prete: "Nouvelle version prête", code: "Activer les mises à jour" }[v.etape] || "Mises à jour";
+    $("maj-ouvrir").classList.toggle("fort", prete);
+    if (Date.now() > majErreur) $("maj-etat").textContent = texte;
+    $("maj-verifier").hidden = prete; $("maj-verifier").disabled = v.etape === "verification";
+    $("maj-redemarrer").hidden = !prete;
+    $("maj-code").hidden = v.etape !== "code";
+    if (v.etape === "verification") setTimeout(() => maj({ action: "etat" }), 700);
+    return true;
+  } catch (e) { majErreur = Date.now() + 6000; $("maj-etat").textContent = e.message; return false; }
+}
+$("maj-ouvrir").onclick = () => $("maj").showModal();
+$("maj-fermer").onclick = () => $("maj").close();
+$("maj-verifier").onclick = () => maj({ action: "verifier" });
+$("maj-redemarrer").onclick = () => maj({ action: "redemarrer" });
+$("maj-creer").onclick = () => maj({ action: "creer-code" });
+$("maj-form").onsubmit = async (ev) => { ev.preventDefault(); if (await maj({ action: "code", code: $("maj-champ").value })) $("maj-champ").value = ""; };
+setInterval(() => { if (!document.hidden) maj({ action: "etat" }); }, 5000);
+maj({ action: "etat" });
 
 // Dix fois par seconde quand la fenêtre se voit, jamais sinon.
 async function battre() {

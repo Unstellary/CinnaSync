@@ -1,8 +1,9 @@
 //! CinnaSync : tout le matériel Corsair dans une seule appli.
 //!
-//! `CinnaSync.exe [--background] [--demo] [--stop]`
+//! `CinnaSync.exe [--background] [--demo] [--redemarrer] [--stop]`
 //! - `--background` : démarre sans ouvrir la fenêtre
 //! - `--demo` : faux appareils, même si iCUE est là
+//! - `--redemarrer` : ferme l'instance en cours et prend sa place, après une mise à jour
 //! - `--stop` : demande à CinnaSync de se fermer, et attend que ce soit fait
 //!
 //! Pour l'instant, l'appli lit les couleurs d'iCUE mais n'écrit sur aucun appareil.
@@ -16,6 +17,7 @@ mod app;
 mod config;
 mod icon;
 mod logging;
+mod maj;
 mod serveur;
 
 fn main() {
@@ -25,6 +27,10 @@ fn main() {
     if flag("--stop") {
         app::stop_running_instance();
         return;
+    }
+
+    if flag("--redemarrer") {
+        app::stop_running_instance();
     }
 
     // Une seule instance : un deuxième lancement ramène la fenêtre au premier plan.
@@ -38,6 +44,7 @@ fn main() {
     logging::init(cfg!(debug_assertions));
     log::info!("CinnaSync {} démarre", env!("CARGO_PKG_VERSION"));
     serveur::demarrer(config::charger(), flag("--demo"));
+    maj::demarrer();
     let _ = ctrlc::set_handler(app::request_shutdown);
     app::run(instance, !flag("--background"));
 }
