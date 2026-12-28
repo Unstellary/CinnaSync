@@ -40,6 +40,7 @@ fn arreter() {
         cinnasync_core::natif::rendre_en_urgence();
         let mut r = config::charger();
         r.sans_echec = true;
+        r.souris.pilotee = false;
         config::enregistrer(&r);
     }
     app::request_shutdown();

@@ -8,7 +8,7 @@ Chez Luc vers 1h10 : souris figée, Alt+Tab mort jusqu'à la fermeture de l'appl
 - Alt+Tab : une touche simulée restait enfoncée si la souris se taisait. Maintenant tout est relâché dès qu'elle se tait, à la fermeture et après un kill. Plus de `SetCapture` dans le panneau à l'écran. Aucun hook dans l'appli.
 - **Gardien** (`src/gardien.rs`) : petit processus qui rend la main si l'appli est tuée. La note `en-main.txt` (`core/src/securite.rs`) dit à qui ; le lancement suivant s'en sert aussi.
 - **Arrêt d'urgence** : Ctrl + Alt + Maj + F11 (`src/urgence.rs`, `RegisterHotKey`). **Mode sans échec** : Réglages, ou `--sans-echec`.
-- La souris n'est plus jamais reprise au lancement : il faut cliquer sur « Connecter ma souris » à chaque fois. À rediscuter avec Luc une fois le correctif validé.
+- Reprise au lancement : coupée dans la 0.13.1, **remise dans la 0.16.4 à la demande de Luc**. Si la souris était connectée, elle est reprise 10 s après que le curseur a bougé. Un clic reste nécessaire après un arrêt d'urgence, le mode sans échec ou un vrai plantage (le gardien le note ; une « Fin de tâche » ne compte pas).
 - Journaux datés, cinq gardés (`souris.1.log` à `souris.5.log`), avec les boutons et les départs et retours de la souris.
 - Essayé sur la S30 sans matériel : fermeture, kill, relance, arrêt d'urgence, mode sans échec. **Reste l'essai de Luc sur la vraie souris.**
 

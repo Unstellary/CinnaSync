@@ -20,14 +20,10 @@ pub fn path(name: &str) -> PathBuf {
 
 pub fn charger() -> Reglages {
     let Ok(texte) = fs::read_to_string(path("reglages.json")) else { return Reglages::default() };
-    let mut r: Reglages = serde_json::from_str(&texte).unwrap_or_else(|e| {
+    serde_json::from_str(&texte).unwrap_or_else(|e| {
         log::warn!("Réglages illisibles, retour aux réglages de départ : {e}");
         Reglages::default()
-    });
-    // Depuis le blocage du 28/12/2026 : à chaque lancement, la souris n'est reprise qu'après un
-    // clic sur « Connecter ma souris ».
-    r.souris.pilotee = false;
-    r
+    })
 }
 
 /// Écrit d'abord à côté puis renomme : une coupure ne laisse jamais un fichier à moitié écrit.

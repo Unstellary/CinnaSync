@@ -29,6 +29,11 @@ pub fn lancer(sans_echec: bool) {
     }
 }
 
+/// Un vrai plantage, pas une « Fin de tâche » (1) ni l'arrêt de Windows (4001_0004).
+fn plantage(code: u32) -> bool {
+    code == 101 || (0xc000_0000..0xd000_0000).contains(&code)
+}
+
 pub fn veiller(pid: Option<&str>) {
     let Some(pid) = pid.and_then(|p| p.parse().ok()) else { return };
     let code = unsafe {
@@ -50,6 +55,12 @@ pub fn veiller(pid: Option<&str>) {
         logging::init(false, "gardien");
         log::warn!("CinnaSync s'est arrêté d'un coup (code {code:x})");
         touches::debloquer();
+        if plantage(code) && !app::deja_lance() {
+            let mut r = config::charger();
+            r.souris.pilotee = false;
+            config::enregistrer(&r);
+            log::warn!("Après un plantage, la souris attend un clic sur « Connecter ma souris »");
+        }
     }
     // Une souris endormie ne répond qu'une fois réveillée : plusieurs essais.
     for _ in 0..ESSAIS {
@@ -63,4 +74,13 @@ pub fn veiller(pid: Option<&str>) {
         std::thread::sleep(Duration::from_secs(3));
     }
     log::logger().flush();
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn un_plantage_n_est_pas_une_fin_de_tache() {
+        assert!([101, 0xc000_0005, 0xc000_0409].into_iter().all(super::plantage));
+        assert!(![0, 1, 2, 0x4001_0004, u32::MAX].into_iter().any(super::plantage));
+    }
 }

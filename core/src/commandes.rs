@@ -870,6 +870,8 @@ fn assainir(mut r: Reglages) -> Reglages {
         r.ambiance_perso = defaut.ambiance_perso;
     }
     r.luminosite = r.luminosite.min(100);
+    // Le mode sans échec passe avant la reprise de la souris au lancement.
+    r.souris.pilotee &= !r.sans_echec;
     if r.souris.verifier().is_err() {
         r.souris = ReglagesSouris { pilotee: r.souris.pilotee, ..defaut.souris };
     }
@@ -1148,7 +1150,11 @@ mod tests {
         // En sortir ne la reprend pas non plus.
         let r = c.executer(Commande::SansEchec { actif: false }).unwrap().reglages;
         assert!(!r.sans_echec && !r.souris.pilotee);
-        c.executer(Commande::PiloterSouris { actif: true }).unwrap();
+        let mut r = c.executer(Commande::PiloterSouris { actif: true }).unwrap().reglages;
+        // Au lancement suivant : reprise, sauf dans ce mode.
+        assert!(assainir(r.clone()).souris.pilotee);
+        r.sans_echec = true;
+        assert!(!assainir(r).souris.pilotee);
     }
 
     #[test]

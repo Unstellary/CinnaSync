@@ -752,7 +752,7 @@ function remplirSouris(a) {
   $("connexion").classList.toggle("erreur", p === "erreur");
   const textes = {
     non: ["Ta souris n'est pas encore connectée", "Ferme d'abord l'onglet du Web Hub de Corsair. CinnaSync vérifiera que c'est bien ta Nightsword v2 avant de lui envoyer quoi que ce soit. Tes réglages ci-dessous partiront juste après."],
-    attente: ["Je cherche ta souris…", a.etat],
+    attente: ["Ta souris se connecte toute seule", a.etat],
     ok: ["CinnaSync pilote ta souris", "Tes réglages sont appliqués tout de suite. À la fermeture, elle retrouve ses réglages internes."],
     erreur: ["Ça ne marche pas pour l'instant", a.etat],
   }[p] || ["", ""];

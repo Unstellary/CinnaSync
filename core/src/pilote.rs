@@ -3,7 +3,8 @@
 //! Rien n'est ouvert ni envoyé tant que l'utilisateur n'a pas demandé à connecter sa souris
 //! (`ReglagesSouris::pilotee`). Ensuite, dans l'ordre d'OpenLinkHub : la clé passe en mode
 //! logiciel, donne sa liste, et si la Nightsword v2 (2B1C) n'y est pas, la clé est rendue
-//! aussitôt et plus rien n'est envoyé.
+//! aussitôt et plus rien n'est envoyé. Aux lancements suivants, elle est reprise toute seule, dix
+//! secondes après que le curseur a bougé.
 //!
 //! Un fil parle à la clé, un autre écoute les boutons. L'interface ne les attend jamais.
 
@@ -843,7 +844,8 @@ impl PiloteSouris {
             illisibles: 0,
             pc_endormi: false,
             calme: false,
-            repos: None,
+            // Déjà connectée la dernière fois : on la reprend, mais une fois sûr qu'elle marche.
+            repos: depart.pilotee.then(|| curseur().unwrap_or_default()),
         };
         if let Err(e) = std::thread::Builder::new().name("souris".into()).spawn(move || fil.boucle(rx)) {
             partage.dire(Pilotage::Erreur, &format!("Pilote de la souris impossible à lancer : {e}"));
@@ -1275,6 +1277,13 @@ mod tests {
         let debut = Instant::now();
         p.rendre_la_main().unwrap();
         assert!(debut.elapsed() < Duration::from_secs(1));
+        let _ = std::fs::remove_file(&journal);
+        // Connectée la dernière fois : au lancement, elle attend que le curseur bouge.
+        let (tx, _rx) = channel();
+        let mut p = PiloteSouris::demarrer(&ReglagesSouris { pilotee: true, ..Default::default() }, 1, tx, journal.clone());
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(p.pilotage(), Some(Pilotage::Attente), "{}", p.etat());
+        p.rendre_la_main().unwrap();
         let _ = std::fs::remove_file(journal);
     }
 }
