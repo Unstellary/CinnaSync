@@ -199,6 +199,8 @@ pub struct Etat {
     pub stream_deck: VueDeck,
     pub deck_ecran: VueDeck,
     pub deck_ecran_visible: bool,
+    /// Branchés, mais pas encore gérés.
+    pub inconnus: Vec<String>,
     /// Un problème à montrer, avec ce qu'il faut faire.
     pub message: Option<String>,
 }
@@ -661,6 +663,7 @@ impl Coeur {
             stream_deck: self.deck.vue(),
             deck_ecran: self.virtuel.vue(),
             deck_ecran_visible: self.virtuel.visible(),
+            inconnus: self.source.inconnus(),
             message,
             reglages: self.reglages.clone(),
         }
@@ -700,6 +703,9 @@ impl Source for Mixte {
     }
     fn definir_reglages(&mut self, reglages: &BTreeMap<String, ReglagesAppareil>) {
         self.source().definir_reglages(reglages);
+    }
+    fn inconnus(&self) -> Vec<String> {
+        self.source.as_ref().map_or_else(Vec::new, |s| s.inconnus())
     }
     fn sans_icue(&mut self, actif: bool) {
         if actif != self.natif {

@@ -20,6 +20,8 @@ BASE = "https://assets.corsair.com/image/upload/c_limit,h_2400,w_2400,f_png/prod
 SORTIE = Path(__file__).resolve().parent.parent / "web" / "photos"
 CACHE = SORTIE / "originales"
 
+K70 = "Gaming-Keyboards/k70-core/Gallery/"
+
 # Les coordonnées sont en pixels d'une photo recadrée à `repere` pixels de large.
 # forme : (genre, points, plafond). Le plafond est la clarté maximale de la matière éteinte ;
 # ce qui dépasse est de la lumière. Les formes suivantes recouvrent les précédentes.
@@ -79,6 +81,13 @@ PHOTOS = {
             ("ellipse", (409, 279, 719, 589), 0.14),
         ],
     ),
+    # Les K70 CORE ont tous les mêmes touches au même endroit (`touches_k70`). Sur le noir et le
+    # gris les lettres s'éclairent ; sur les éditions spéciales, seulement les bords des touches.
+    "k70core": dict(url=K70 + "CH-910971E/CH-910971E_01.webp", repere=1500, largeur=1500, rogne=139, k70=True),
+    "k70core-gris": dict(url=K70 + "CH-9109B1E/NA/K70_CORE_CRBN_GRY_01.webp", repere=1500, largeur=1500, rogne=139, k70=True),
+    "k70core-blanc": dict(url=K70 + "k70-core-se-white/K70_CORE_WHITE_SE_V2_01.webp", repere=1500, largeur=1500, rogne=162, k70=True, teintes=[], colorees=[(57, 62), (920, 260)]),
+    "k70core-sakura": dict(url=K70 + "CH-9109C1E/K70_CORE_CHERRY_BLOSSOM_01.webp", repere=1500, largeur=1500, rogne=162, k70=True, teintes=[(318, 385)]),
+    "k70core-nuit": dict(url=K70 + "CH-9109E1E-NA/K70_CORE_SE_DKCHERRY_01.webp", repere=1500, largeur=1500, rogne=162, k70=True, teintes=[(212, 252), (318, 385)], colorees=[(57, 62), (1104, 326), (1040, 392), (1104, 392), (1170, 392)]),
     "dominator": dict(
         url="Memory/CMT32GX4M2Z3600C18/Gallery/DOMINATOR_PLAT_RGB_08.png", repere=1500, largeur=900,
         formes=[("rect", (118, 60, 1384, 122), 0.16)],
@@ -133,10 +142,82 @@ def greffer(base, lumiere, nom, decalage, zones):
     return base * (1 - m[..., None]) + autre * m[..., None], lumiere * (1 - m) + eclat * m
 
 
+def touches_k70():
+    """Le contour de chaque touche, sur 1500 de large : gauche, haut, droite, bas."""
+    v = []
+
+    def suite(x, y, tailles, h=1):
+        for l in tailles:
+            v.append((x + 2, y + 2, x + l * 64.6 - 2, y + 64.6 * h - 2))
+            x += l * 64.6
+
+    haut, r = 30, [102 + 64.6 * i for i in range(5)]
+    for x, n in ((25.3, 1), (154.5, 4), (445.2, 4), (736, 4), (1008, 3)):
+        suite(x, haut, [1] * n)
+    for y, tailles in zip(r, ([1] * 13 + [2], [1.5] + [1] * 12 + [1.5], [1.75] + [1] * 11 + [2.25], [2.25] + [1] * 10 + [2.75], [1.25] * 3 + [6.25] + [1.25] * 4)):
+        suite(25.3, y, tailles)
+    for x, y, n in ((1008, r[0], 3), (1008, r[1], 3), (1072.6, r[3], 1), (1008, r[4], 3), (1214, r[0], 4), (1214, r[1], 3), (1214, r[2], 3), (1214, r[3], 3)):
+        suite(x, y, [1] * n)
+    suite(1214, r[4], [2, 1])
+    suite(1407.8, r[1], [1], 2)
+    suite(1407.8, r[3], [1], 2)
+    return v
+
+
+def separer_k70(im, p, e):
+    """La lumière sort entre les touches, plus forte au ras de chacune ; les lettres en plus,
+    si le modèle les éclaire."""
+    def masque(rects, flou, rayon=0):
+        m = Image.new("L", im.size)
+        for z in rects:
+            ImageDraw.Draw(m).rounded_rectangle([c * e for c in z], radius=rayon * e, fill=255)
+        return np.asarray(m.filter(ImageFilter.GaussianBlur(flou * e)), np.float32) / 255
+
+    a = np.asarray(im, np.float32) / 255
+    rvb, alpha = a[..., :3], a[..., 3]
+    touches = touches_k70()
+    plaque = masque([(28, 30, 1210, 426), (1210, 104, 1472, 426)], 1.5)
+    contour, dessus = masque(touches, 1.2, 8), masque([(x + 9, y + 5, X - 9, Y - 13) for x, y, X, Y in touches], 3, 8)
+    pres = np.clip(masque(touches, 9, 8) * 1.7, 0, 1)
+    lueur = plaque * pres * ((1 - contour) * 0.9 + contour * (1 - dessus) * 0.38)
+    haut, bas = rvb.max(2), rvb.min(2)
+    gris = np.repeat(bas[..., None], 3, 2)
+    if "teintes" not in p:
+        # Une lettre est plus claire que le dessus de sa touche, qu'elle soit noire ou grise.
+        # Un minimum puis un maximum effacent les traits fins et gardent la touche.
+        n = 2 * round(3.5 * e) + 1
+        fond = Image.fromarray((bas * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(n)).filter(ImageFilter.MaxFilter(n))
+        fond = np.asarray(fond.filter(ImageFilter.GaussianBlur(e)), np.float32) / 255
+        lettres = np.clip((haut - fond - 0.10) / (0.72 - fond), 0, 1) * dessus
+        nu = np.minimum(bas, fond + 0.05) * (1 - lettres) + (fond * 0.6 + 0.04) * lettres
+        base = np.where(dessus[..., None] > 0.5, nu[..., None], gris) * plaque[..., None] + rvb * (1 - plaque[..., None])
+        lumiere = np.maximum(lettres, lueur * 0.8)
+    else:
+        # Les fleurs et les touches de couleur restent ; la lumière de la photo s'en va.
+        ecart = haut - bas + 1e-6
+        r, v, b = rvb[..., 0], rvb[..., 1], rvb[..., 2]
+        teinte = np.where(haut == r, ((v - b) / ecart) % 6, np.where(haut == v, (b - r) / ecart + 2, (r - v) / ecart + 4)) * 60
+        garde = sum((((teinte >= de) & (teinte <= a_)) | (teinte + 360 <= a_) for de, a_ in p["teintes"]), np.zeros(im.size[::-1], bool))
+        garde = np.asarray(Image.fromarray((garde * 255).astype(np.uint8)).filter(ImageFilter.MedianFilter(5)).filter(ImageFilter.GaussianBlur(1)), np.float32) / 255
+        # Les touches entièrement colorées, montrées par un point dedans.
+        colorees = [t for t in touches if any(t[0] < x < t[2] and t[1] < y < t[3] for x, y in p.get("colorees", []))]
+        garde = np.maximum(garde * contour, masque(colorees, 1, 8))
+        neutre = np.repeat(((haut + bas) / 2)[..., None], 3, 2)
+        base = (rvb * garde[..., None] + neutre * (1 - garde[..., None])) * plaque[..., None] + rvb * (1 - plaque[..., None])
+        lumiere = lueur
+    base = np.dstack([base, alpha])
+    lum = np.dstack([np.ones_like(rvb), lumiere * alpha])
+    vers = lambda t: Image.fromarray((np.clip(t, 0, 1) * 255 + 0.5).astype(np.uint8), "RGBA")
+    taille = (p["largeur"], round(im.height * p["largeur"] / im.width))
+    return vers(base).resize(taille, Image.LANCZOS), vers(lum).resize(taille, Image.LANCZOS)
+
+
 def separer(im, p):
     e = im.width / p["repere"]
     if "rogne" in p:
         im = im.crop((0, round(p["rogne"] * e), im.width, im.height))
+    if "k70" in p:
+        return separer_k70(im, p, e)
     plafond = np.ones((im.height, im.width), np.float32)
     for genre, points, valeur in p["formes"]:
         m = Image.new("L", im.size)

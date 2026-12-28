@@ -179,7 +179,7 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
 .touches span { position: absolute; inset: 0 0 4px; display: grid; place-items: center; font-style: normal; color: color-mix(in srgb, var(--t) 62%, #fff); text-shadow: 0 0 5px var(--c), 0 0 10px var(--c); }
 .touches [data-id].noire span { color: #55515f; text-shadow: none; }
 .touches [data-id].peinte { box-shadow: 0 0 0 1.5px rgba(255,255,255,.85); }
-.clavier.photo { background: none; border: 0; padding: 0; box-shadow: none; } .clavier.photo .vitrine { margin: 4px 0 0; padding: 26px 24px; } .clavier.photo .vitrine > div { max-width: 1100px; margin-bottom: -13%; } .clavier.photo .halo { opacity: .5; }
+.clavier.photo { background: none; border: 0; padding: 0; box-shadow: none; } .clavier.photo .vitrine { margin: 4px 0 0; padding: 26px 24px; } .clavier.photo .vitrine > div { max-width: 1100px; margin-bottom: -13%; } .clavier.photo .vitrine.plate > div { margin-bottom: 0; } .clavier.photo .halo { opacity: .5; }
 .clavier.photo .vue img { mask-image: linear-gradient(#000 72%, transparent 87%); }
 .photo [data-id] { position: absolute; background: none; border-radius: 6px; } .photo [data-id]:hover { background: rgba(255,255,255,.12); filter: none; } .photo [data-id].peinte { box-shadow: 0 0 0 1px rgba(255,255,255,.55); }
 .clavier.rang { display: flex; flex-wrap: wrap; gap: 7px; padding: 16px; } .clavier.rang i { width: 34px; aspect-ratio: 1; border-radius: 26%; } .clavier.rang i.peinte { box-shadow: inset 0 0 0 2px #fff; }
@@ -271,7 +271,7 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
     </section>
     <section>
       <h3>iCUE</h3>
-      <div class="rangee"><div class="large">Me passer d'iCUE<small>CinnaSync parle lui-même au clavier K100 et au casque VIRTUOSO MAX. Ferme d'abord iCUE. La RAM s'allume ensuite depuis sa page.</small></div><button class="inter" id="sans-icue" role="switch" aria-label="Me passer d'iCUE"></button></div>
+      <div class="rangee"><div class="large">Me passer d'iCUE<small>CinnaSync parle lui-même à tes claviers K100, K70 et K65 récents et au casque VIRTUOSO MAX. Il les reconnaît en les branchant. Ferme d'abord iCUE. La RAM s'allume ensuite depuis sa page.</small><small id="inconnus" hidden></small></div><button class="inter" id="sans-icue" role="switch" aria-label="Me passer d'iCUE"></button></div>
     </section>
     <section>
       <h3>Mises à jour</h3>
@@ -331,7 +331,19 @@ function placesClavier(a, haut) {
     return [i, x * 1500, haut + y * 487 + (h ? 8 : 0), l, h];
   });
 }
+/** Le K70 CORE : trois blocs de touches, une touche tous les 64,6 pixels de la photo. */
+function placesK70(a) {
+  const t = plan(true), bord = (x) => (x < 16.5 ? 25.3 + (x - 1.4) * 64.6 : x < 19.9 ? 1008 + (x - 16.7) * 64.6 : 1214 + (x - 20) * 64.6);
+  return a.ids.flatMap((id, i) => {
+    const k = id >>> 16 === 0 && t[id & 0xffff];
+    if (!k) return [];
+    const [x, y, l, h] = k, haut = y ? 102 + (y - 1.25) * 64.6 : 30;
+    return [[i, bord(x) + l * 32.3, haut + h * 32.3, l * 64.6 - 7, h * 64.6 - 7]];
+  });
+}
+const k70 = (h) => ({ l: 1500, h, places: placesK70 });
 const PHOTOS = {
+  k70core: k70(453), "k70core-gris": k70(452), "k70core-blanc": k70(714), "k70core-sakura": k70(714), "k70core-nuit": k70(704),
   // Le bord lumineux fait le tour du clavier, sans le repose-poignets.
   k100: { l: 1500, h: 840, places: (a) => (a.positions.length ? placesClavier(a, 88) : ligne(a.leds.length, 0, 330, 1500, 330)) },
   "k100-or": { l: 1500, h: 847, places: (a) => (a.positions.length ? placesClavier(a, 96) : ligne(a.leds.length, 0, 338, 1500, 338)) },
@@ -349,7 +361,8 @@ const PHOTOS = {
 };
 // Où poser chaque produit : [photo, gauche, haut, largeur] en millièmes de la largeur de la scène.
 const PLACES = [
-  { test: /k100/i, vues: [["k100", 70, 214, 480]] },
+  { test: /k100 rgb/i, vues: [["k100", 70, 214, 480]] },
+  { test: /k70 core rgb/i, vues: [["k70core", 70, 262, 480]] },
   { genre: "souris", vues: [["souris", 625, 262, 124]] },
   { test: /virtuoso/i, genre: "casque", vues: [["casque", 806, 268, 165]] },
   { test: /titan/i, genre: "pompe", vues: [["titan", 70, 22, 385]] },
@@ -360,6 +373,7 @@ const PLACES = [
 // Les couleurs vendues, par photo : la première est montrée d'office. Aucun appareil ne dit la
 // sienne au PC, donc elle se choisit. Le K100 de Luc n'est pas noir.
 const FINITIONS = {
+  k70core: [["k70core", "Noir"], ["k70core-gris", "Gris carbone"], ["k70core-blanc", "Blanc (SE)"], ["k70core-sakura", "Sakura (Cherry Blossom)"], ["k70core-nuit", "Sakura de nuit (Dark Cherry Blossom)"]],
   k100: [["k100-or", "Doré (Midnight Gold)"], ["k100", "Noir"]],
   casque: [["casque", "Carbone"], ["casque-argent", "Argent"]],
 };
@@ -398,7 +412,7 @@ function vitrine(a) {
   const photos = place.vues.map(([n]) => finitionDe(a) || n), cle = a.id + photos;
   if (vitrineVue.cle !== cle) {
     vuesFiche.length = 0;
-    const boite = el("div", { className: "vitrine" + ((f) => (f > 1 ? " haute" : f > 0.7 ? " carree" : ""))(PHOTOS[photos[0]].h / PHOTOS[photos[0]].l) });
+    const boite = el("div", { className: "vitrine" + ((f) => (f > 1 ? " haute" : f > 0.7 ? " carree" : f < 0.4 ? " plate" : ""))(PHOTOS[photos[0]].h / PHOTOS[photos[0]].l) });
     photos.forEach((n, k) => {
       const p = PHOTOS[n], h = 1000 * p.h / p.l, d = el("div", { style: `aspect-ratio:${p.l}/${p.h}` });
       // En grand, la lumière reste plus près de sa source.
@@ -627,6 +641,7 @@ function remplirMenu(e) {
   for (const p of ["ambiances", "stream-deck", "reglages"]) $("p-" + p).hidden = p !== page;
   $("p-appareil").hidden = !genre;
 }
+const pasGere = (e) => `Branché, mais pas encore géré par CinnaSync : ${e.inconnus.join(", ")}.`;
 /** La page d'une catégorie : ses appareils, et les réglages de celui qu'on regarde. */
 function remplirCategorie(e) {
   const liste = e.appareils.filter((a) => categorie(a) === page), a = liste.find((x) => x.id === vus[page]) || liste[0];
@@ -640,7 +655,7 @@ function remplirCategorie(e) {
   $("vide").hidden = !!a || ramSeule; $("fiche").hidden = !a; $("ram").hidden = !ramSeule;
   $("ram-auto-rangee").hidden = page !== "ram" || !e.reglages.sans_icue || !ram.barrettes.some((b) => b.leds);
   if (a) remplirFiche();
-  else $("vide").textContent = page === "ram" && e.reglages.sans_icue ? "Windows ne voit aucune barrette Corsair sur ce PC." : "Aucun appareil trouvé ici pour l'instant.";
+  else $("vide").textContent = page === "ram" && e.reglages.sans_icue ? "Windows ne voit aucune barrette Corsair sur ce PC." : "Aucun appareil trouvé ici pour l'instant." + (e.inconnus.length ? " " + pasGere(e) : "");
 }
 
 // ---------------------------------------------------------------- état
@@ -655,6 +670,7 @@ function afficher(e) {
   document.documentElement.classList.toggle("clair", r.clair);
   for (const b of document.querySelectorAll("[data-clair]")) b.setAttribute("aria-pressed", b.dataset.clair === String(r.clair));
   $("sans-icue").setAttribute("aria-checked", r.sans_icue);
+  $("inconnus").hidden = !e.inconnus.length; $("inconnus").textContent = e.inconnus.length ? pasGere(e) : "";
   remplirMenu(e);
   if (page === "stream-deck") remplirDeck(e);
   $("mode").textContent = e.demo ? "Démo : faux appareils" : "";
@@ -1093,6 +1109,9 @@ function eclairer(boite) {
 function dessinClavier(r, a) {
   // Un numéro de LED du SDK : son groupe (0 touches, 1 touches G, 2 bord), puis son rang.
   const t = plan(a.ids.includes(56) || a.ids.includes(97)), touches = new Map(), bord = [], reste = [];
+  // Sans pavé numérique, la touche lecture est à côté de F12. Sans touches F, Échap descend d'un cran.
+  if (!a.ids.includes(105) && !a.ids.includes(101) && t[103]) t[103] = [16.7, 0, 1, 1, t[103][4]];
+  if (!a.ids.includes(2)) t[1] = [1.4, 1.25, 1, 1, t[1][4]];
   // Les touches G se comptent de haut en bas.
   const g = a.ids.map((_, i) => i).filter((i) => a.ids[i] >>> 16 === 1).sort((i, j) => a.positions[i][1] - a.positions[j][1]);
   a.ids.forEach((id, i) => {
@@ -1107,11 +1126,11 @@ function dessinClavier(r, a) {
     const pres = a.ids[i] >>> 16 === 0 && ![98, 99, 100, 123, 124, 125, 126, 127, 128].includes(a.ids[i]) && liste.map((x) => [Math.hypot(p[x.leds[0]][0] - p[i][0], (p[x.leds[0]][1] - p[i][1]) / 3), x]).sort((x, y) => x[0] - y[0])[0];
     if (pres) pres[1].leds.push(i); else coins.push(i);
   }
-  const x0 = Math.min(...liste.map((x) => x.place[0])), l = Math.max(...liste.map((x) => x.place[0] + x.place[2])) - x0, h = 6.25;
+  const x0 = Math.min(...liste.map((x) => x.place[0])), l = Math.max(...liste.map((x) => x.place[0] + x.place[2])) - x0, y0 = Math.min(...liste.map((x) => x.place[1])), h = 6.25 - y0;
   const zone = el("div", { className: "touches", style: `aspect-ratio:${l}/${h}` });
   for (const { place: [x, y, w, k, nom], leds } of liste) {
     const e = caseLed(r, a, leds, nom);
-    e.style.cssText += `left:calc(${(x - x0) / l * 100}% + 2px);top:calc(${y / h * 100}% + 2px);width:calc(${w / l * 100}% - 4px);height:calc(${k / h * 100}% - 4px)`;
+    e.style.cssText += `left:calc(${(x - x0) / l * 100}% + 2px);top:calc(${(y - y0) / h * 100}% + 2px);width:calc(${w / l * 100}% - 4px);height:calc(${k / h * 100}% - 4px)`;
     zone.append(e);
   }
   const ligne = (leds, axe, classe) => el("div", { className: "barre" + classe }, ...leds.sort((i, j) => p[i][axe] - p[j][axe]).map((i) => caseLed(r, a, [i])));
@@ -1134,7 +1153,7 @@ function dessinClavier(r, a) {
 /** La vraie photo du clavier, éclairée en direct. Par-dessus, une case invisible par lumière. */
 function photoClavier(r, a) {
   const nom = finitionDe(a), p = PHOTOS[nom];
-  if (!p || !/k100/i.test(a.nom) || a.ids.length !== a.positions.length) return null;
+  if (!p || a.ids.length !== a.positions.length) return null;
   const boite = vitrine(a), scene = boite.firstChild;
   scene.querySelectorAll("[data-id]").forEach((e) => e.remove());
   // Les petites lumières d'abord, les touches par-dessus.

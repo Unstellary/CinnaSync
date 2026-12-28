@@ -118,6 +118,10 @@ pub trait Source: Send {
     fn regler_son(&mut self, id: &str, son: Son, valeur: i32) -> Result<(), String>;
     /// Réglages de chaque appareil, par modèle.
     fn definir_reglages(&mut self, reglages: &BTreeMap<String, ReglagesAppareil>);
+    /// Ce qui est branché sans que CinnaSync sache le piloter.
+    fn inconnus(&self) -> Vec<String> {
+        Vec::new()
+    }
     /// Se passer d'iCUE, ou y revenir.
     fn sans_icue(&mut self, _actif: bool) {}
     fn veille_du_pc(&mut self, _dort: bool) {}

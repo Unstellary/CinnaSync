@@ -26,15 +26,15 @@ Le détail (étapes, protocole, interface, Stream Deck) est dans **CAHIER-DES-CH
 
 ## Architecture
 - `core/` (cinnasync-core) : tout sauf l'interface. `commandes.rs` est **la seule entrée** (`Coeur::executer`) pour la page, l'icône et plus tard le Stream Deck ; ne pas la contourner. Ambiances : `ambiances.rs` ; celles de l'utilisateur : `presets.rs`. Une famille d'appareils = un module qui respecte `appareil.rs`.
-- Souris : `pilote.rs` (connexion, réglages), `lien.rs` (**seul** accès en écriture, limité aux appareils de `PERMIS`), `souris.rs` (trames), `actions.rs` et `touches.rs` (boutons). Rien ne part sans `souris.pilotee`, que seul le bouton « Connecter ma souris » active.
-- Sans iCUE : `natif.rs` (un fil par appareil), `k100.rs` et `casque.rs` (trames). Rien ne part sans `sans_icue`, que seul l'utilisateur active, ni tant qu'iCUE.exe tourne. Mêmes noms et numéros de LED qu'iCUE, pour garder les réglages.
+- Souris : `pilote.rs` (connexion, réglages), `lien.rs` (**seul** accès en écriture, limité aux appareils de `permis`), `souris.rs` (trames), `actions.rs` et `touches.rs` (boutons). Rien ne part sans `souris.pilotee`, que seul le bouton « Connecter ma souris » active.
+- Sans iCUE : `natif.rs` (un fil par appareil), `k100.rs`, `claviers.rs` (ses cousins, une ligne par modèle) et `casque.rs` (trames). Rien ne part sans `sans_icue`, que seul l'utilisateur active, ni tant qu'iCUE.exe tourne. Mêmes noms et numéros de LED qu'iCUE, pour garder les réglages.
 - RAM sans iCUE : `core/src/ram.rs` (barrettes vues par Windows, recherche, trames), `core/src/pawnio.rs` (pilote PawnIO ; n'écrit que les registres 0x31 et 0x32 des lumières), `src/ram.rs` (copie `--ram` avec les droits, qui ne reçoit que des couleurs par un canal nommé ; `/api/ram`), fichiers signés dans `outils/pawnio/`. Ne pas installer le pilote sur la S30.
 - Appareils d'iCUE : `icue.rs` (`Icue` lit, `Controle` agit), `reglages_appareil.rs`, `touches_g.rs`. `Genre::laisse_a_icue` bloque ventilos et pompe.
 - Stream Deck sans l'appli Elgato : `core/src/deck.rs` (le fil), `streamdeck.rs` (modèles, trames, réglages), `dessin.rs` (SVG puis JPEG, le même dessin dans la page). Rien ne part sans `stream_deck.pilote`, ni tant que StreamDeck.exe tourne. Rien qui reste dans la mémoire de l'appareil.
 - Avec l'appli Elgato : `src/canal.rs` (canal nommé, liste blanche des commandes permises) et `streamdeck/` (plugin TypeScript, embarqué dans l'exe par `build.rs`). Sa version suit Cargo.toml dans `package.json` et `manifest.json`.
 - Micro du casque sans iCUE : `core/src/micro.rs` (coupe et son). Spotify : `core/src/musique.rs`, par Windows seulement (ni compte, ni réseau). Icônes des touches : `core/src/symboles.rs`.
 - `diag/` : CinnaSync-diag, lecture seule (appareils ouverts sans droit d'écriture, hub jamais ouvert).
-- `src/`, `web/index.html` : icône, fenêtre WebView2, page. L'exe suffit ; `--demo` : faux appareils. La DLL de Corsair à côté ne sert qu'à passer par iCUE (`core/src/direct.rs`, SDK en mode partagé, jamais exclusif) ; sa licence interdit de la distribuer.
+- `src/`, `web/index.html` : icône, fenêtre WebView2, page. L'exe suffit ; `--demo` : faux appareils (`CINNASYNC_CLAVIER="K70 CORE RGB"` : un autre clavier). La DLL de Corsair à côté ne sert qu'à passer par iCUE (`core/src/direct.rs`, SDK en mode partagé, jamais exclusif) ; sa licence interdit de la distribuer.
 - Stream Deck à l'écran (bouton de la Nightsword) : `core/src/virtuel.rs` (état) et `src/virtuel.rs` (fenêtre Windows sans WebView2, qui ne prend jamais le clavier).
 - Le code d'origine du hub, des courbes, des écrans et de l'installeur est dans le premier commit (`git show 6a637df:src/hub/mod.rs`), à reprendre à l'étape 4.
 

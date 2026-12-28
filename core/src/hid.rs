@@ -86,6 +86,15 @@ pub fn inventaire() -> Result<Inventaire, String> {
     Ok(Inventaire { total: chemins.len(), corsair })
 }
 
+/// Les numéros des appareils Corsair branchés, sans rien ouvrir : peut se demander souvent.
+pub fn branches() -> Vec<u16> {
+    let chemins = chemins_hid(CM_GET_DEVICE_INTERFACE_LIST_PRESENT).unwrap_or_default();
+    let mut v: Vec<u16> = chemins.iter().filter_map(|c| vid_pid(c)).filter(|(v, _)| *v == VID_CORSAIR).map(|(_, p)| p).collect();
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
 /// Les appareils d'Elgato. Sans rien ouvrir s'il n'y en a pas : peut se demander souvent.
 pub fn elgato() -> Result<Vec<Interface>, String> {
     let vid_elgato = crate::streamdeck::VID_ELGATO;

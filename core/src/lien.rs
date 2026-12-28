@@ -1,7 +1,7 @@
 //! Le fil avec la clé de la souris : envoyer une trame et lire sa réponse, avec délai.
 //!
 //! C'est le seul endroit qui ouvre un appareil en écriture, et il n'ouvre **que** ceux de
-//! `PERMIS` et les Stream Deck connus. Le hub ne passe jamais ici.
+//! `permis` et les Stream Deck connus. Le hub ne passe jamais ici.
 
 use crate::hid::{self, Interface};
 use crate::souris::Trame;
@@ -46,8 +46,10 @@ pub struct Hid {
     reconnait: bool,
 }
 
-/// Les seuls appareils à qui CinnaSync a le droit d'écrire.
-const PERMIS: [u16; 3] = [hid::PID_CLE, crate::k100::PID, crate::casque::PID];
+/// Les seuls appareils de Corsair à qui CinnaSync a le droit d'écrire.
+pub fn permis(pid: u16) -> bool {
+    pid == hid::PID_CLE || pid == crate::casque::PID || crate::k100::PIDS.contains(&pid) || crate::claviers::modele(pid).is_some()
+}
 
 unsafe impl Send for Hid {}
 
@@ -66,7 +68,7 @@ pub fn trouver_cle() -> Result<(Interface, Interface), String> {
 impl Hid {
     pub fn ouvrir(i: &Interface, ecrire: bool) -> Result<Hid, String> {
         let r = i.rapports.as_ref().ok_or("interface illisible")?;
-        let connu = (i.vid == hid::VID_CORSAIR && PERMIS.contains(&i.pid)) || streamdeck::modele(i.vid, i.pid).is_some();
+        let connu = (i.vid == hid::VID_CORSAIR && permis(i.pid)) || streamdeck::modele(i.vid, i.pid).is_some();
         if !connu {
             return Err("CinnaSync ne connaît pas cet appareil.".into());
         }

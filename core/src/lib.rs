@@ -16,7 +16,7 @@
 //! | `commandes` | **la** commande interne unique, et l'état qu'elle renvoie |
 //! | `direct` | les appareils d'iCUE, lus et peints par un fil à part |
 //! | `reglages_appareil`, `touches_g` | ce qui se règle sur ces appareils, touches G |
-//! | `natif`, `k100`, `casque` | le K100 et le VIRTUOSO MAX sans iCUE : le fil, et leurs trames |
+//! | `natif`, `k100`, `claviers`, `casque` | les claviers et le VIRTUOSO MAX sans iCUE : le fil, et leurs trames |
 //! | `deck`, `streamdeck`, `dessin` | le Stream Deck sans l'appli Elgato : le fil, ses trames, ses images |
 //! | `micro` | coupe le micro de Windows |
 //! | `demo` | faux appareils |
@@ -26,6 +26,7 @@ pub mod actions;
 pub mod ambiances;
 pub mod appareil;
 pub mod casque;
+pub mod claviers;
 pub mod commandes;
 pub mod couleur;
 pub mod deck;

@@ -1,4 +1,4 @@
-//! Trames du clavier K100 RGB (1B7C). Ce module construit et lit, il n'envoie rien.
+//! Trames du clavier K100 RGB. Ce module construit et lit, il n'envoie rien.
 //!
 //! Tout vient d'OpenLinkHub (Nikola Jurkovic, GPL-3.0), commit 4bf0a064 :
 //! `src/devices/k100/k100.go` et `database/keyboard/k100-fr.json`.
@@ -6,7 +6,7 @@
 use crate::couleur::Rgb;
 use crate::souris::Trame;
 
-pub const PID: u16 = 0x1b7c;
+pub const PIDS: [u16; 3] = [0x1b7c, 0x1b7d, 0x1bc5];
 /// Le nom que lui donne iCUE : ses réglages restent les mêmes avec ou sans iCUE.
 pub const MODELE: &str = "K100 RGB";
 pub const NB_G: u8 = 6;
@@ -19,7 +19,7 @@ const VERROU: u8 = 114;
 
 const GROUPE_G: u32 = 1 << 16;
 const GROUPE_BORD: u32 = 2 << 16;
-const GROUPE_DIVERS: u32 = 3 << 16;
+pub(crate) const GROUPE_DIVERS: u32 = 3 << 16;
 
 /// Suites de touches voisines : numéro de la première dans iCUE, y, x, puis la place de chacune
 /// dans le clavier. Sa lumière est trois fois plus loin dans la trame (rouge, vert, bleu).
@@ -71,13 +71,17 @@ pub struct Led {
     pub position: [f32; 2],
 }
 
+/// Chaque touche : numéro dans iCUE, place dans le clavier, puis x et y sur 1500 de large.
+/// `claviers` s'en sert aussi : la même touche a la même place chez ses cousins.
+pub(crate) fn touches() -> impl Iterator<Item = (u32, u8, f32, f32)> {
+    TOUCHES.iter().flat_map(|(premier, y, x, suite)| suite.iter().enumerate().map(move |(i, t)| (premier + i as u32, *t, x + 61.0 * i as f32, *y)))
+}
+
 pub fn leds() -> Vec<Led> {
     let mut v = Vec::new();
     let mut led = |id, place, x: f32, y: f32| v.push(Led { id, place, position: [x / 1500.0, (y - 88.0) / 487.0] });
-    for (premier, y, x, suite) in TOUCHES {
-        for (i, t) in suite.iter().enumerate() {
-            led(premier + i as u32, *t as usize * 3, x + 61.0 * i as f32, *y);
-        }
+    for (id, t, x, y) in touches() {
+        led(id, t as usize * 3, x, y);
     }
     for i in 0..NB_G as usize {
         led(GROUPE_G + 1 + i as u32, (G1 as usize + i) * 3, 54.0, 225.0 + 61.0 * i as f32);
@@ -102,7 +106,7 @@ pub fn leds() -> Vec<Led> {
     v
 }
 
-fn trame(commande: &[u8], donnees: &[u8]) -> Trame {
+pub(crate) fn trame(commande: &[u8], donnees: &[u8]) -> Trame {
     Trame::libre([&[0x00, 0x08], commande, donnees].concat())
 }
 

@@ -1,4 +1,4 @@
-//! Le K100 et le VIRTUOSO MAX pilotés sans iCUE.
+//! Les claviers et le VIRTUOSO MAX pilotés sans iCUE.
 //!
 //! Rien n'est ouvert ni envoyé tant que l'utilisateur n'a pas choisi de se passer d'iCUE, ni
 //! tant qu'iCUE tourne : un seul programme à la fois pilote un appareil. Chaque appareil a un
@@ -6,6 +6,7 @@
 
 use crate::appareil::{Genre, Source, Suivi};
 use crate::casque::{self, Cible};
+use crate::claviers;
 use crate::commandes::Commande;
 use crate::couleur::Rgb;
 use crate::hid::{self, Interface};
@@ -34,9 +35,10 @@ const SILENCES: u8 = 3;
 const LIGNES_JOURNAL: usize = 3000;
 pub const FERMER_ICUE: &str = "iCUE est encore ouvert : clic droit sur son icône près de l'horloge, puis Quitter.";
 
-/// Ce qu'une famille d'appareils sait dire. Les trames viennent de `k100` et de `casque`.
+/// Ce qu'une famille d'appareils sait dire. Les trames viennent de `k100`, `claviers` et `casque`.
 trait Engin: Send + 'static {
-    fn pid(&self) -> u16;
+    /// Le même appareil peut porter plusieurs numéros, selon ses interrupteurs ou sa couleur.
+    fn pids(&self) -> &'static [u16];
     fn modele(&self) -> &'static str;
     fn genre(&self) -> Genre;
     fn battement(&self) -> Duration;
@@ -48,7 +50,7 @@ trait Engin: Send + 'static {
     fn saluer(&mut self, l: &mut dyn Lien) -> Result<bool, Panne>;
     /// Rend la batterie, si l'appareil en a une.
     fn entretenir(&mut self, l: &mut dyn Lien) -> Result<Option<u8>, Panne>;
-    fn couleurs(&self, leds: &[Rgb]) -> Trame;
+    fn couleurs(&self, leds: &[Rgb]) -> Vec<Trame>;
     /// Ce qui a changé depuis `avant`. `None` : tout est à redire.
     fn regler(&self, avant: Option<&ReglagesAppareil>, r: &ReglagesAppareil) -> Vec<Trame>;
     fn rendre(&self) -> Vec<Trame>;
@@ -76,8 +78,8 @@ enum Ordre {
 struct Clavier(Vec<k100::Led>);
 
 impl Engin for Clavier {
-    fn pid(&self) -> u16 {
-        k100::PID
+    fn pids(&self) -> &'static [u16] {
+        &k100::PIDS
     }
     fn modele(&self) -> &'static str {
         k100::MODELE
@@ -101,8 +103,8 @@ impl Engin for Clavier {
     fn entretenir(&mut self, l: &mut dyn Lien) -> Result<Option<u8>, Panne> {
         l.echanger(&k100::battement()).map(|_| None)
     }
-    fn couleurs(&self, leds: &[Rgb]) -> Trame {
-        k100::couleurs(&self.0, leds)
+    fn couleurs(&self, leds: &[Rgb]) -> Vec<Trame> {
+        vec![k100::couleurs(&self.0, leds)]
     }
     fn regler(&self, avant: Option<&ReglagesAppareil>, r: &ReglagesAppareil) -> Vec<Trame> {
         let prises = |r: &ReglagesAppareil| r.touches_g.iter().filter(|(_, a)| **a != Action::Normal).map(|(g, _)| *g).collect::<Vec<u8>>();
@@ -113,21 +115,72 @@ impl Engin for Clavier {
         vec![k100::mode_materiel()]
     }
     fn entendre(&mut self) -> Box<dyn FnMut(&[u8], &Sorties) + Send> {
-        let (mut g_avant, mut verrou_avant, mut verrouille) = (0u8, false, false);
-        Box::new(move |d, s| match k100::lire_evenement(d) {
-            Some(k100::Evenement::Touches { g, verrou }) => {
-                for n in (0..k100::NB_G).filter(|n| (g ^ g_avant) >> n & 1 == 1) {
-                    let _ = s.touches.send(Message::Touche(k100::MODELE.into(), n + 1, g >> n & 1 == 1));
-                }
-                if verrou && !verrou_avant {
-                    verrouille = !verrouille;
-                    let _ = s.ordres.send(Ordre::Trames(k100::verrou(verrouille).into()));
-                }
-                (g_avant, verrou_avant) = (g, verrou);
+        ecouter_clavier(true)
+    }
+}
+
+/// Touches G du K100, cadenas et molette. Les cousins n'ont pas les premières.
+fn ecouter_clavier(touches_g: bool) -> Box<dyn FnMut(&[u8], &Sorties) + Send> {
+    let (mut g_avant, mut verrou_avant, mut verrouille) = (0u8, false, false);
+    Box::new(move |d, s| match k100::lire_evenement(d) {
+        Some(k100::Evenement::Touches { g, verrou }) => {
+            for n in (0..k100::NB_G).filter(|n| touches_g && (g ^ g_avant) >> n & 1 == 1) {
+                let _ = s.touches.send(Message::Touche(k100::MODELE.into(), n + 1, g >> n & 1 == 1));
             }
-            Some(k100::Evenement::Molette { droite }) => crate::touches::media(if droite { Media::VolumePlus } else { Media::VolumeMoins }),
-            None => {}
-        })
+            if verrou && !verrou_avant {
+                verrouille = !verrouille;
+                let _ = s.ordres.send(Ordre::Trames(k100::verrou(verrouille).into()));
+            }
+            (g_avant, verrou_avant) = (g, verrou);
+        }
+        Some(k100::Evenement::Molette { droite }) => crate::touches::media(if droite { Media::VolumePlus } else { Media::VolumeMoins }),
+        None => {}
+    })
+}
+
+/// Un cousin du K100 : le même langage, réglé par sa ligne dans `claviers::MODELES`.
+struct Cousin(&'static claviers::Modele, Vec<k100::Led>);
+
+impl Engin for Cousin {
+    fn pids(&self) -> &'static [u16] {
+        self.0.pids
+    }
+    fn modele(&self) -> &'static str {
+        self.0.nom
+    }
+    fn genre(&self) -> Genre {
+        Genre::Clavier
+    }
+    fn battement(&self) -> Duration {
+        Duration::from_secs(20)
+    }
+    fn saluer(&mut self, l: &mut dyn Lien) -> Result<bool, Panne> {
+        l.echanger(&k100::mode_logiciel())?;
+        l.echanger(&self.0.ouvrir_led())?;
+        std::thread::sleep(Duration::from_millis(500));
+        l.echanger(&k100::demander_firmware())?;
+        for t in self.0.pleine_luminosite().iter().chain(&k100::verrou(false)) {
+            l.echanger(t)?;
+        }
+        Ok(true)
+    }
+    fn entretenir(&mut self, l: &mut dyn Lien) -> Result<Option<u8>, Panne> {
+        if self.0.battement {
+            l.echanger(&k100::battement())?;
+        }
+        Ok(None)
+    }
+    fn couleurs(&self, leds: &[Rgb]) -> Vec<Trame> {
+        self.0.couleurs(&self.1, leds)
+    }
+    fn regler(&self, _avant: Option<&ReglagesAppareil>, _r: &ReglagesAppareil) -> Vec<Trame> {
+        Vec::new()
+    }
+    fn rendre(&self) -> Vec<Trame> {
+        vec![k100::mode_materiel()]
+    }
+    fn entendre(&mut self) -> Box<dyn FnMut(&[u8], &Sorties) + Send> {
+        ecouter_clavier(false)
     }
 }
 
@@ -136,8 +189,8 @@ impl Engin for Clavier {
 struct Casque;
 
 impl Engin for Casque {
-    fn pid(&self) -> u16 {
-        casque::PID
+    fn pids(&self) -> &'static [u16] {
+        &[casque::PID]
     }
     fn modele(&self) -> &'static str {
         casque::MODELE
@@ -172,8 +225,8 @@ impl Engin for Casque {
         l.echanger(&casque::battement(Cible::Casque))?;
         l.echanger(&casque::demander_batterie()).map(|r| casque::lire_batterie(&r))
     }
-    fn couleurs(&self, leds: &[Rgb]) -> Trame {
-        casque::couleurs(leds)
+    fn couleurs(&self, leds: &[Rgb]) -> Vec<Trame> {
+        vec![casque::couleurs(leds)]
     }
     fn regler(&self, avant: Option<&ReglagesAppareil>, r: &ReglagesAppareil) -> Vec<Trame> {
         crate::micro::regler_son(r.son.son_micro);
@@ -262,6 +315,7 @@ struct Poste {
     genre: Genre,
     ids: Vec<u32>,
     positions: Vec<[f32; 2]>,
+    touches_g: u8,
     etat: Arc<Mutex<Etat>>,
     ordres: Sender<Ordre>,
 }
@@ -399,13 +453,13 @@ impl<E: Engin> Fil<E> {
                 o.regle = Some(reglages);
             }
         }
-        let trame = self.engin.couleurs(&leds);
         if let Some(o) = self.ouvert.as_mut().filter(|o| o.eveille && !leds.is_empty() && o.peint.as_ref() != Some(&leds)) {
             // Vingt fois par seconde : sans passer par le journal.
-            let r = o.lien.echanger(&trame).map(|_| ());
+            let trames = self.engin.couleurs(&leds);
+            let r = trames.iter().try_for_each(|t| o.lien.echanger(t).map(|_| ()));
             if r.is_ok() {
                 if o.peint.is_none() {
-                    self.journal.ecrire(self.engin.modele(), &format!("> {} (premières couleurs)", hexa(trame.octets())));
+                    self.journal.ecrire(self.engin.modele(), &format!("> {} (premières couleurs)", hexa(trames[0].octets())));
                 }
                 o.peint = Some(leds);
             } else {
@@ -457,9 +511,12 @@ impl<E: Engin> Fil<E> {
     fn ouvrir(&mut self) -> Result<Option<Ouvert>, String> {
         let inventaire = hid::inventaire()?;
         let chercher = |usage: u16| {
-            inventaire.corsair.iter().find(|i| i.pid == self.engin.pid() && i.rapports.as_ref().is_some_and(|r| (r.usage_page, r.usage) == (0xff42, usage))).cloned()
+            inventaire.corsair.iter().find(|i| self.engin.pids().contains(&i.pid) && i.rapports.as_ref().is_some_and(|r| (r.usage_page, r.usage) == (0xff42, usage))).cloned()
         };
-        let (Some(commandes), Some(ecoute)) = (chercher(1), chercher(2)) else { return Ok(None) };
+        let (Some(commandes), Some(ecoute)) = (chercher(1), chercher(2)) else {
+            let la = inventaire.corsair.iter().any(|i| self.engin.pids().contains(&i.pid));
+            return if la { Err("Branché, mais Windows ne le montre pas en entier : rebranche-le.".into()) } else { Ok(None) };
+        };
         let lien = Hid::ouvrir(&commandes, true)?;
         let mut oreille = Hid::ouvrir(&ecoute, false)?;
         URGENCE.lock().unwrap_or_else(|e| e.into_inner()).push((commandes, self.engin.rendre()));
@@ -498,8 +555,8 @@ impl<E: Engin> Fil<E> {
 
     fn lacher(&mut self, pourquoi: &str) {
         if self.ouvert.take().is_some() {
-            let pid = self.engin.pid();
-            URGENCE.lock().unwrap_or_else(|e| e.into_inner()).retain(|(i, _)| i.pid != pid);
+            let pids = self.engin.pids();
+            URGENCE.lock().unwrap_or_else(|e| e.into_inner()).retain(|(i, _)| !pids.contains(&i.pid));
             let _ = self.touches.send(Message::ToutRelacher);
         }
         self.montrer(pourquoi != "débranché", false, pourquoi);
@@ -560,6 +617,12 @@ pub fn programme_ouvert(nom: &str) -> bool {
 pub struct Natif {
     postes: Vec<Poste>,
     touches: Sender<Message>,
+    journal: Journal,
+    reglages: BTreeMap<String, ReglagesAppareil>,
+    prochain_tour: Instant,
+    /// Ce qui était branché au dernier tour.
+    branches: Vec<u16>,
+    inconnus: Vec<String>,
 }
 
 impl Natif {
@@ -569,11 +632,34 @@ impl Natif {
         let touches = touches_g::demarrer(commandes);
         let leds = k100::leds();
         let (ids, positions) = leds.iter().map(|l| (l.id, l.position)).unzip();
-        let clavier = lancer(Clavier(leds), ids, positions, &touches, &journal);
+        let clavier = Poste { touches_g: k100::NB_G, ..lancer(Clavier(leds), ids, positions, &touches, &journal) };
         // Mêmes numéros que dans iCUE, pour garder les couleurs déjà peintes.
         let casque = lancer(Casque, (1..=casque::NB_LED as u32).map(|i| (6 << 16) + i).collect(), Vec::new(), &touches, &journal);
         ram::SANS_ICUE.store(true, Ordering::SeqCst);
-        Natif { postes: vec![clavier, casque], touches }
+        Natif { postes: vec![clavier, casque], touches, journal, reglages: BTreeMap::new(), prochain_tour: Instant::now(), branches: Vec::new(), inconnus: Vec::new() }
+    }
+
+    /// Regarde ce qui est branché. Un clavier connu a son fil dès qu'on le voit la première fois.
+    fn faire_le_tour(&mut self) {
+        if Instant::now() < self.prochain_tour {
+            return;
+        }
+        self.prochain_tour = Instant::now() + NOUVEL_ESSAI;
+        let branches = hid::branches();
+        if branches == self.branches {
+            return;
+        }
+        for m in branches.iter().filter_map(|p| claviers::modele(*p)) {
+            if self.postes.iter().all(|p| p.modele != m.nom) {
+                let leds = m.leds();
+                let (ids, positions) = leds.iter().map(|l| (l.id, l.position)).unzip();
+                let poste = lancer(Cousin(m, leds), ids, positions, &self.touches, &self.journal);
+                poste.etat.lock().unwrap().reglages = self.reglages.get(m.nom).cloned().unwrap_or_default();
+                self.postes.push(poste);
+            }
+        }
+        self.inconnus = inconnus(&branches, &hid::inventaire().unwrap_or_default().corsair);
+        self.branches = branches;
     }
 
     fn ordonner(&self, ordre: impl Fn() -> Ordre) {
@@ -589,6 +675,18 @@ impl Natif {
             let _ = fait.recv_timeout(fin.saturating_duration_since(Instant::now()));
         }
     }
+}
+
+/// Les appareils Corsair branchés dont CinnaSync ne sait encore rien faire, avec leur numéro.
+fn inconnus(branches: &[u16], vus: &[Interface]) -> Vec<String> {
+    branches
+        .iter()
+        .filter(|p| !crate::lien::permis(**p) && hid::nom_protege(**p).is_none() && **p != hid::PID_NIGHTSWORD)
+        .map(|p| {
+            let nom = vus.iter().filter(|i| i.pid == *p).map(|i| i.produit.trim()).find(|n| !n.is_empty()).unwrap_or("Appareil Corsair");
+            format!("{nom} (1B1C:{p:04X})")
+        })
+        .collect()
 }
 
 fn lancer<E: Engin>(engin: E, ids: Vec<u32>, positions: Vec<[f32; 2]>, touches: &Sender<Message>, journal: &Journal) -> Poste {
@@ -613,7 +711,7 @@ fn lancer<E: Engin>(engin: E, ids: Vec<u32>, positions: Vec<[f32; 2]>, touches: 
         pc_endormi: false,
     };
     let _ = std::thread::Builder::new().name(modele.into()).spawn(move || fil.boucle(rx));
-    Poste { modele, genre, ids, positions, etat, ordres }
+    Poste { modele, genre, ids, positions, touches_g: 0, etat, ordres }
 }
 
 impl Drop for Natif {
@@ -647,6 +745,7 @@ fn suivi_ram(r: &ram::Allumees) -> Suivi {
 
 impl Source for Natif {
     fn appareils(&mut self, _regarder: bool) -> Result<Vec<Suivi>, String> {
+        self.faire_le_tour();
         let mut suivis: Vec<Suivi> = self
             .postes
             .iter()
@@ -661,14 +760,14 @@ impl Source for Natif {
                     ids: p.ids.clone(),
                     batterie: e.batterie,
                     sons: Vec::new(),
-                    touches_g: if p.genre == Genre::Clavier { (1..=k100::NB_G).collect() } else { Vec::new() },
+                    touches_g: (1..=p.touches_g).collect(),
                     probleme: (!e.pret).then(|| e.message.clone()),
                     natif: true,
                 })
             })
             .collect();
         suivis.extend(ram::ALLUMEES.lock().unwrap().as_ref().map(suivi_ram));
-        if suivis.is_empty() { Err("Je ne vois ni clavier K100 ni casque VIRTUOSO MAX branché.".into()) } else { Ok(suivis) }
+        if suivis.is_empty() { Err("Je ne vois aucun clavier ni casque que je sais piloter.".into()) } else { Ok(suivis) }
     }
     fn peindre(&mut self, id: &str, leds: Vec<Option<Rgb>>) {
         if let Some(p) = self.postes.iter().find(|p| p.modele == id && p.ids.len() == leds.len()) {
@@ -680,7 +779,11 @@ impl Source for Natif {
     fn regler_son(&mut self, _id: &str, _son: Son, _valeur: i32) -> Result<(), String> {
         Err("Ce réglage passe par iCUE.".into())
     }
+    fn inconnus(&self) -> Vec<String> {
+        self.inconnus.clone()
+    }
     fn definir_reglages(&mut self, reglages: &BTreeMap<String, ReglagesAppareil>) {
+        self.reglages = reglages.clone();
         for p in &self.postes {
             p.etat.lock().unwrap().reglages = reglages.get(p.modele).cloned().unwrap_or_default();
         }
@@ -769,6 +872,26 @@ mod tests {
         assert_eq!(envoye.last().unwrap()[..4], [0, 8, 6, 1]);
         f.rendre();
         assert_eq!(*faux.0.lock().unwrap(), [vec![0, 8, 1, 3, 0, 1]]);
+    }
+
+    #[test]
+    fn un_cousin_se_connecte_se_peint_et_se_rend() {
+        let m = claviers::modele(0x2b0a).unwrap();
+        let (mut f, faux) = fil(Cousin(m, m.leds()), 105);
+        f.avancer();
+        f.avancer();
+        let envoye = std::mem::take(&mut *faux.0.lock().unwrap());
+        let debuts: Vec<&[u8]> = envoye.iter().map(|t| &t[2..t.len().min(5)]).collect();
+        assert_eq!(debuts[..7], [&[1, 3, 0][..], &[0x0d, 1, 0x22], &[2, 0x13], &[1, 2, 0], &[1, 0x4a, 0], &[1, 0x45, 0], &[0x12]]);
+        assert_eq!(envoye.len(), 7 + 7, "sept morceaux de couleurs, et aucun rôle de touche");
+        f.rendre();
+        assert_eq!(*faux.0.lock().unwrap(), [vec![0, 8, 1, 3, 0, 1]]);
+    }
+
+    #[test]
+    fn nomme_ce_qui_n_est_pas_encore_gere() {
+        let vu = Interface { pid: 0x1b33, produit: "K70 LUX RGB ".into(), ..Default::default() };
+        assert_eq!(inconnus(&[0x0c3f, 0x1b33, 0x1b7c, 0x1bfd, 0x2b1b, 0x2b1c, 0x1c00], &[vu]), ["K70 LUX RGB (1B1C:1B33)", "Appareil Corsair (1B1C:1C00)"]);
     }
 
     #[test]

@@ -70,24 +70,27 @@ pub struct FauxIcue {
 
 impl FauxIcue {
     pub fn nouveau() -> FauxIcue {
+        // Pour voir la page avec un autre clavier : CINNASYNC_CLAVIER="K70 CORE RGB".
+        let voulu = std::env::var("CINNASYNC_CLAVIER").ok();
+        let autre = crate::claviers::MODELES.iter().find(|m| voulu.as_deref() == Some(m.nom));
         let suivis = MATERIEL
             .iter()
             .map(|&(id, nom, genre, n)| {
                 let clavier = genre == Genre::Clavier;
-                let (ids, positions): (Vec<u32>, Vec<_>) = if clavier { crate::k100::leds() } else { Vec::new() }.into_iter().map(|l| (l.id, l.position)).unzip();
+                let (ids, positions): (Vec<u32>, Vec<_>) = if clavier { autre.map_or_else(crate::k100::leds, |m| m.leds()) } else { Vec::new() }.into_iter().map(|l| (l.id, l.position)).unzip();
                 let n = n.max(positions.len());
                 let son = |son, valeur| VueSon { son, valeur, reglable: true };
                 let casque = genre == Genre::Casque;
                 Suivi {
                     id: id.into(),
-                    nom: nom.into(),
+                    nom: autre.filter(|_| clavier).map_or(nom, |m| m.nom).into(),
                     genre,
                     positions,
                     leds: vec![Rgb::NOIR; n],
                     ids: if clavier { ids } else { (1..=n as u32).collect() },
                     batterie: casque.then_some(71),
                     sons: if casque { vec![son(Son::Micro, 1), son(Son::RetourVoix, 0), son(Son::Surround, 0), son(Son::Egaliseur, 1)] } else { Vec::new() },
-                    touches_g: if clavier { (1..=6).collect() } else { Vec::new() },
+                    touches_g: if clavier && autre.is_none() { (1..=6).collect() } else { Vec::new() },
                     probleme: None,
                     natif: false,
                 }

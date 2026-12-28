@@ -18,7 +18,7 @@ Mis à jour le 28/12/2026. Étape 1 livrée. La souris se connecte chez Luc (0.5
 - **Relecture** (0.5.1) : CinnaSync relit les couleurs toutes les 2 s après les avoir envoyées. Si iCUE montre autre chose, c'est écrit sous l'appareil et dans `%APPDATA%\CinnaSync\icue.log`.
 - `outils/faux-icue` : un faux iCUE compilé avec le vrai `iCUESDK.h`, pour essayer tout ça sur la S30.
 - Échanges avec la clé notés dans `%APPDATA%\CinnaSync\souris.log`, sur le PC seulement.
-- 141 tests automatiques (128 pour le cœur, 13 pour l'appli), dont le pilote contre une fausse clé. Les frappes simulées sont vérifiées pour de vrai (test `vraie_touche`, à lancer à la main).
+- 149 tests automatiques (136 pour le cœur, 13 pour l'appli), dont le pilote contre une fausse clé. Les frappes simulées sont vérifiées pour de vrai (test `vraie_touche`, à lancer à la main).
 
 - **Souris réelle** (journal de Luc, 0.5.2) : la clé donne bien la 2B1C, mode logiciel accepté, batterie lue (91 %), main rendue à la fermeture. Reste à savoir si couleurs, boutons et vitesses font ce qu'il faut.
 - **Sans iCUE** (0.6.0) : le K100 (1B7C) et le VIRTUOSO MAX (2A02) pilotés directement, trames d'OpenLinkHub (`core/src/k100.rs`, `casque.rs`, fil dans `natif.rs`). Lumières touche par touche, touches G, molette = volume, cadenas = touche Windows coupée, réduction de bruit, retour de voix, veille, batterie. Rien ne part sans le bouton « Me passer d'iCUE », ni tant qu'iCUE.exe tourne. Échanges dans `%APPDATA%\CinnaSync\sans-icue.log`.
@@ -27,6 +27,7 @@ Mis à jour le 28/12/2026. Étape 1 livrée. La souris se connecte chez Luc (0.5
 - **Stream Deck, pages et dossiers** (0.9.0) : voir `docs/streamdeck-parite.md`. L'endroit affiché (`Lieu`) vit dans `core/src/deck.rs` et n'est pas enregistré ; une touche de navigation agit sans attendre le cœur. Les anciens réglages deviennent la première page. Dans un dossier, la touche 1 est toujours « Retour ».
 - **Presets** (0.10.0, `core/src/presets.rs`) : bouton « Créer un preset » ; nom, 1 à 8 couleurs, mouvement (immobile, défile, respire, fondu, nuages), vitesse, aperçus animés. Un preset est une ambiance comme les autres : menu de l'icône, touches, plugin. 40 au plus. Supprimé, il laisse ses touches sans effet.
 - **Stream Deck Neo** (0.10.0) : le modèle de Luc. Petit écran (heure, date, page, batterie de la souris, lumières, texte ; une ou deux moitiés) et capteurs = page précédente / suivante, ou sortir du dossier. La démo montre un Neo.
+- **Les autres claviers sans iCUE** (0.13.0, demande de Luc) : K70 CORE (et SE), K70 CORE TKL (et WIRELESS en câble), K70 PRO, K70 MAX, K70 PRO TKL, K70 RGB TKL, K70 PRO MINI, K65 RGB MINI, K65 PRO MINI, K65 PLUS WIRELESS et K100 AIR en câble. Reconnus au branchement par leur numéro ; un seul langage, une ligne par modèle dans `core/src/claviers.rs`. Aucun rôle de touche envoyé. K70 CORE en photo, cinq couleurs : noir, gris, blanc SE, Sakura et Sakura de nuit ; les autres sont dessinés. Un appareil Corsair branché mais pas géré est nommé avec son numéro (Réglages, et page vide).
 - **Son du bouton micro du casque** (0.12.0, demandé par Luc) : deux notes qui descendent quand le micro se coupe, qui montent quand il se rallume ; aucun, doux, normal ou fort, page Casque. Sans iCUE seulement : c'est CinnaSync qui coupe le micro (`core/src/micro.rs`). Pas essayé sur le vrai casque.
 - **Batterie de la souris** (0.12.0, signalée par Luc) : elle s'effaçait dès que la souris dormait, et « ? » ne disait pas pourquoi. Maintenant la dernière valeur reste, en gris, et sans valeur le petit écran dit « À connecter » ou « Introuvable », avec le bouton pour connecter juste dessous.
 - **Spotify** (0.12.0) : « Lecture en cours » avec pochette, titre et artiste, sur une touche ou sur le petit écran du Neo ; lecture, suivant, précédent, aléatoire, répéter, ouvrir. Sans compte ni réseau : c'est Windows qui dit ce qui joue (`core/src/musique.rs`). Luc l'a vu marcher sur son PC (pochette, titre, artiste). 0.12.1 : deux fois la même chose sur le petit écran prend toute la largeur, et la musique a plus de place que le reste. Titres likés et playlists demanderaient un compte et le réseau : accord de Luc avant.
@@ -42,6 +43,7 @@ Mis à jour le 28/12/2026. Étape 1 livrée. La souris se connecte chez Luc (0.5
 - **RAM allumée toute seule** (0.8.1) : interrupteur sur la page RAM. Une question de Windows, une fois : copie dans `Program Files\CinnaSync\CinnaSync-RAM.exe` et tâche « CinnaSync RAM », sans déclencheur, que seul un administrateur peut changer. CinnaSync la lance à son démarrage, si « Me passer d'iCUE » est allumé et iCUE fermé. L'éteindre retire tout. Si le protocole change (`PROTOCOLE` dans `src/ram.rs`), l'appli demande d'éteindre et rallumer l'interrupteur.
 
 ## Pas testé
+- **Aucun des claviers ajoutés en 0.13.0 sur un vrai appareil** : trames comparées à la lecture du code d'OpenLinkHub, avec un faux lien. À vérifier : le clavier tape, les couleurs sont sur les bonnes touches, la molette règle le volume. Le K70 CORE SE est supposé porter un des trois numéros du K70 CORE.
 - **Spotify** (0.12.0) : boutons de lecture, aléatoire, ouverture quand il est fermé.
 - **Le bouton Stream Deck de la vraie Nightsword** (0.11.0) : ouvre-t-il bien le panneau ? En jeu plein écran exclusif, Windows peut cacher le panneau.
 - **Les deux LED du vrai Neo** (0.11.0).
@@ -59,6 +61,8 @@ Mis à jour le 28/12/2026. Étape 1 livrée. La souris se connecte chez Luc (0.5
 - **Souris réelle** : couleurs, vitesses, boutons, changement de fréquence, réveil, veille du PC. Les tests comparent à une recopie de `transfer()` lue dans le code Go, pas au programme Go exécuté.
 
 ## Reste à faire
+Claviers, plus tard : barre lumineuse du haut des K70 PRO et MAX, bord du K70 PRO MINI, sans-fil par clé, anciens modèles (K70 LUX, MK.2, K95… : autre langage), K55, K57 et K60.
+
 Demandes de Luc des 27 et 28/12/2026, dans cet ordre :
 1. **Volume par appli**, puis **Discord**.
 2. Cliquer sur la photo de la souris pour choisir un bouton (« que tout soit bien visuel »).
