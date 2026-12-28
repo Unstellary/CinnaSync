@@ -28,11 +28,33 @@ fn cadre(dedans: &str, active: bool) -> String {
     format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144"><rect width="144" height="144" fill="{FOND}"/>{dedans}{bord}</svg>"#)
 }
 
+/// Un caractère japonais, chinois ou coréen prend presque deux lettres. En dixièmes de lettre.
+fn poids(c: char) -> u32 {
+    let large = matches!(c as u32, 0x1100..=0x115f | 0x2e80..=0xa4cf | 0xac00..=0xd7a3 | 0xf900..=0xfaff | 0xfe30..=0xfe6f | 0xff00..=0xff60 | 0xffe0..=0xffe6 | 0x1f300..=0x1faff | 0x20000..=0x3ffff);
+    if large { 18 } else { 10 }
+}
+
+fn longueur(t: &str) -> u32 {
+    t.chars().map(poids).sum::<u32>().max(10)
+}
+
+/// Raccourcit à `max` lettres, points de suspension compris.
+fn raccourcir(t: &str, max: u32) -> String {
+    if longueur(t) <= max * 10 {
+        return t.into();
+    }
+    let mut pris = 10;
+    let garde = t.chars().take_while(|c| {
+        pris += poids(*c);
+        pris <= max * 10
+    });
+    garde.chain(['…']).collect()
+}
+
 /// Un nom en bas de la touche, jamais coupé au bord : plus petit, puis raccourci.
 fn nom(t: &str, y: u32) -> String {
-    let n = t.chars().count().max(1) as u32;
-    let court = if n > 15 { t.chars().take(14).chain(['…']).collect() } else { t.to_string() };
-    texte(&court, y, (215 / n.min(15)).clamp(14, 22), BLANC)
+    let court = raccourcir(t, 15);
+    texte(&court, y, (2150 / longueur(&court)).clamp(14, 22), BLANC)
 }
 
 fn soleil(cx: f32, cy: f32, r: f32, couleur: &str) -> String {
@@ -97,9 +119,8 @@ pub fn ecran(deck: &ReglagesDeck, lieu: &Lieu, r: &Resume, h: Horloge) -> String
             // Jamais plus large que sa place : plus petit, puis raccourci.
             let ecrit = |t: &str, y: u32, taille: u32, couleur: &str| {
                 let tient = (large - 12) * 100 / 62;
-                let max = (tient / 13) as usize;
-                let t: String = if t.chars().count() > max { t.chars().take(max - 1).chain(['…']).collect() } else { t.into() };
-                let taille = taille.min(tient / t.chars().count().max(1) as u32);
+                let t = raccourcir(t, tient / 13);
+                let taille = taille.min(tient * 10 / longueur(&t));
                 format!(r#"<text x="{x}" y="{y}" font-family="Segoe UI" font-size="{taille}" font-weight="700" text-anchor="middle" fill="{couleur}">{}</text>"#, propre(&t))
             };
             match c {
@@ -137,10 +158,9 @@ pub fn ecran(deck: &ReglagesDeck, lieu: &Lieu, r: &Resume, h: Horloge) -> String
                     let place = gauche + large - bord - 6;
                     // Un long titre s'écrit plus petit avant d'être raccourci.
                     let ligne = |t: &str, y: u32, [mini, maxi]: [u32; 2], couleur: &str| {
-                        let taille = (place * 100 / (56 * t.chars().count().max(1) as u32)).clamp(mini, maxi);
                         // Environ 0,56 fois la taille par lettre.
-                        let max = (place * 100 / (taille * 56)).max(3) as usize;
-                        let t: String = if t.chars().count() > max { t.chars().take(max - 1).chain(['…']).collect() } else { t.into() };
+                        let taille = (place * 1000 / (56 * longueur(t))).clamp(mini, maxi);
+                        let t = raccourcir(t, (place * 100 / (taille * 56)).max(3));
                         format!(r#"<text x="{bord}" y="{y}" font-family="Segoe UI" font-size="{taille}" font-weight="700" fill="{couleur}">{}</text>"#, propre(&t))
                     };
                     let (petit, grand) = if large > 200 { ([12, 15], [13, 19]) } else { ([11, 13], [12, 15]) };
@@ -321,7 +341,7 @@ fn simple(t: &Touche, r: &Resume, numero: usize, deck: &ReglagesDeck, lieu: &Lie
             cadre(&(dessin + &titre(mot)), false)
         }
         Action::Touches { nom: n, .. } => {
-            let taille = (190 / n.chars().count().max(1) as u32).clamp(13, 38);
+            let taille = (1900 / longueur(n)).clamp(13, 38);
             let clavier = format!(r#"<rect x="14" y="26" width="116" height="62" rx="12" fill="none" stroke="{GRIS}" stroke-width="4"/>"#);
             cadre(&(clavier + &texte(n, 57 + taille / 3, taille, BLANC) + &titre("Touche")), false)
         }
@@ -469,6 +489,11 @@ fn arrondi(x: f32, y: f32, l: f32, h: f32, r: f32) -> Option<tiny_skia::Path> {
     b.finish()
 }
 
+/// Pour ce que Segoe UI n'a pas, dans l'ordre d'essai : emojis, japonais, coréen, chinois simplifié
+/// et traditionnel, symboles, thaï, langues de l'Inde. Toutes livrées avec Windows. Elles pèsent
+/// jusqu'à 17 Mo : laissées sur le disque, lues seulement si un texte en a besoin.
+const SECOURS: [&str; 9] = ["seguiemj.ttf", "YuGothB.ttc", "malgunbd.ttf", "msyhbd.ttc", "msjhbd.ttc", "msgothic.ttc", "seguisym.ttf", "LeelaUIb.ttf", "Nirmala.ttc"];
+
 /// Transforme les SVG en images pour l'appareil. Garde la police en mémoire, et rien d'autre.
 pub struct Peintre {
     polices: usvg::FontdbResolver,
@@ -483,8 +508,9 @@ impl Peintre {
             if let Some(f) = ["segoeuib.ttf", "arialbd.ttf"].iter().find_map(|n| std::fs::read(dossier.join(n)).ok()) {
                 db.load_font_data(f);
             }
-            // Celle des emojis pèse 12 Mo : laissée sur le disque, lue seulement si on s'en sert.
-            let _ = db.load_font_file(dossier.join("seguiemj.ttf"));
+            for f in SECOURS {
+                let _ = db.load_font_file(dossier.join(f));
+            }
             db
         });
         Peintre { polices, options: usvg::Options { font_family: "Segoe UI".into(), ..Default::default() } }
@@ -667,6 +693,23 @@ mod tests {
             }
         }
         assert!(miniature(b"pas une image").is_none());
+    }
+
+    /// Signalé par Luc : « 神前 暁 » donnait trois carrés sur le vrai petit écran.
+    #[test]
+    fn les_autres_ecritures_ne_sont_pas_des_carres() {
+        let p = Peintre::nouveau();
+        let image = |t: &str| p.pixels(&cadre(&texte(t, 80, 40, BLANC), false), &MODELES[1]).unwrap().data().to_vec();
+        // Un caractère absent de toutes les polices donne le même carré qu'un autre.
+        let carre = image("\u{10fffd}");
+        for t in ["神", "暁", "あ", "カ", "한", "国", "國", "ก", "я", "♪"] {
+            assert_ne!(image(t), carre, "{t}");
+        }
+        assert_ne!(image("神"), image("前"));
+        // Plus large, donc raccourci plus tôt, et jamais plus long que la place.
+        assert_eq!(raccourcir("I Have to Do It", 15), "I Have to Do It");
+        assert_eq!(raccourcir("神前 暁", 15), "神前 暁");
+        assert!(raccourcir(&"神".repeat(20), 15).ends_with('…') && longueur(&raccourcir(&"神".repeat(20), 15)) <= 150);
     }
 
     #[test]
