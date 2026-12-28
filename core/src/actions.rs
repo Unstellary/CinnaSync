@@ -429,6 +429,7 @@ mod tests {
     /// Blocage du 28/12/2026 : sans souris pour l'arrêter, une touche tenue doit se lâcher seule.
     #[test]
     fn changer_de_fenetre_arrete_tout() {
+        let _seul = bascules::seul();
         let avancer = Action::Touches { touches: vec!["KeyE".into()], nom: "E".into(), bascule: true };
         let (c, mut b) = boutons(|a| a[5] = avancer.clone());
         c.1.store(7, Ordering::SeqCst);
@@ -452,6 +453,7 @@ mod tests {
 
     #[test]
     fn un_appui_maintient_le_suivant_relache() {
+        let _seul = bascules::seul();
         // Les bascules sont communes à toute l'appli : cet essai a ses propres touches.
         let avancer = Action::Touches { touches: vec!["KeyW".into(), "KeyD".into()], nom: "Z + D".into(), bascule: true };
         let miner = Action::Macro {

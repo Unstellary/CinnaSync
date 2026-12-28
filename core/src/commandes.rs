@@ -1012,6 +1012,7 @@ mod tests {
 
     #[test]
     fn en_suivant_icue_ses_appareils_gardent_leurs_couleurs() {
+        let _seul = crate::bascules::seul();
         let source = SourceEssai(Ok(vec![suivi("clavier", Rgb(255, 0, 0)), suivi("ram", Rgb(0, 0, 255))]));
         let mut c = Coeur::nouveau(false, Reglages::default(), vec![Box::new(SourisEssai)], Box::new(source), Deck::demo(), Virtuel::nouveau(None));
         let e = c.executer(Commande::Etat).unwrap();
@@ -1025,6 +1026,7 @@ mod tests {
 
     #[test]
     fn icue_ferme_garde_la_source_et_dit_quoi_faire() {
+        let _seul = crate::bascules::seul();
         let r = Reglages { source: "ram".into(), ..Reglages::default() };
         let mut c = Coeur::nouveau(false, r, vec![Box::new(SourisEssai)], Box::new(SourceEssai(Err("ouvre iCUE".into()))), Deck::demo(), Virtuel::nouveau(None));
         let e = c.executer(Commande::Etat).unwrap();

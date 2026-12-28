@@ -103,16 +103,15 @@ pub fn tout_relacher(fermer: bool) {
     c.into_iter().for_each(|c| clic(c, false));
 }
 
-/// Pour le gardien, qui ne sait pas ce que l'appli tuée tenait : relâche ce que Windows croit
-/// encore enfoncé parmi ce qui bloquerait le PC.
+/// Pour le gardien, qui ne sait pas ce que l'appli tuée tenait : relâche tout ce que Windows croit
+/// encore enfoncé, au clavier comme à la souris.
 pub fn debloquer() {
     let enfoncee = |vk: u16| unsafe { GetAsyncKeyState(vk as i32) } < 0;
-    for (vk, nom) in [(VK_LCONTROL, "ControlLeft"), (VK_RCONTROL, "ControlRight"), (VK_LSHIFT, "ShiftLeft"), (VK_RSHIFT, "ShiftRight"), (VK_LMENU, "AltLeft"), (VK_RMENU, "AltRight"), (VK_LWIN, "MetaLeft"), (VK_RWIN, "MetaRight"), (VK_TAB, "Tab"), (VK_ESCAPE, "Escape")] {
-        if enfoncee(vk) {
-            touches(&[nom.into()], false);
-        }
+    // Les trois codes communs à gauche et à droite suivent leurs deux touches.
+    for vk in (VK_BACK..=VK_OEM_CLEAR).filter(|vk| ![VK_SHIFT, VK_CONTROL, VK_MENU].contains(vk) && enfoncee(*vk)) {
+        envoyer(&[clavier(vk, 0, KEYEVENTF_KEYUP)]);
     }
-    for (vk, c) in [(VK_LBUTTON, Clic::Gauche), (VK_RBUTTON, Clic::Droit), (VK_MBUTTON, Clic::Milieu)] {
+    for (vk, c) in [(VK_LBUTTON, Clic::Gauche), (VK_RBUTTON, Clic::Droit), (VK_MBUTTON, Clic::Milieu), (VK_XBUTTON1, Clic::Reculer), (VK_XBUTTON2, Clic::Avancer)] {
         if enfoncee(vk) {
             clic(c, false);
         }
@@ -253,5 +252,18 @@ mod tests {
         for n in ["", "Key", "Keya", "KeyAB", "F0", "F25", "Digit", "Zorro"] {
             assert_eq!(code(n), None, "{n}");
         }
+    }
+
+    /// Appuie pour de vrai : `cargo test -- --ignored rien_ne_reste`.
+    #[test]
+    #[ignore]
+    fn rien_ne_reste_enfonce_apres_un_kill() {
+        let bas = |vk: u16| unsafe { GetAsyncKeyState(vk as i32) } < 0;
+        touches(&["F23".into(), "ControlRight".into()], true);
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert_eq!((bas(VK_F23), bas(VK_RCONTROL)), (true, true));
+        debloquer();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert!(!bas(VK_F23) && !bas(VK_RCONTROL) && !bas(VK_CONTROL));
     }
 }

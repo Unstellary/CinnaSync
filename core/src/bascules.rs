@@ -46,3 +46,10 @@ pub fn garder(encore: impl Fn(&Action) -> bool) {
 pub fn tout_arreter() {
     garder(|_| false);
 }
+
+/// Les bascules sont communes à toute l'appli : les essais qui y touchent passent un par un.
+#[cfg(test)]
+pub(crate) fn seul() -> MutexGuard<'static, ()> {
+    static SEUL: Mutex<()> = Mutex::new(());
+    SEUL.lock().unwrap_or_else(|e| e.into_inner())
+}
