@@ -1508,7 +1508,7 @@ function remplirEcran(r) {
     r.ecran[c].type === "texte" ? el("input", { className: "champ", value: r.ecran[c].texte, maxLength: 24, "aria-label": "Texte " + titre.toLowerCase(), spellcheck: false, onchange: (ev) => changer(c, { type: "texte", texte: ev.target.value.trim() }) }) : null,
   ].filter(Boolean)), !muette ? "" : el("div", { className: "rangee", style: "margin-top:14px" }, el("div", { className: "large" }, "Batterie de la souris", el("small", {}, s.pilotage === "non" ? "Pour la lire, CinnaSync doit être connecté à ta souris. Ferme d'abord le Web Hub de Corsair." : s.etat)),
     s.pilotage === "attente" ? "" : el("button", { className: "bouton petit fort", onclick: async () => { if (s.pilotage !== "non") await commander({ commande: "piloter-souris", actif: false }); await commander({ commande: "piloter-souris", actif: true }); } }, s.pilotage === "erreur" ? "Réessayer" : "Connecter ma souris")),
-    el("p", { style: "margin-top:14px" }, "« Rien » d'un côté laisse toute la place à l'autre. Les deux capteurs autour changent de page."));
+    el("p", { style: "margin-top:14px" }, "« Rien » d'un côté, ou deux fois la même chose, prend toute la largeur. Les deux capteurs autour changent de page."));
 }
 $("sd-ecran").onclick = () => { toucheChoisie = "ecran"; brouillonDeck = null; remplirDeck(etat); };
 function remplirCapteur(r, c) {

@@ -78,13 +78,22 @@ impl Horloge {
 
 /// Le petit écran du Neo, 248 x 58.
 pub fn ecran(deck: &ReglagesDeck, lieu: &Lieu, r: &Resume, h: Horloge) -> String {
-    let montres: Vec<&Contenu> = deck.ecran.iter().filter(|c| **c != Contenu::Rien).collect();
-    let large = 248 / montres.len().max(1) as u32;
+    let mut montres: Vec<&Contenu> = deck.ecran.iter().filter(|c| **c != Contenu::Rien).collect();
+    // Deux fois la même chose : une seule, en grand.
+    montres.dedup();
+    // La musique a besoin de plus de place que l'heure ou la batterie.
+    let coupe = match montres[..] {
+        [Contenu::Musique, _] => 146,
+        [_, Contenu::Musique] => 102,
+        [_, _] => 124,
+        _ => 248,
+    };
     let dedans: String = montres
         .iter()
         .enumerate()
         .map(|(i, c)| {
-            let x = large * i as u32 + large / 2;
+            let (debut, large) = if i == 0 { (0, coupe) } else { (coupe, 248 - coupe) };
+            let x = debut + large / 2;
             // Jamais plus large que sa place : plus petit, puis raccourci.
             let ecrit = |t: &str, y: u32, taille: u32, couleur: &str| {
                 let tient = (large - 12) * 100 / 62;
@@ -113,7 +122,9 @@ pub fn ecran(deck: &ReglagesDeck, lieu: &Lieu, r: &Resume, h: Horloge) -> String
                     let Some(b) = r.batterie.map(|b| u32::from(b.min(100))) else { return ecrit("Souris", 22, 13, GRIS) + &ecrit(if r.souris_mot.is_empty() { "Lecture…" } else { r.souris_mot }, 44, 18, BLANC) };
                     // Endormie : la dernière valeur connue, en gris.
                     let (couleur, encre) = if !r.souris { (GRIS, GRIS) } else if b <= 20 { ("#ef4444", BLANC) } else { ("#22c55e", BLANC) };
-                    format!(r#"<rect x="{}" y="19" width="34" height="20" rx="4" fill="none" stroke="{GRIS}" stroke-width="2.5"/><rect x="{}" y="26" width="3" height="6" fill="{GRIS}"/><rect x="{}" y="23" width="{}" height="12" rx="2" fill="{couleur}"/><text x="{}" y="37" font-family="Segoe UI" font-size="22" font-weight="700" fill="{encre}">{b} %</text>"#, x - 50, x - 15, x - 46, 26 * b / 100, x - 6)
+                    // Un peu plus petite à côté de la musique.
+                    let e = if large < 124 { 0.86 } else { 1.0 };
+                    format!(r#"<g transform="translate({:.2} {:.2}) scale({e})"><rect x="{}" y="19" width="34" height="20" rx="4" fill="none" stroke="{GRIS}" stroke-width="2.5"/><rect x="{}" y="26" width="3" height="6" fill="{GRIS}"/><rect x="{}" y="23" width="{}" height="12" rx="2" fill="{couleur}"/><text x="{}" y="37" font-family="Segoe UI" font-size="22" font-weight="700" fill="{encre}">{b} %</text></g>"#, x as f32 * (1.0 - e), 29.0 * (1.0 - e), x - 50, x - 15, x - 46, 26 * b / 100, x - 6)
                 }
                 Contenu::Ambiance => {
                     let nom = if !r.allumees { "Éteintes" } else { r.ambiances.iter().find(|a| a.id == r.ambiance).map_or("", |a| &a.nom) };
@@ -121,23 +132,25 @@ pub fn ecran(deck: &ReglagesDeck, lieu: &Lieu, r: &Resume, h: Horloge) -> String
                 }
                 Contenu::Musique => {
                     let Some(m) = r.musique.as_deref() else { return ecrit("Rien ne joue", 36, 17, GRIS) };
-                    let gauche = x - large / 2;
-                    let (pochette, bord) = if m.pochette.is_empty() { (String::new(), gauche + 10) } else { (image(&m.pochette, gauche + 5, 5, 48, 7), gauche + 61) };
+                    let gauche = debut;
+                    let (pochette, bord) = if m.pochette.is_empty() { (String::new(), gauche + 10) } else { let cote = if large > 200 { 48 } else { 40 }; (image(&m.pochette, gauche + 5, (58 - cote) / 2, cote, 7), gauche + cote + 12) };
                     let place = gauche + large - bord - 6;
-                    let ligne = |t: &str, y: u32, taille: u32, couleur: &str| {
+                    // Un long titre s'écrit plus petit avant d'être raccourci.
+                    let ligne = |t: &str, y: u32, [mini, maxi]: [u32; 2], couleur: &str| {
+                        let taille = (place * 100 / (56 * t.chars().count().max(1) as u32)).clamp(mini, maxi);
                         // Environ 0,56 fois la taille par lettre.
                         let max = (place * 100 / (taille * 56)).max(3) as usize;
                         let t: String = if t.chars().count() > max { t.chars().take(max - 1).chain(['…']).collect() } else { t.into() };
                         format!(r#"<text x="{bord}" y="{y}" font-family="Segoe UI" font-size="{taille}" font-weight="700" fill="{couleur}">{}</text>"#, propre(&t))
                     };
-                    let (petit, grand) = if large > 200 { (15, 18) } else { (11, 13) };
+                    let (petit, grand) = if large > 200 { ([12, 15], [13, 19]) } else { ([11, 13], [12, 15]) };
                     pochette + &ligne(&m.titre, 27, grand, if m.joue { BLANC } else { GRIS }) + &ligne(&m.artiste, 46, petit, GRIS)
                 }
                 Contenu::Texte { texte } => ecrit(texte, 37, 24, BLANC),
             }
         })
         .collect();
-    let trait_ = if montres.len() == 2 { format!(r#"<path d="M124 14V44" stroke="{ETEINT}" stroke-width="1.5"/>"#) } else { String::new() };
+    let trait_ = if montres.len() == 2 { format!(r#"<path d="M{coupe} 14V44" stroke="{ETEINT}" stroke-width="1.5"/>"#) } else { String::new() };
     format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="248" height="58" viewBox="0 0 248 58"><rect width="248" height="58" fill="{FOND}"/>{dedans}{trait_}</svg>"#)
 }
 
@@ -542,6 +555,19 @@ mod tests {
             let v = vue(batterie_lue, None, mot);
             assert!(!v.contains('?') && v.contains(if mot.is_empty() { "Lecture" } else { mot }), "{v}");
         }
+    }
+
+    #[test]
+    fn deux_fois_la_meme_chose_prend_tout_le_petit_ecran() {
+        let m = Morceau { titre: "Rosary of the night".into(), artiste: "Binary Haze".into(), joue: true, spotify: true, pochette: "data:image/jpeg;base64,AA".into(), ..Default::default() };
+        let r = Resume { musique: Some(std::sync::Arc::new(m)), ..resume() };
+        let vue = |a, b| ecran(&ReglagesDeck { ecran: [a, b], ..Default::default() }, &Lieu::default(), &r, Horloge { heure: 1, minute: 2, semaine: 1, jour: 28, mois: 12 });
+        let double = vue(Contenu::Musique, Contenu::Musique);
+        assert_eq!(double, vue(Contenu::Musique, Contenu::Rien));
+        assert_eq!(double, vue(Contenu::Rien, Contenu::Musique));
+        assert!(double.contains("Rosary of the night") && double.matches("<image").count() == 1);
+        assert!(vue(Contenu::Heure, Contenu::Musique).contains("M102 14V44"));
+        assert!(vue(Contenu::Heure, Contenu::Page).contains("M124 14V44"));
     }
 
     #[test]

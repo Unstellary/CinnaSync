@@ -18,7 +18,7 @@ Mis à jour le 28/12/2026. Étape 1 livrée. La souris se connecte chez Luc (0.5
 - **Relecture** (0.5.1) : CinnaSync relit les couleurs toutes les 2 s après les avoir envoyées. Si iCUE montre autre chose, c'est écrit sous l'appareil et dans `%APPDATA%\CinnaSync\icue.log`.
 - `outils/faux-icue` : un faux iCUE compilé avec le vrai `iCUESDK.h`, pour essayer tout ça sur la S30.
 - Échanges avec la clé notés dans `%APPDATA%\CinnaSync\souris.log`, sur le PC seulement.
-- 140 tests automatiques (127 pour le cœur, 13 pour l'appli), dont le pilote contre une fausse clé. Les frappes simulées sont vérifiées pour de vrai (test `vraie_touche`, à lancer à la main).
+- 141 tests automatiques (128 pour le cœur, 13 pour l'appli), dont le pilote contre une fausse clé. Les frappes simulées sont vérifiées pour de vrai (test `vraie_touche`, à lancer à la main).
 
 - **Souris réelle** (journal de Luc, 0.5.2) : la clé donne bien la 2B1C, mode logiciel accepté, batterie lue (91 %), main rendue à la fermeture. Reste à savoir si couleurs, boutons et vitesses font ce qu'il faut.
 - **Sans iCUE** (0.6.0) : le K100 (1B7C) et le VIRTUOSO MAX (2A02) pilotés directement, trames d'OpenLinkHub (`core/src/k100.rs`, `casque.rs`, fil dans `natif.rs`). Lumières touche par touche, touches G, molette = volume, cadenas = touche Windows coupée, réduction de bruit, retour de voix, veille, batterie. Rien ne part sans le bouton « Me passer d'iCUE », ni tant qu'iCUE.exe tourne. Échanges dans `%APPDATA%\CinnaSync\sans-icue.log`.
@@ -29,7 +29,7 @@ Mis à jour le 28/12/2026. Étape 1 livrée. La souris se connecte chez Luc (0.5
 - **Stream Deck Neo** (0.10.0) : le modèle de Luc. Petit écran (heure, date, page, batterie de la souris, lumières, texte ; une ou deux moitiés) et capteurs = page précédente / suivante, ou sortir du dossier. La démo montre un Neo.
 - **Son du bouton micro du casque** (0.12.0, demandé par Luc) : deux notes qui descendent quand le micro se coupe, qui montent quand il se rallume ; aucun, doux, normal ou fort, page Casque. Sans iCUE seulement : c'est CinnaSync qui coupe le micro (`core/src/micro.rs`). Pas essayé sur le vrai casque.
 - **Batterie de la souris** (0.12.0, signalée par Luc) : elle s'effaçait dès que la souris dormait, et « ? » ne disait pas pourquoi. Maintenant la dernière valeur reste, en gris, et sans valeur le petit écran dit « À connecter » ou « Introuvable », avec le bouton pour connecter juste dessous.
-- **Spotify** (0.12.0) : « Lecture en cours » avec pochette, titre et artiste, sur une touche ou sur le petit écran du Neo ; lecture, suivant, précédent, aléatoire, répéter, ouvrir. Sans compte ni réseau : c'est Windows qui dit ce qui joue (`core/src/musique.rs`). Essayé sur la S30 avec le lecteur de Windows (titre, pochette, pause, reprise), pas avec Spotify. Titres likés et playlists demanderaient un compte et le réseau : accord de Luc avant.
+- **Spotify** (0.12.0) : « Lecture en cours » avec pochette, titre et artiste, sur une touche ou sur le petit écran du Neo ; lecture, suivant, précédent, aléatoire, répéter, ouvrir. Sans compte ni réseau : c'est Windows qui dit ce qui joue (`core/src/musique.rs`). Luc l'a vu marcher sur son PC (pochette, titre, artiste). 0.12.1 : deux fois la même chose sur le petit écran prend toute la largeur, et la musique a plus de place que le reste. Titres likés et playlists demanderaient un compte et le réseau : accord de Luc avant.
 - **Allure des touches** (0.12.0) : 42 icônes dessinées pour CinnaSync (`core/src/symboles.rs`), emojis de Windows, fonds en dégradé, titre en haut ou en bas, dossiers blancs avec leur symbole.
 - **Stream Deck à l'écran** (0.11.0) : le bouton Stream Deck de la Nightsword v2 ouvre un panneau de touches sous le curseur, avec ses propres pages. Six grilles, taille, place fixe ou non, fermeture après une touche. Essayé pour de vrai sur la S30 en démo : ouverture, clic, déplacement, clic droit, clavier jamais pris.
 - **LED des capteurs du Neo** (0.11.0) : suivent l'ambiance, ont leur couleur ou s'éteignent. Commande documentée par Elgato pour colorer une touche, numéros 8 et 9 d'après python-elgato-streamdeck.
@@ -42,7 +42,7 @@ Mis à jour le 28/12/2026. Étape 1 livrée. La souris se connecte chez Luc (0.5
 - **RAM allumée toute seule** (0.8.1) : interrupteur sur la page RAM. Une question de Windows, une fois : copie dans `Program Files\CinnaSync\CinnaSync-RAM.exe` et tâche « CinnaSync RAM », sans déclencheur, que seul un administrateur peut changer. CinnaSync la lance à son démarrage, si « Me passer d'iCUE » est allumé et iCUE fermé. L'éteindre retire tout. Si le protocole change (`PROTOCOLE` dans `src/ram.rs`), l'appli demande d'éteindre et rallumer l'interrupteur.
 
 ## Pas testé
-- **Spotify pour de vrai** (0.12.0) : pochette bien cadrée, bouton aléatoire, ouverture quand il est fermé.
+- **Spotify** (0.12.0) : boutons de lecture, aléatoire, ouverture quand il est fermé.
 - **Le bouton Stream Deck de la vraie Nightsword** (0.11.0) : ouvre-t-il bien le panneau ? En jeu plein écran exclusif, Windows peut cacher le panneau.
 - **Les deux LED du vrai Neo** (0.11.0).
 - **La tâche planifiée pour de vrai** (0.8.1) : Windows accepte sa définition (relecture sans installer), mais elle n'a jamais été posée ni lancée. À vérifier chez Luc.
