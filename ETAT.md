@@ -1,6 +1,6 @@
 # État de CinnaSync
 
-Mis à jour le 28/12/2026. Dernière version publiée : **0.16.2**. À essayer par Luc sur son matériel : le correctif de la souris (0.13.1), les macros et les titres japonais (0.14.0), Discord (0.15.0).
+Mis à jour le 28/12/2026. Dernière version publiée : **0.16.3** (0.16.2 et un journal de la musique plus complet). À essayer par Luc sur son matériel : le correctif de la souris (0.13.1), les macros et les titres japonais (0.14.0), Discord (0.15.0).
 
 ## Blocage du 28/12/2026 (0.13.1, publiée le 28/12/2026 à la demande de Luc)
 Chez Luc vers 1h10 : souris figée, Alt+Tab mort jusqu'à la fermeture de l'appli. Cause **probable, pas prouvée** (aucun journal du moment).
