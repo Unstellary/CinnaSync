@@ -14,6 +14,7 @@ use crate::reseau::{self, Exces, Panne, Reponse};
 use serde::{Deserialize, Serialize};
 use std::ffi::c_void;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::Path;
 use std::ptr::{null, null_mut};
 use std::sync::{Condvar, Mutex};
@@ -233,13 +234,21 @@ fn plus_recente(a: &str, b: &str) -> bool {
 }
 
 /// Windows laisse renommer un exe qui tourne. En cas d'échec, l'ancien revient à sa place.
+/// L'exe a pu être déplacé ou supprimé depuis le lancement : le nouveau prend alors sa place.
 fn remplacer(exe: &Path, contenu: &[u8]) -> std::io::Result<()> {
     let (nouveau, ancien) = (exe.with_extension("nouveau.exe"), exe.with_extension("ancien.exe"));
     fs::write(&nouveau, contenu)?;
     let _ = fs::remove_file(&ancien);
-    fs::rename(exe, &ancien)?;
-    fs::rename(&nouveau, exe).inspect_err(|_| {
+    match fs::rename(exe, &ancien) {
+        Err(e) if e.kind() != ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    fs::rename(&nouveau, exe).map_err(|e| {
         let _ = fs::rename(&ancien, exe);
+        if e.kind() == ErrorKind::NotFound {
+            return std::io::Error::new(e.kind(), "le nouveau fichier a disparu, sans doute retiré par ton antivirus");
+        }
+        e
     })
 }
 
@@ -352,6 +361,10 @@ mod tests {
         assert_eq!(fs::read(&exe).unwrap(), b"v3");
         assert_eq!(fs::read(d.join("CinnaSync.ancien.exe")).unwrap(), b"v2");
         assert!(!d.join("CinnaSync.nouveau.exe").exists());
+        // L'exe a été déplacé pendant que l'appli tournait.
+        fs::remove_file(&exe).unwrap();
+        remplacer(&exe, b"v4").unwrap();
+        assert_eq!(fs::read(&exe).unwrap(), b"v4");
         fs::remove_dir_all(&d).unwrap();
     }
 }
