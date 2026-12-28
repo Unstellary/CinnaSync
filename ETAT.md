@@ -2,7 +2,7 @@
 
 Mis à jour le 28/12/2026. Étape 1 livrée. La souris se connecte chez Luc (0.5.2). Le pilotage sans iCUE (0.6.0) et le plugin Stream Deck ne sont **pas encore essayés sur le vrai matériel**.
 
-## Blocage du 28/12/2026 (0.13.1, pas publiée)
+## Blocage du 28/12/2026 (0.13.1, publiée le 28/12/2026 à la demande de Luc)
 Chez Luc vers 1h10 : souris figée, Alt+Tab mort jusqu'à la fermeture de l'appli. Cause **probable, pas prouvée** (aucun journal du moment).
 - Souris : reprise en mode logiciel dès son rallumage, alors qu'OpenLinkHub attend 10 s (`connectDelay`) ; réglages redits sans pause après un silence ; un seul essai pour rendre la main. Maintenant : 10 s de calme après tout retour (rallumage, réveil, veille du PC, clé rebranchée), 2 s entre deux reprises, abandon après 8 silences en une minute, trois essais pour rendre la main.
 - Alt+Tab : une touche simulée restait enfoncée si la souris se taisait. Maintenant tout est relâché dès qu'elle se tait, à la fermeture et après un kill. Plus de `SetCapture` dans le panneau à l'écran. Aucun hook dans l'appli.
