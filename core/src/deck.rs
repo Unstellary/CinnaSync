@@ -114,6 +114,10 @@ impl Deck {
         self.partage.lock().unwrap().modele = Some(m);
     }
 
+    pub(crate) fn aller_a(&self, lieu: Lieu) {
+        self.partage.lock().unwrap().lieu = lieu;
+    }
+
     pub(crate) fn appuyer(&self, masque: u64) {
         self.partage.lock().unwrap().appuis = masque;
     }

@@ -1,10 +1,12 @@
 //! Le Stream Deck à l'écran : un panneau de touches qui s'ouvre près du curseur, comme celui que
-//! lance le bouton Stream Deck de la Nightsword v2 dans l'appli d'Elgato. Il a ses propres pages.
+//! lance le bouton Stream Deck de la Nightsword v2 dans l'appli d'Elgato. Il a ses propres pages, ou
+//! celles du Stream Deck du bureau (`Forme::comme_bureau`).
 //! La fenêtre elle-même est dans l'appli (`src/virtuel.rs`) ; ici, ce qu'il montre et ce qu'il fait.
 
 use crate::actions::Boutons;
 use crate::commandes::{Commande, Resume};
 use crate::deck::{Deck, VueDeck};
+use crate::streamdeck::Lieu;
 use crate::reglages_souris::{Action, Aller};
 use crate::streamdeck::{Modele, ReglagesDeck, Rotation};
 use serde::{Deserialize, Serialize};
@@ -28,17 +30,25 @@ pub struct Forme {
     pub place: Option<(i32, i32)>,
     /// Se ferme dès qu'une touche a fait son travail.
     pub se_ferme: bool,
+    /// Montre les touches du Stream Deck du bureau à la place des siennes, qui sont gardées.
+    pub comme_bureau: bool,
 }
 
 impl Default for Forme {
     fn default() -> Self {
-        Forme { grille: "4x2".into(), taille: 84, fixe: false, place: None, se_ferme: false }
+        Forme { grille: "4x2".into(), taille: 84, fixe: false, place: None, se_ferme: false, comme_bureau: false }
     }
 }
 
 impl Forme {
     fn modele(&self) -> Option<&'static Modele> {
         GRILLES.iter().find(|g| g.nom == self.grille)
+    }
+
+    /// Synchronisé, il prend la grille du Stream Deck du bureau, si on en a vu un.
+    pub fn suivre(&self, colonnes: u8, lignes: u8) -> Forme {
+        let bureau = Forme { grille: format!("{colonnes}x{lignes}"), ..self.clone() };
+        if self.comme_bureau && bureau.modele().is_some() { bureau } else { self.clone() }
     }
 
     pub fn verifier(&self) -> Result<(), String> {
@@ -68,18 +78,31 @@ pub struct Virtuel {
     visible: bool,
     /// La touche enfoncée, et ce qu'elle a déclenché.
     tenue: Option<Action>,
+    /// La page du Stream Deck du bureau, vue la dernière fois.
+    bureau: Option<Lieu>,
 }
 
 impl Virtuel {
     pub fn nouveau(commandes: Option<Sender<Commande>>) -> Virtuel {
         let deck = Deck::a_l_ecran();
         let boutons = commandes.map(|c| deck.boutons(c));
-        Virtuel { deck, boutons, visible: false, tenue: None }
+        Virtuel { deck, boutons, visible: false, tenue: None, bureau: None }
     }
 
     pub fn montrer(&self, r: &ReglagesDeck, f: &Forme, resume: &Resume) {
         self.deck.changer_modele(f.modele().unwrap_or(&GRILLES[1]));
         self.deck.montrer(r, resume);
+    }
+
+    /// Synchronisé : quand le Stream Deck du bureau change de page, celui-ci l'y suit.
+    pub fn accompagner(&mut self, lieu: Option<Lieu>) {
+        if self.bureau != lieu {
+            if let Some(l) = &lieu {
+                self.relacher();
+                self.deck.aller_a(l.clone());
+            }
+            self.bureau = lieu;
+        }
     }
 
     pub fn naviguer(&self, aller: Aller, r: &ReglagesDeck) {
@@ -177,6 +200,34 @@ mod tests {
         v.basculer(Some(true));
         v.appuyer(200, true, &r, &f);
         assert_eq!(v.vue().appuis, 0);
+    }
+
+    #[test]
+    fn synchronise_avec_le_bureau_puis_seul() {
+        let mut c = Coeur::demo(Reglages::default());
+        let mut dire = |t: serde_json::Value| c.executer(serde_json::from_value(t).unwrap()).unwrap();
+        let avant = dire(serde_json::json!({"commande": "piloter-stream-deck", "actif": true})).reglages;
+        let forme = |oui: bool| serde_json::json!({"commande": "former-deck-ecran", "forme": {"grille": "3x3", "comme_bureau": oui}});
+        let e = dire(forme(true));
+        assert_eq!((&e.deck_ecran.dessins, e.deck_ecran.colonnes, e.deck_ecran.lignes), (&e.stream_deck.dessins, e.stream_deck.colonnes, e.stream_deck.lignes));
+        // Changer une touche d'un côté la change des deux.
+        let mut touches = serde_json::to_value(&avant.stream_deck).unwrap();
+        touches["pages"][0]["touches"]["0"] = serde_json::json!({"action": {"type": "lumieres"}, "titre": "Ici"});
+        let e = dire(serde_json::json!({"commande": "regler-deck-ecran", "reglages": touches}));
+        assert_eq!(e.reglages.stream_deck.pages[0].touches[&0].titre, "Ici");
+        assert_eq!((e.reglages.stream_deck.pilote, &e.reglages.deck_ecran), (avant.stream_deck.pilote, &avant.deck_ecran));
+        assert_eq!(e.deck_ecran.dessins, e.stream_deck.dessins);
+        // Il suit la page du bureau.
+        touches["pages"].as_array_mut().unwrap().push(serde_json::json!({}));
+        dire(serde_json::json!({"commande": "regler-stream-deck", "reglages": touches}));
+        let e = dire(serde_json::json!({"commande": "naviguer-stream-deck", "aller": {"vers": "page-suivante"}}));
+        assert_eq!((e.stream_deck.lieu.page, e.deck_ecran.lieu.page), (1, 1));
+        let e = dire(serde_json::json!({"commande": "naviguer-deck-ecran", "aller": {"vers": "page-precedente"}}));
+        assert_eq!((e.stream_deck.lieu.page, e.deck_ecran.lieu.page), (1, 0));
+        // Éteint, il retrouve ses touches et sa grille.
+        let e = dire(forme(false));
+        assert_eq!((e.deck_ecran.colonnes, e.deck_ecran.dessins.len()), (3, 9));
+        assert_ne!(e.deck_ecran.dessins[0], e.stream_deck.dessins[0]);
     }
 
     #[test]

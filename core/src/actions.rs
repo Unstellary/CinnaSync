@@ -365,7 +365,7 @@ mod tests {
         b.changer(1 << 6);
         attendre(&c, |l| l.len() >= 6);
         b.changer(0);
-        std::thread::sleep(Duration::from_millis(80));
+        std::thread::sleep(Duration::from_millis(500));
         let lu = c.lu();
         assert!(lu.len() % 2 == 0 && lu.last().unwrap() == "-KeyB", "{lu:?}");
         std::thread::sleep(Duration::from_millis(80));

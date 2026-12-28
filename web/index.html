@@ -1302,7 +1302,7 @@ parlerRam("etat");
 // ---------------------------------------------------------------- Stream Deck
 /** « stream_deck » : celui du bureau. « deck_ecran » : celui qui s'ouvre sous le curseur. */
 let sdQuel = "stream_deck";
-const reglagesDeck = () => etat.reglages[sdQuel], vueDeck = () => etat[sdQuel];
+const touchesDeck = (e) => e.reglages[e.reglages.forme_ecran.comme_bureau ? "stream_deck" : sdQuel], reglagesDeck = () => touchesDeck(etat), vueDeck = () => etat[sdQuel];
 let toucheChoisie = 0, brouillonDeck = null, deckVu = "", grilleVue = "", pagesVues = "", sdGlisse = false, sdCopie = null, sdTire = null;
 const ALLER = [["dossier", "Dossier"], ["retour", "Retour"], ["page-suivante", "Page suivante"], ["page-precedente", "Page précédente"], ["page", "Aller à la page"], ["numero", "Montrer le numéro de la page"]];
 function choixAller(a, r, envoyer) {
@@ -1399,7 +1399,7 @@ const DECK = {
   probleme: ["", ""],
 };
 function remplirDeck(e) {
-  const d = e[sdQuel], r = e.reglages[sdQuel], [titre, texte] = DECK[d.situation], ecran = sdQuel === "deck_ecran";
+  const d = e[sdQuel], r = touchesDeck(e), [titre, texte] = DECK[d.situation], ecran = sdQuel === "deck_ecran";
   for (const b of $("sd-onglets").children) b.setAttribute("aria-selected", b.dataset.deck === sdQuel);
   $("sd-titre").textContent = ecran ? "Stream Deck à l'écran" : titre || d.nom || "Stream Deck";
   $("sd-texte").textContent = ecran ? "Le bouton Stream Deck de ta souris l'ouvre et le ferme, sous le curseur. Le jeu garde le clavier. Pour le déplacer, glisse-le par le bord ; clic droit pour le fermer." : d.message || texte;
@@ -1409,7 +1409,7 @@ function remplirDeck(e) {
   $("sd-rangee-lum").hidden = ecran; $("sd-rangee-lum").style.display = ecran ? "none" : "";
   $("sd-elgato").hidden = ecran; $("sd-forme").hidden = !ecran;
   if (ecran) remplirForme(e.reglages.forme_ecran);
-  $("sd-natif").hidden = !r.pilote || !d.dessins.length;
+  $("sd-natif").hidden = !(ecran || r.pilote) || !d.dessins.length;
   if ($("sd-natif").hidden) return;
   if (!sdGlisse) $("sd-lum").value = r.luminosite;
   $("sd-lum-valeur").textContent = $("sd-lum").value + " %";
@@ -1504,7 +1504,7 @@ function majFonds(t) {
 const GRILLES = ["3x2", "4x2", "3x3", "4x3", "5x3", "8x4"];
 let formeVue = "", formeGlisse = false;
 function remplirForme(f) {
-  const cle = JSON.stringify([f.grille, f.fixe, f.se_ferme, f.taille]);
+  const cle = JSON.stringify([f.grille, f.fixe, f.se_ferme, f.taille, f.comme_bureau]);
   if (cle === formeVue || formeGlisse) return;
   formeVue = cle;
   const changer = (x) => commander({ commande: "former-deck-ecran", forme: { ...etat.reglages.forme_ecran, ...x } });
@@ -1514,7 +1514,8 @@ function remplirForme(f) {
   taille.oninput = () => { formeGlisse = true; barre(); changer({ taille: +taille.value }); };
   taille.onchange = () => { formeGlisse = false; };
   $("sd-forme").replaceChildren(
-    el("div", { className: "grilles" }, ...GRILLES.map((g) => { const [c, l] = g.split("x").map(Number); return el("button", { "aria-pressed": g === f.grille, "aria-label": `${c} par ${l}`, onclick: () => changer({ grille: g }) }, el("i", { style: `grid-template-columns:repeat(${c}, 9px)` }, ...Array.from({ length: c * l }, () => el("b"))), `${c} × ${l}`); })),
+    bascule("Mêmes touches que sur le bureau", "Une touche changée d'un côté change aussi de l'autre. Quand le Stream Deck du bureau change de page, il le suit. Éteins pour retrouver ses propres touches.", f.comme_bureau, (comme_bureau) => { brouillonDeck = null; changer({ comme_bureau }); }),
+    ...(f.comme_bureau ? [] : [el("div", { className: "grilles" }, ...GRILLES.map((g) => { const [c, l] = g.split("x").map(Number); return el("button", { "aria-pressed": g === f.grille, "aria-label": `${c} par ${l}`, onclick: () => changer({ grille: g }) }, el("i", { style: `grid-template-columns:repeat(${c}, 9px)` }, ...Array.from({ length: c * l }, () => el("b"))), `${c} × ${l}`); }))]),
     el("div", { className: "rangee" }, el("div", { className: "large" }, "Taille des touches"), taille),
     bascule("Toujours au même endroit", "Il s'ouvre là où tu l'as posé, au lieu de sous le curseur.", f.fixe, (fixe) => changer({ fixe })),
     bascule("Se ferme après une touche", "Pratique pour une seule action. Changer de page ne le ferme pas.", f.se_ferme, (se_ferme) => changer({ se_ferme })));

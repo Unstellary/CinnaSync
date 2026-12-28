@@ -190,6 +190,13 @@ pub struct Resume {
     pub musique: Option<std::sync::Arc<Morceau>>,
 }
 
+impl Reglages {
+    /// Les touches du Stream Deck à l'écran : les siennes, ou celles du bureau.
+    fn touches_ecran(&self) -> &ReglagesDeck {
+        if self.forme_ecran.comme_bureau { &self.stream_deck } else { &self.deck_ecran }
+    }
+}
+
 /// Tout ce que la page montre.
 #[derive(Debug, Serialize)]
 pub struct Etat {
@@ -298,7 +305,7 @@ impl Coeur {
                 return Ok(self.etat());
             }
             Commande::NaviguerDeckEcran { aller } => {
-                self.virtuel.naviguer(aller, &self.reglages.deck_ecran);
+                self.virtuel.naviguer(aller, self.reglages.touches_ecran());
                 return Ok(self.etat());
             }
             Commande::BasculerDeckEcran { visible } => {
@@ -306,7 +313,7 @@ impl Coeur {
                 return Ok(self.etat());
             }
             Commande::AppuyerDeckEcran { touche, enfoncee } => {
-                self.virtuel.appuyer(touche, enfoncee, &self.reglages.deck_ecran, &self.reglages.forme_ecran);
+                self.virtuel.appuyer(touche, enfoncee, self.reglages.touches_ecran(), &self.reglages.forme_ecran);
                 return Ok(self.etat());
             }
             Commande::PlacerDeckEcran { x, y } => {
@@ -417,7 +424,11 @@ impl Coeur {
             }
             Commande::ReglerDeckEcran { reglages } => {
                 reglages.verifier()?;
-                r.deck_ecran = ReglagesDeck { pilote: true, ..reglages.rangees() };
+                if r.forme_ecran.comme_bureau {
+                    r.stream_deck = ReglagesDeck { pilote: r.stream_deck.pilote, ..reglages.rangees() };
+                } else {
+                    r.deck_ecran = ReglagesDeck { pilote: true, ..reglages.rangees() };
+                }
             }
             Commande::FormerDeckEcran { forme } => {
                 forme.verifier()?;
@@ -489,11 +500,12 @@ impl Coeur {
         let peint = self.peindre(&mut suivis);
         if !self.demo {
             let r = &self.reglages;
-            musique::vouloir((r.stream_deck.pilote && r.stream_deck.montre_la_musique()) || (self.virtuel.visible() && r.deck_ecran.montre_la_musique()));
+            musique::vouloir((r.stream_deck.pilote && r.stream_deck.montre_la_musique()) || (self.virtuel.visible() && r.touches_ecran().montre_la_musique()));
         }
         // Une pochette qui change se voit aussi sur le panneau ouvert.
         if self.virtuel.visible() {
-            self.virtuel.montrer(&self.reglages.deck_ecran, &self.reglages.forme_ecran, &self.resumer());
+            let resume = self.resumer();
+            self.montrer_ecran(&resume);
         }
         // La batterie ou la souris ont pu changer depuis la dernière commande.
         self.deck.montrer(&self.reglages.stream_deck, &self.resumer());
@@ -660,11 +672,17 @@ impl Coeur {
         self.virtuel.panneau(&self.reglages.forme_ecran)
     }
 
+    fn montrer_ecran(&mut self, resume: &Resume) {
+        let (r, bureau) = (&self.reglages, self.deck.vue());
+        self.virtuel.accompagner(r.forme_ecran.comme_bureau.then_some(bureau.lieu));
+        self.virtuel.montrer(r.touches_ecran(), &r.forme_ecran.suivre(bureau.colonnes, bureau.lignes), resume);
+    }
+
     fn etat(&mut self) -> Etat {
         let resume = self.resumer();
         self.deck.montrer(&self.reglages.stream_deck, &resume);
         self.eclairer_capteurs();
-        self.virtuel.montrer(&self.reglages.deck_ecran, &self.reglages.forme_ecran, &resume);
+        self.montrer_ecran(&resume);
         let mut message = None;
         let mut suivis = self.source.appareils(true).unwrap_or_else(|e| {
             message = Some(e);
