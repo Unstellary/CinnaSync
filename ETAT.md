@@ -1,6 +1,6 @@
 # État de CinnaSync
 
-Mis à jour le 28/12/2026. Dernière version publiée : **0.16.0**. À essayer par Luc sur son matériel : le correctif de la souris (0.13.1), les macros et les titres japonais (0.14.0), Discord (0.15.0).
+Mis à jour le 28/12/2026. Dernière version publiée : **0.16.1**. À essayer par Luc sur son matériel : le correctif de la souris (0.13.1), les macros et les titres japonais (0.14.0), Discord (0.15.0).
 
 ## Blocage du 28/12/2026 (0.13.1, publiée le 28/12/2026 à la demande de Luc)
 Chez Luc vers 1h10 : souris figée, Alt+Tab mort jusqu'à la fermeture de l'appli. Cause **probable, pas prouvée** (aucun journal du moment).
@@ -18,6 +18,9 @@ Curseur figé à 14h33, avec la 0.15.0. Cette fois le journal existe (`souris.1.
 - Deux autres coupures d'une seconde la même nuit (4h09, 4h23), et une dans le journal de la 0.13.0 : le correctif de la 0.13.1 ne visait donc sans doute pas la bonne cause. Pourquoi la liaison tombe n'est **pas prouvé**.
 - Maintenant : 5 couleurs par seconde au plus ; souris et clé rendues après 5 min sans personne, après 5 s sans réponse, et au réveil du PC ; reprises seulement 10 s après que le curseur a bougé, donc quand la souris marche. Pendant le repos, ses propres lumières et boutons.
 - Journaux : lenteurs de la souris notées, battements du clavier et du casque retirés (le journal était plein en 6 h).
+- **Premier essai réel réussi** (0.16.0, 28/12, 15h34) : rendue après 5 min, curseur bougé 1 min 49 plus tard, reprise 10 s après, clics reçus, aucun envoi sans réponse. Reste à voir : une nuit entière.
+- À éclaircir : la session de 14h35 s'arrête à 14h38 sans « main rendue » (PC redémarré, plantage ?). Demander les `cinnasync` du 28/12.
+- **0.16.2** : si Windows ne reconnaît pas Spotify (absent, ou sans nom de programme, panne signalée chez spytify), CinnaSync passe par sa fenêtre (`fenetre_spotify.rs`) : titre, artiste, pause, suivant, précédent ; ni pochette, ni aléatoire, ni répéter. Essayé contre `outils/faux-spotify`, pas contre le vrai.
 - Spotify « Rien ne joue » alors qu'il jouait (Luc) : cause **inconnue**. Une demande à Windows ne peut plus bloquer le fil (3 s au plus), et `musique.log` note ce que Windows répond, sans titre ni artiste.
 
 ## Fait
@@ -36,7 +39,7 @@ Curseur figé à 14h33, avec la 0.15.0. Cette fois le journal existe (`souris.1.
 - **Relecture** (0.5.1) : CinnaSync relit les couleurs toutes les 2 s après les avoir envoyées. Si iCUE montre autre chose, c'est écrit sous l'appareil et dans `%APPDATA%\CinnaSync\icue.log`.
 - `outils/faux-icue` : un faux iCUE compilé avec le vrai `iCUESDK.h`, pour essayer tout ça sur la S30.
 - Échanges avec la clé notés dans `%APPDATA%\CinnaSync\souris.log`, sur le PC seulement.
-- 169 tests automatiques (156 pour le cœur, 13 pour l'appli), dont le pilote contre une fausse clé. Les frappes simulées sont vérifiées pour de vrai (test `vraie_touche`, à lancer à la main).
+- 170 tests automatiques (157 pour le cœur, 13 pour l'appli), dont le pilote contre une fausse clé. Les frappes simulées sont vérifiées pour de vrai (test `vraie_touche`, à lancer à la main).
 
 - **Souris réelle** (journal de Luc, 0.5.2) : la clé donne bien la 2B1C, mode logiciel accepté, batterie lue (91 %), main rendue à la fermeture. Reste à savoir si couleurs, boutons et vitesses font ce qu'il faut.
 - **Sans iCUE** (0.6.0) : le K100 (1B7C) et le VIRTUOSO MAX (2A02) pilotés directement, trames d'OpenLinkHub (`core/src/k100.rs`, `casque.rs`, fil dans `natif.rs`). Lumières touche par touche, touches G, molette = volume, cadenas = touche Windows coupée, réduction de bruit, retour de voix, veille, batterie. Rien ne part sans le bouton « Me passer d'iCUE », ni tant qu'iCUE.exe tourne. Échanges dans `%APPDATA%\CinnaSync\sans-icue.log`.

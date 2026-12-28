@@ -42,6 +42,7 @@ pub mod journaux;
 pub mod k100;
 pub mod lien;
 pub mod micro;
+mod fenetre_spotify;
 pub mod musique;
 pub mod natif;
 pub mod nebuleuse;

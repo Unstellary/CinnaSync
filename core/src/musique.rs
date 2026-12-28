@@ -1,10 +1,11 @@
 //! Ce que joue Spotify, et de quoi le commander. Tout vient de Windows : la même source que ses
 //! propres boutons de lecture. Ni compte, ni réseau. Les playlists et les titres likés, eux,
-//! demanderaient les deux.
+//! demanderaient les deux. Si Windows ne reconnaît pas Spotify, sa fenêtre prend le relais.
 //!
 //! Un seul fil, lancé au premier besoin, qui dort quand rien ne montre de musique.
 
 use crate::dessin::miniature;
+use crate::fenetre_spotify::{self as fenetre, Fenetre};
 use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::path::PathBuf;
@@ -181,10 +182,10 @@ fn boucle(rx: Receiver<Ordre>) {
         let m = if voulu {
             let r = lire(&mut connu);
             carnet.noter(match &r {
-                Ok(m) => format!("{} : {}", if m.spotify { "Spotify" } else { "un autre programme" }, if m.joue { "joue" } else { "en pause" }),
+                Ok((m, voie)) => format!("{voie} : {}", if m.joue { "joue" } else { "en pause" }),
                 Err(e) => format!("rien de lisible ({:08x}), programmes : {}", e.code().0, programmes().unwrap_or_else(|e| e.to_string())),
             });
-            r.ok().map(Arc::new)
+            r.ok().map(|(m, _)| Arc::new(m))
         } else {
             None
         };
@@ -196,21 +197,44 @@ fn est_spotify(s: &Session) -> bool {
     s.SourceAppUserModelId().is_ok_and(|n| n.to_string().to_ascii_lowercase().contains("spotify"))
 }
 
-/// Celle de Spotify, sinon celle que Windows met en avant.
-fn session(spotify_seulement: bool) -> windows::core::Result<Session> {
-    let toutes = attendre!(Sessions::RequestAsync()?)?;
-    match toutes.GetSessions()?.into_iter().find(est_spotify) {
-        Some(s) => Ok(s),
-        None if spotify_seulement => Err(windows::core::Error::empty()),
-        None => toutes.GetCurrentSession(),
+/// Celle de Spotify. Windows la donne parfois sans nom de programme : on la reconnaît alors au
+/// titre, qui est aussi celui de la fenêtre.
+fn session_spotify(f: impl Fn() -> Option<Fenetre>) -> windows::core::Result<Session> {
+    let toutes: Vec<Session> = attendre!(Sessions::RequestAsync()?)?.GetSessions()?.into_iter().collect();
+    if let Some(s) = toutes.iter().find(|s| est_spotify(s)) {
+        return Ok(s.clone());
     }
+    for s in toutes {
+        if s.SourceAppUserModelId().is_ok_and(|n| n.is_empty()) && f().is_some_and(|f| meme_titre(&s, &f.titre).unwrap_or(false)) {
+            return Ok(s);
+        }
+    }
+    Err(windows::core::Error::empty())
+}
+
+fn meme_titre(s: &Session, fenetre: &str) -> windows::core::Result<bool> {
+    let titre = attendre!(s.TryGetMediaPropertiesAsync()?)?.Title()?.to_string();
+    Ok(match fenetre::chanson(fenetre) {
+        Some((_, t)) => t == titre,
+        // En pause, la fenêtre ne dit plus le titre.
+        None => !titre.is_empty() && s.GetPlaybackInfo()?.PlaybackStatus()? != Lecture::Playing,
+    })
+}
+
+/// Celle que Windows met en avant.
+fn session_devant() -> windows::core::Result<Session> {
+    attendre!(Sessions::RequestAsync()?)?.GetCurrentSession()
 }
 
 fn agir(f: Faire) -> windows::core::Result<()> {
     if f == Faire::Ouvrir {
         return Err(windows::core::Error::empty());
     }
-    agir_sur(&session(true)?, f)
+    match session_spotify(fenetre::trouver) {
+        Ok(s) => agir_sur(&s, f),
+        Err(_) if fenetre::trouver().is_some_and(|w| w.faire(f)) => Ok(()),
+        Err(e) => Err(e),
+    }
 }
 
 fn agir_sur(s: &Session, f: Faire) -> windows::core::Result<()> {
@@ -230,15 +254,36 @@ fn agir_sur(s: &Session, f: Faire) -> windows::core::Result<()> {
     Ok(())
 }
 
-fn lire(connu: &mut Option<Connu>) -> windows::core::Result<Morceau> {
-    let s = session(false)?;
-    let (infos, etat) = (attendre!(s.TryGetMediaPropertiesAsync()?)?, s.GetPlaybackInfo()?);
-    let (mut titre, artiste) = (infos.Title()?.to_string(), infos.Artist()?.to_string());
-    let spotify = est_spotify(&s);
-    if titre.is_empty() && spotify {
-        // Spotify est là, mais n'a pas encore donné son titre.
-        titre = "Spotify".into();
+/// Le morceau, et par où on l'a su.
+fn lire(connu: &mut Option<Connu>) -> windows::core::Result<(Morceau, &'static str)> {
+    if let Ok(m) = session_spotify(fenetre::trouver).and_then(|s| lire_session(&s, true, connu)) {
+        return Ok((m, "Spotify"));
     }
+    let f = fenetre::trouver();
+    if let Some((artiste, titre)) = f.as_ref().and_then(|f| fenetre::chanson(&f.titre)) {
+        return Ok((par_la_fenetre(Some((artiste, titre)), connu), "Spotify, par sa fenêtre"));
+    }
+    match session_devant().and_then(|s| lire_session(&s, false, connu)) {
+        Ok(m) => Ok((m, "un autre programme")),
+        Err(_) if f.is_some() => Ok((par_la_fenetre(None, connu), "Spotify, par sa fenêtre")),
+        Err(e) => Err(e),
+    }
+}
+
+/// Sans pochette. En pause, la fenêtre ne dit plus rien : on garde le dernier titre vu.
+fn par_la_fenetre(chanson: Option<(&str, &str)>, connu: &mut Option<Connu>) -> Morceau {
+    if let Some((artiste, titre)) = chanson {
+        if connu.as_ref().is_none_or(|c| c.titre != titre || c.artiste != artiste) {
+            *connu = Some(Connu { titre: titre.into(), artiste: artiste.into(), depuis: Instant::now(), pochette: String::new() });
+        }
+    }
+    let (titre, artiste, pochette) = connu.as_ref().map_or_else(|| ("Spotify".into(), String::new(), String::new()), |c| (c.titre.clone(), c.artiste.clone(), c.pochette.clone()));
+    Morceau { titre, artiste, pochette, joue: chanson.is_some(), spotify: true, ..Default::default() }
+}
+
+fn lire_session(s: &Session, spotify: bool, connu: &mut Option<Connu>) -> windows::core::Result<Morceau> {
+    let (infos, etat) = (attendre!(s.TryGetMediaPropertiesAsync()?)?, s.GetPlaybackInfo()?);
+    let (titre, artiste) = (infos.Title()?.to_string(), infos.Artist()?.to_string());
     if titre.is_empty() {
         return Err(windows::core::Error::empty());
     }
@@ -295,18 +340,41 @@ mod tests {
     #[ignore]
     fn un_vrai_morceau() {
         let mut connu = None;
-        let m = lire(&mut connu).unwrap();
+        let (m, voie) = lire(&mut connu).unwrap();
+        println!("{voie}");
         println!("{} / {} / joue {} / pochette {} octets", m.titre, m.artiste, m.joue, m.pochette.len());
         assert!(!m.pochette.is_empty());
         for _ in 0..2 {
-            let avant = lire(&mut connu).unwrap().joue;
-            agir_sur(&session(false).unwrap(), Faire::LecturePause).unwrap();
+            let avant = lire(&mut connu).unwrap().0.joue;
+            agir_sur(&session_devant().unwrap(), Faire::LecturePause).unwrap();
             std::thread::sleep(Duration::from_millis(700));
-            assert_ne!(avant, lire(&mut connu).unwrap().joue);
+            assert_ne!(avant, lire(&mut connu).unwrap().0.joue);
         }
-        agir_sur(&session(false).unwrap(), Faire::Suivant).unwrap();
+        agir_sur(&session_devant().unwrap(), Faire::Suivant).unwrap();
         std::thread::sleep(Duration::from_millis(1500));
-        println!("ensuite : {}", lire(&mut connu).unwrap().titre);
+        println!("ensuite : {}", lire(&mut connu).unwrap().0.titre);
+    }
+
+    /// À lancer à la main avec un faux Spotify.exe, qui n'a qu'une fenêtre (`outils/faux-spotify`).
+    #[test]
+    #[ignore]
+    fn la_fenetre_prend_le_relais() {
+        let mut connu = None;
+        let attendre_que = |connu: &mut Option<Connu>, titre: &str, joue: bool| {
+            std::thread::sleep(Duration::from_millis(300));
+            let (m, voie) = lire(connu).unwrap();
+            assert_eq!((voie, m.artiste.as_str(), m.titre.as_str(), m.joue, m.spotify), ("Spotify, par sa fenêtre", "Artiste", titre, joue, true));
+        };
+        attendre_que(&mut connu, "Titre 1 - Live", true);
+        agir(Faire::LecturePause).unwrap();
+        attendre_que(&mut connu, "Titre 1 - Live", false);
+        agir(Faire::EnCours).unwrap();
+        attendre_que(&mut connu, "Titre 1 - Live", true);
+        agir(Faire::Suivant).unwrap();
+        attendre_que(&mut connu, "Titre 2 - Live", true);
+        agir(Faire::Precedent).unwrap();
+        attendre_que(&mut connu, "Titre 1 - Live", true);
+        assert!(agir(Faire::Aleatoire).is_err());
     }
 
     /// Demande vraiment à Windows. Sans rien qui joue, il répond quand même.
