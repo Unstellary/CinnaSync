@@ -195,8 +195,8 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
 .puce[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .bouton.fort { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 .page ol { padding-left: 20px; font-size: 13.5px; color: var(--doux); } .page ol b { color: var(--texte); font-weight: 600; } .page li { margin-bottom: 9px; } .page li .bouton { margin: 0; color: var(--texte); }
-#maj-form, #d-form { display: flex; gap: 8px; } #maj-form .bouton, #d-form .bouton { margin: 0; }
-#maj-champ, #d-champ { flex: 1; min-width: 0; background: var(--carte); border: 1px solid var(--trait); border-radius: 9px; padding: 7px 10px; user-select: text; }
+#maj-form { display: flex; gap: 8px; } #maj-form .bouton { margin: 0; }
+#maj-champ { flex: 1; min-width: 0; background: var(--carte); border: 1px solid var(--trait); border-radius: 9px; padding: 7px 10px; user-select: text; }
 </style>
 </head>
 <body>
@@ -275,18 +275,7 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
     </section>
     <section id="discord">
       <h3>Discord</h3>
-      <div class="rangee"><div class="large"><span id="d-titre"></span><small id="d-etat" role="status"></small></div><button class="bouton" id="d-annuler"></button></div>
-      <div id="d-aide">
-        <p>À faire une seule fois. Discord réserve cette connexion aux applications déclarées chez lui : tu crées la tienne, gratuitement.</p>
-        <ol>
-          <li><button class="bouton" id="d-portail">Ouvrir le site de Discord</button> Clique sur <b>New Application</b> et appelle-la <b>CinnaSync</b>.</li>
-          <li>Page <b>OAuth2</b> : allume <b>Public Client</b>. Dans <b>Redirects</b>, ajoute <b id="d-retour" style="user-select:all"></b> <button class="bouton" id="d-copier">Copier</button> Puis enregistre avec <b>Save Changes</b>.</li>
-          <li>Sur la même page, copie le <b>Client ID</b> et colle-le ici. Ce n'est pas un mot de passe. Ne donne jamais le <b>Client Secret</b>, CinnaSync n'en a pas besoin.</li>
-          <li>Clique sur <b>Connecter</b>, puis sur <b>Autoriser</b> dans Discord.</li>
-        </ol>
-        <p>Pour un ami : ajoute-le dans <b>App Testers</b> sur le même site. Il colle ensuite le même numéro chez lui.</p>
-      </div>
-      <form id="d-form"><input id="d-champ" aria-label="Client ID" autocomplete="off" spellcheck="false" inputmode="numeric" placeholder="Client ID : 17 à 20 chiffres"><button class="bouton fort">Connecter</button></form>
+      <div class="rangee"><div class="large"><span id="d-titre"></span><small id="d-etat" role="status"></small></div><button class="bouton fort" id="d-connecter">Connecter</button><button class="bouton" id="d-annuler"></button></div>
       <p id="d-note">Si CinnaSync se ferme, Discord remet ton micro comme il était avant.</p>
     </section>
     <section>
@@ -1360,32 +1349,28 @@ setInterval(() => { if (!document.hidden && (!$("ram").hidden || !$("ram-auto-ra
 parlerRam("etat");
 
 // ---------------------------------------------------------------- Discord
-let discord = { etape: "absent", nom: "", message: "", appli: "", retour: "" }, discordErreur = 0, discordVu = "";
+let discord = { etape: "absent", nom: "", message: "" }, discordErreur = 0, discordVu = "";
 const discordDit = () => discord.message || { absent: "Pas encore connecté.", ferme: "Discord est fermé. CinnaSync se connectera tout seul quand tu l'ouvriras.", autorisation: "Clique sur « Autoriser » dans la fenêtre de Discord.", connexion: "Connexion à Discord…", connecte: `${discord.muet || discord.sourd ? "Micro coupé" : "Micro ouvert"}${discord.sourd ? ", son coupé" : ""}${discord.vocal ? ", dans un salon vocal" : ""}.` }[discord.etape];
-async function parlerDiscord(action, plus = {}) {
+async function parlerDiscord(action) {
   try {
-    const r = await fetch("/api/discord", { method: "POST", headers: { "X-CinnaSync": "1" }, body: JSON.stringify({ action, ...plus }) });
+    const r = await fetch("/api/discord", { method: "POST", headers: { "X-CinnaSync": "1" }, body: JSON.stringify({ action }) });
     const v = await r.json();
     if (!r.ok) throw new Error(v.erreur);
-    if (v.appli !== discord.appli && document.activeElement !== $("d-champ")) $("d-champ").value = v.appli;
     discord = v;
     if (action !== "etat") discordErreur = 0;
     const absent = v.etape === "absent";
     $("d-titre").textContent = v.etape === "connecte" ? `Connecté${v.nom ? " : " + v.nom : ""}` : absent ? "Connecter CinnaSync à Discord" : "Discord";
     if (Date.now() > discordErreur) $("d-etat").textContent = absent && !v.message ? "Pour couper ton micro, parler ou quitter le vocal depuis tes touches, sans raccourci à régler." : discordDit();
     $("d-annuler").hidden = absent; $("d-annuler").textContent = v.etape === "autorisation" ? "Annuler" : "Déconnecter";
-    $("d-aide").hidden = $("d-form").hidden = !absent; $("d-note").hidden = absent;
-    $("d-retour").textContent = v.retour;
+    $("d-connecter").hidden = !absent; $("d-note").hidden = absent;
     // L'aide d'une touche ouverte dit aussi où on en est.
     const cle = v.etape + discordDit();
     if (cle !== discordVu) { discordVu = cle; vuPanneau = deckVu = ""; if (etat) afficher(etat); }
     if (/autorisation|connexion/.test(v.etape)) setTimeout(() => parlerDiscord("etat"), 700);
   } catch (e) { discordErreur = Date.now() + 8000; $("d-etat").textContent = e.message; }
 }
-$("d-form").onsubmit = async (ev) => { ev.preventDefault(); await parlerDiscord("connecter", { appli: $("d-champ").value }); setTimeout(() => parlerDiscord("etat"), 300); };
+$("d-connecter").onclick = async () => { await parlerDiscord("connecter"); setTimeout(() => parlerDiscord("etat"), 300); };
 $("d-annuler").onclick = async () => { await parlerDiscord("oublier"); setTimeout(() => parlerDiscord("etat"), 300); };
-$("d-portail").onclick = () => parlerDiscord("portail");
-$("d-copier").onclick = async () => { try { await navigator.clipboard.writeText(discord.retour); $("d-copier").textContent = "Copié"; } catch { getSelection().selectAllChildren($("d-retour")); $("d-copier").textContent = "Fais Ctrl + C"; } setTimeout(() => { $("d-copier").textContent = "Copier"; }, 2500); };
 setInterval(() => { if (!document.hidden) parlerDiscord("etat"); }, 2000);
 
 // ---------------------------------------------------------------- Stream Deck

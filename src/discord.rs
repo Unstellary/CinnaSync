@@ -4,31 +4,21 @@
 use crate::reseau::{self, Panne};
 use crate::{app, config, maj, serveur};
 use cinnasync_core::discord::{self, Compte, Portes, Vue};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::fs;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// Le numéro public de l'application Discord de Luc. Vide : à coller dans la page.
-const APPLI: &str = "";
-const PORTAIL: &str = "https://discord.com/developers/applications";
+/// Le numéro public de l'application CinnaSync, déclarée chez Discord par Luc le 28/12/2026. Ce
+/// n'est pas un secret : la même pour tout le monde, personne n'a rien à créer.
+const APPLI: &str = "1587113076765888586";
 static DEMO: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "action", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Action {
     Etat,
-    Connecter { appli: String },
+    Connecter,
     Oublier,
-    Portail,
-}
-
-#[derive(Serialize)]
-pub struct Reponse {
-    #[serde(flatten)]
-    vue: Vue,
-    appli: String,
-    /// À déclarer dans l'application Discord.
-    retour: &'static str,
 }
 
 struct Appli;
@@ -71,29 +61,28 @@ pub fn demarrer(demo: bool) {
     }
 }
 
-pub fn agir(action: Action) -> Result<Reponse, String> {
+pub fn agir(action: Action) -> Result<Vue, String> {
     let demo = DEMO.load(Ordering::SeqCst);
     match action {
         Action::Etat => {}
-        Action::Portail => maj::ouvrir_page(PORTAIL),
         _ if demo => return Err("C'est la démo : rien n'est envoyé à Discord.".into()),
-        Action::Connecter { appli } => discord::connecter(appli.trim())?,
+        Action::Connecter => discord::connecter(APPLI)?,
         Action::Oublier => discord::oublier(),
     }
-    let appli = Appli.compte().map(|c| c.appli).filter(|_| !demo).unwrap_or_else(|| APPLI.into());
-    Ok(Reponse { vue: if demo { discord::exemple() } else { discord::vue() }, appli, retour: discord::RETOUR })
+    Ok(if demo { discord::exemple() } else { discord::vue() })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// À lancer à la main : demande vraiment à Discord, avec un numéro qui n'existe pas.
+    /// À lancer à la main : Discord connaît notre numéro et n'exige pas de mot de passe. Il ne refuse
+    /// que le faux accès.
     #[test]
     #[ignore]
     fn discord_repond_a_nos_demandes() {
-        let (statut, corps) = Appli.jeton("client_id=100000000000000000&grant_type=refresh_token&refresh_token=essai").unwrap();
+        let (statut, corps) = Appli.jeton(&format!("client_id={APPLI}&grant_type=refresh_token&refresh_token=essai")).unwrap();
         println!("{statut} {}", String::from_utf8_lossy(&corps));
-        assert!(matches!(statut, 400 | 401) && serde_json::from_slice::<serde_json::Value>(&corps).unwrap()["error"].is_string());
+        assert_eq!((statut, serde_json::from_slice::<serde_json::Value>(&corps).unwrap()["error"].as_str()), (400, Some("invalid_grant")));
     }
 }

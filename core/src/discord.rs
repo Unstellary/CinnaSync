@@ -408,8 +408,8 @@ impl<P: Portes> Fil<P> {
             400 | 401 => {
                 let precision = v["error_description"].as_str().unwrap_or_default();
                 return Err(Panne::Refus(match v["error"].as_str().unwrap_or_default() {
-                    "invalid_client" | "unauthorized_client" => "Dans ton application Discord, page OAuth2, active « Public Client », puis enregistre.".into(),
-                    _ if precision.contains("redirect_uri") => format!("Dans ton application Discord, page OAuth2, ajoute l'adresse {RETOUR}, puis enregistre."),
+                    "invalid_client" | "unauthorized_client" => "Discord ne reconnaît plus CinnaSync. Mets l'appli à jour, puis recommence.".into(),
+                    _ if precision.contains("redirect_uri") => "Discord ne reconnaît plus CinnaSync. Mets l'appli à jour, puis recommence.".into(),
                     "invalid_grant" => "Discord demande de te reconnecter.".into(),
                     e => format!("Discord refuse : {e}"),
                 }));
@@ -562,7 +562,7 @@ fn mot(d: &Value) -> String {
 fn refus(d: &Value) -> String {
     let m = mot(d);
     if m.contains("invalid_scope") {
-        "Discord refuse ce compte : il doit être propriétaire ou testeur (App Testers) de l'application.".into()
+        "Discord n'ouvre pas encore CinnaSync à tout le monde : demande à Luc d'ajouter ton pseudo Discord à la liste des testeurs (App Testers).".into()
     } else if m.contains("access_denied") {
         "Tu as refusé l'accès dans Discord.".into()
     } else {
