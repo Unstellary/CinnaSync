@@ -5,6 +5,8 @@
 //! programme normal d'écrire dans une fenêtre lancée en administrateur.
 
 use crate::reglages_souris::{Clic, Media};
+use crate::securite::sans_echec;
+use std::sync::Mutex;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 
 /// Code matériel d'une touche, et si elle fait partie des touches étendues.
@@ -80,6 +82,53 @@ pub fn code(nom: &str) -> Option<(u16, bool)> {
     })
 }
 
+/// Ce que CinnaSync tient enfoncé, pour ne rien laisser coincé derrière lui.
+struct Tenu {
+    touches: Vec<String>,
+    clics: Vec<Clic>,
+    /// L'appli se ferme : plus rien ne s'enfonce.
+    ferme: bool,
+}
+static TENU: Mutex<Tenu> = Mutex::new(Tenu { touches: Vec::new(), clics: Vec::new(), ferme: false });
+
+/// Relâche tout. `fermer` : l'appli s'en va, une macro en retard ne doit plus rien enfoncer.
+pub fn tout_relacher(fermer: bool) {
+    let (t, c) = {
+        // Après un plantage, le verrou a pu rester pris par le fil tombé.
+        let Ok(mut l) = TENU.try_lock() else { return };
+        l.ferme |= fermer;
+        (std::mem::take(&mut l.touches), std::mem::take(&mut l.clics))
+    };
+    touches(&t, false);
+    c.into_iter().for_each(|c| clic(c, false));
+}
+
+/// Pour le gardien, qui ne sait pas ce que l'appli tuée tenait : relâche ce que Windows croit
+/// encore enfoncé parmi ce qui bloquerait le PC.
+pub fn debloquer() {
+    let enfoncee = |vk: u16| unsafe { GetAsyncKeyState(vk as i32) } < 0;
+    for (vk, nom) in [(VK_LCONTROL, "ControlLeft"), (VK_RCONTROL, "ControlRight"), (VK_LSHIFT, "ShiftLeft"), (VK_RSHIFT, "ShiftRight"), (VK_LMENU, "AltLeft"), (VK_RMENU, "AltRight"), (VK_LWIN, "MetaLeft"), (VK_RWIN, "MetaRight"), (VK_TAB, "Tab"), (VK_ESCAPE, "Escape")] {
+        if enfoncee(vk) {
+            touches(&[nom.into()], false);
+        }
+    }
+    for (vk, c) in [(VK_LBUTTON, Clic::Gauche), (VK_RBUTTON, Clic::Droit), (VK_MBUTTON, Clic::Milieu)] {
+        if enfoncee(vk) {
+            clic(c, false);
+        }
+    }
+}
+
+/// Note ce qui s'enfonce et se relâche. `false` : il ne faut plus rien enfoncer.
+fn noter(appuyer: bool, f: impl FnOnce(&mut Tenu)) -> bool {
+    let mut l = TENU.lock().unwrap_or_else(|e| e.into_inner());
+    if appuyer && (l.ferme || sans_echec()) {
+        return false;
+    }
+    f(&mut l);
+    true
+}
+
 fn envoyer(entrees: &[INPUT]) {
     if !entrees.is_empty() {
         unsafe { SendInput(entrees.len() as u32, entrees.as_ptr(), std::mem::size_of::<INPUT>() as i32) };
@@ -92,6 +141,15 @@ fn clavier(vk: u16, scan: u16, drapeaux: u32) -> INPUT {
 
 /// Appuie dans l'ordre, relâche dans l'ordre inverse.
 pub fn touches(noms: &[String], appuyer: bool) {
+    let permis = noter(appuyer, |l| {
+        l.touches.retain(|t| !noms.contains(t));
+        if appuyer {
+            l.touches.extend_from_slice(noms);
+        }
+    });
+    if !permis {
+        return;
+    }
     let mut e: Vec<INPUT> = noms
         .iter()
         .filter_map(|n| code(n))
@@ -107,6 +165,9 @@ pub fn touches(noms: &[String], appuyer: bool) {
 }
 
 pub fn texte(t: &str) {
+    if sans_echec() {
+        return;
+    }
     for u in t.encode_utf16() {
         // Un retour à la ligne est la touche Entrée.
         let (vk, scan, d) = if u == 10 { (VK_RETURN, 0, 0) } else { (0, u, KEYEVENTF_UNICODE) };
@@ -128,6 +189,15 @@ pub fn media(m: Media) {
 }
 
 pub fn clic(c: Clic, appuyer: bool) {
+    let permis = noter(appuyer, |l| {
+        l.clics.retain(|t| *t != c);
+        if appuyer && c != Clic::Double {
+            l.clics.push(c);
+        }
+    });
+    if !permis {
+        return;
+    }
     let un = |drapeaux, donnee| INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: donnee, dwFlags: drapeaux, time: 0, dwExtraInfo: 0 } } };
     let (bas, haut, donnee) = match c {
         Clic::Gauche | Clic::Double => (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, 0),

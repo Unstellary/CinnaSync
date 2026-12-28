@@ -11,7 +11,8 @@ use crate::commandes::Commande;
 use crate::couleur::Rgb;
 use crate::hid::{self, Interface};
 use crate::k100;
-use crate::lien::{Hid, Lien, Panne};
+use crate::lien::{insister, Hid, Lien, Panne};
+use crate::{journaux, securite};
 use crate::ram;
 use crate::reglages_appareil::{ReglagesAppareil, Son};
 use crate::reglages_souris::{Action, Media};
@@ -66,6 +67,7 @@ struct Sorties {
 enum Ordre {
     Trames(Vec<Trame>),
     Batterie(u8),
+    Note(&'static str),
     Presence(bool),
     EcouteFinie,
     /// Rend la main ; `true` = jusqu'au réveil du PC, `false` = pour de bon.
@@ -112,7 +114,7 @@ impl Engin for Clavier {
         if avant.is_some_and(|a| prises(a) == p) { Vec::new() } else { k100::roles(&p).into() }
     }
     fn rendre(&self) -> Vec<Trame> {
-        vec![k100::mode_materiel()]
+        securite::retour(k100::PIDS[0], 0)
     }
     fn entendre(&mut self) -> Box<dyn FnMut(&[u8], &Sorties) + Send> {
         ecouter_clavier(true)
@@ -129,6 +131,7 @@ fn ecouter_clavier(touches_g: bool) -> Box<dyn FnMut(&[u8], &Sorties) + Send> {
             }
             if verrou && !verrou_avant {
                 verrouille = !verrouille;
+                let _ = s.ordres.send(Ordre::Note(if verrouille { "! cadenas : touche Windows coupée" } else { "! cadenas : touche Windows rendue" }));
                 let _ = s.ordres.send(Ordre::Trames(k100::verrou(verrouille).into()));
             }
             (g_avant, verrou_avant) = (g, verrou);
@@ -177,7 +180,7 @@ impl Engin for Cousin {
         Vec::new()
     }
     fn rendre(&self) -> Vec<Trame> {
-        vec![k100::mode_materiel()]
+        securite::retour(k100::PIDS[0], 0)
     }
     fn entendre(&mut self) -> Box<dyn FnMut(&[u8], &Sorties) + Send> {
         ecouter_clavier(false)
@@ -237,7 +240,7 @@ impl Engin for Casque {
         if avant.is_some_and(|a| a.son == r.son) { Vec::new() } else { casque::regler(&r.son) }
     }
     fn rendre(&self) -> Vec<Trame> {
-        vec![casque::mode_materiel(Cible::Casque), casque::mode_materiel(Cible::Cle)]
+        securite::retour(casque::PID, 0)
     }
     fn entendre(&mut self) -> Box<dyn FnMut(&[u8], &Sorties) + Send> {
         Box::new(|d, s| match casque::lire_evenement(d) {
@@ -253,7 +256,7 @@ impl Engin for Casque {
 
 /// Les échanges, pour comprendre à distance ce qui ne va pas. Reste sur le PC.
 #[derive(Clone)]
-struct Journal(Arc<Mutex<Carnet>>, Instant);
+struct Journal(Arc<Mutex<Carnet>>);
 
 #[derive(Default)]
 struct Carnet {
@@ -270,7 +273,7 @@ impl Journal {
         if j.lignes < LIGNES_JOURNAL && j.derniere != ligne {
             j.lignes += 1;
             if let Some(f) = &mut j.fichier {
-                let _ = writeln!(f, "{:>7.1} s  {ligne}", self.1.elapsed().as_secs_f32());
+                let _ = writeln!(f, "{}  {ligne}", journaux::heure());
             }
             j.derniere = ligne;
         }
@@ -321,15 +324,15 @@ struct Poste {
 }
 
 /// De quoi rendre la main si l'appli plante.
-static URGENCE: Mutex<Vec<(Interface, Vec<Trame>)>> = Mutex::new(Vec::new());
+static URGENCE: Mutex<Vec<Interface>> = Mutex::new(Vec::new());
 
 /// À appeler quand l'appli plante.
 pub fn rendre_en_urgence() {
     // `try_lock` : le fil qui plante tient peut-être déjà ce verrou.
     let Ok(ouverts) = URGENCE.try_lock().map(|mut u| std::mem::take(&mut *u)) else { return };
-    for (i, trames) in ouverts {
-        if let Ok(mut h) = Hid::ouvrir(&i, true) {
-            trames.iter().for_each(|t| drop(h.echanger(t)));
+    for i in ouverts {
+        if securite::rendre(&i, 0).is_ok() {
+            securite::rendue(i.pid);
         }
     }
 }
@@ -375,6 +378,7 @@ impl<E: Engin> Fil<E> {
                     self.prochain_essai = Instant::now() + NOUVEL_ESSAI;
                 }
                 Ok(Ordre::EcouteFinie) => self.lacher("débranché"),
+                Ok(Ordre::Note(n)) => self.journal.ecrire(self.engin.modele(), n),
                 Ok(Ordre::Batterie(b)) => self.etat.lock().unwrap().batterie = Some(b),
                 Ok(Ordre::Presence(la)) => {
                     self.journal.ecrire(self.engin.modele(), if la { "! allumé" } else { "! éteint" });
@@ -405,6 +409,7 @@ impl<E: Engin> Fil<E> {
             if icue_ouvert() {
                 // iCUE reprend l'appareil : on se retire sans rien lui envoyer.
                 self.lacher(FERMER_ICUE);
+                self.engin.pids().iter().for_each(|p| securite::rendue(*p));
             } else if self.ouvert.is_none() {
                 match self.ouvrir() {
                     Ok(Some(o)) => self.ouvert = Some(o),
@@ -519,7 +524,8 @@ impl<E: Engin> Fil<E> {
         };
         let lien = Hid::ouvrir(&commandes, true)?;
         let mut oreille = Hid::ouvrir(&ecoute, false)?;
-        URGENCE.lock().unwrap_or_else(|e| e.into_inner()).push((commandes, self.engin.rendre()));
+        securite::prise(commandes.pid, 0);
+        URGENCE.lock().unwrap_or_else(|e| e.into_inner()).push(commandes);
         let fin_ecoute = Arc::new(AtomicBool::new(false));
         let (fin, journal, qui) = (fin_ecoute.clone(), self.journal.clone(), self.engin.modele());
         let sorties = Sorties { touches: self.touches.clone(), ordres: self.vers_moi.clone() };
@@ -556,7 +562,7 @@ impl<E: Engin> Fil<E> {
     fn lacher(&mut self, pourquoi: &str) {
         if self.ouvert.take().is_some() {
             let pids = self.engin.pids();
-            URGENCE.lock().unwrap_or_else(|e| e.into_inner()).retain(|(i, _)| !pids.contains(&i.pid));
+            URGENCE.lock().unwrap_or_else(|e| e.into_inner()).retain(|i| !pids.contains(&i.pid));
             let _ = self.touches.send(Message::ToutRelacher);
         }
         self.montrer(pourquoi != "débranché", false, pourquoi);
@@ -565,8 +571,12 @@ impl<E: Engin> Fil<E> {
     fn rendre(&mut self) {
         if let Some(o) = &mut self.ouvert {
             let mut lien = Suivie { lien: &mut *o.lien, journal: &self.journal, qui: self.engin.modele() };
+            let mut bien = true;
             for t in self.engin.rendre() {
-                let _ = lien.echanger(&t);
+                bien &= insister(&mut lien, &t).is_ok();
+            }
+            if bien {
+                self.engin.pids().iter().for_each(|p| securite::rendue(*p));
             }
             self.lacher("Rendu à ses réglages internes");
         }
@@ -627,8 +637,8 @@ pub struct Natif {
 
 impl Natif {
     pub fn demarrer(commandes: Sender<Commande>, journal: &Path) -> Natif {
-        let _ = std::fs::rename(journal, journal.with_extension("ancien.log"));
-        let journal = Journal(Arc::new(Mutex::new(Carnet { fichier: File::create(journal).ok(), ..Carnet::default() })), Instant::now());
+        journaux::tourner(journal);
+        let journal = Journal(Arc::new(Mutex::new(Carnet { fichier: File::create(journal).ok(), ..Carnet::default() })));
         let touches = touches_g::demarrer(commandes);
         let leds = k100::leds();
         let (ids, positions) = leds.iter().map(|l| (l.id, l.position)).unzip();
@@ -819,7 +829,7 @@ mod tests {
             etat: Arc::new(Mutex::new(Etat { branche: false, pret: false, message: String::new(), batterie: None, leds: vec![Rgb(9, 8, 7); n], reglages: ReglagesAppareil::default() })),
             touches: channel().0,
             vers_moi: channel().0,
-            journal: Journal(Arc::default(), t),
+            journal: Journal(Arc::default()),
             ouvert: Some(Ouvert { lien: Box::new(faux.clone()), fin_ecoute: Arc::default(), cle_prete: false, eveille: false, silences: 0, peint: None, regle: None, prochain_battement: t, prochain_appel: t }),
             // Jamais de vrai appareil dans ce test.
             prochain_essai: t + Duration::from_secs(3600),
@@ -910,7 +920,7 @@ mod tests {
         }
         let g: Vec<_> = recues.try_iter().map(|m| if let Message::Touche(_, n, bas) = m { (n, bas) } else { panic!() }).collect();
         assert_eq!(g, [(1, true), (1, false)]);
-        assert!(matches!(demandes.try_iter().collect::<Vec<_>>()[..], [Ordre::Trames(_)]));
+        assert!(matches!(demandes.try_iter().collect::<Vec<_>>()[..], [Ordre::Note(_), Ordre::Trames(_)]));
     }
 
     #[test]

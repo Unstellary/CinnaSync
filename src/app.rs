@@ -111,6 +111,18 @@ fn signal(event: &str) -> bool {
     }
 }
 
+/// Un CinnaSync tourne-t-il déjà ?
+pub fn deja_lance() -> bool {
+    unsafe {
+        let m = OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, 0, wide(INSTANCE_MUTEX).as_ptr());
+        if m.is_null() {
+            return false;
+        }
+        CloseHandle(m);
+        true
+    }
+}
+
 /// Bring the running instance's dashboard to the front.
 pub fn show_running_instance() {
     signal(SHOW_EVENT);

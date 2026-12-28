@@ -9,6 +9,7 @@ use crate::appareil::{Appareil, Genre, Pilotage, Source, Suivi};
 use crate::couleur::{moyenne, repartir, Rgb};
 use crate::deck::{Deck, VueDeck};
 use crate::musique::{self, Morceau};
+use crate::securite;
 use crate::presets::{self, Preset, MAX_PRESETS};
 use crate::reglages_appareil::{Lumiere, ReglagesAppareil, Son, VueSon};
 use crate::reglages_souris::{Aller, Palier, ReglagesSouris, Zone, NOMS_BOUTONS};
@@ -52,6 +53,8 @@ pub enum Commande {
     PalierDpiEcart { ecart: i8 },
     /// `true` : CinnaSync prend la souris en main. `false` : elle revient à ses réglages internes.
     PiloterSouris { actif: bool },
+    /// Ne plus rien envoyer aux appareils. « Annuler » n'y touche pas.
+    SansEchec { actif: bool },
     /// Tous les réglages de la souris d'un coup. `pilotee` n'est pas pris en compte ici.
     ReglerSouris { souris: Box<ReglagesSouris> },
     /// Vitesse lente de la souris, le temps d'un appui. N'est pas gardé.
@@ -98,6 +101,8 @@ pub struct Reglages {
     pub palier_dpi: usize,
     pub souris: ReglagesSouris,
     pub sans_icue: bool,
+    /// Aucun appareil n'est piloté, rien n'est simulé.
+    pub sans_echec: bool,
     pub clair: bool,
     /// Par modèle : iCUE peut changer l'identifiant d'un appareil.
     pub appareils: BTreeMap<String, ReglagesAppareil>,
@@ -120,6 +125,7 @@ impl Default for Reglages {
             palier_dpi: 1,
             souris: ReglagesSouris::default(),
             sans_icue: false,
+            sans_echec: false,
             clair: false,
             appareils: BTreeMap::new(),
             stream_deck: ReglagesDeck::default(),
@@ -250,11 +256,17 @@ impl Coeur {
     /// Ce que demandent ses boutons arrive dans `commandes`, à repasser à [`Coeur::executer`].
     pub fn direct(reglages: Reglages, dossier: PathBuf, commandes: Sender<Commande>, journal: PathBuf) -> Coeur {
         let reglages = assainir(reglages);
+        // Avant tout : les fils des appareils démarrent juste après.
+        securite::mettre_sans_echec(reglages.sans_echec);
         let source = Mixte { dossier, commandes: commandes.clone(), journaux: journal.with_file_name(""), source: None, natif: false };
         let deck = Deck::demarrer(commandes.clone());
         let virtuel = Virtuel::nouveau(Some(commandes.clone()));
         let souris = crate::pilote::PiloteSouris::demarrer(&reglages.souris, reglages.palier_dpi, commandes, journal);
-        Coeur::nouveau(false, reglages, vec![Box::new(souris)], Box::new(source), deck, virtuel)
+        let mut c = Coeur::nouveau(false, reglages, vec![Box::new(souris)], Box::new(source), deck, virtuel);
+        if c.reglages.sans_echec {
+            c.sans_echec(true);
+        }
+        c
     }
 
     pub fn reglages(&self) -> &Reglages {
@@ -275,6 +287,10 @@ impl Coeur {
             Commande::Etat => return Ok(self.etat()),
             Commande::Theme { clair } => {
                 self.reglages.clair = clair;
+                return Ok(self.etat());
+            }
+            Commande::SansEchec { actif } => {
+                self.sans_echec(actif);
                 return Ok(self.etat());
             }
             Commande::NaviguerStreamDeck { aller } => {
@@ -314,6 +330,9 @@ impl Coeur {
                 let Some(mut ancien) = self.avant.pop() else { return Err("Il n'y a rien à annuler.".into()) };
                 self.dernier_glissement = None;
                 ancien.clair = self.reglages.clair;
+                // Revenir en arrière ne reprend jamais un appareil en main.
+                ancien.sans_echec = self.reglages.sans_echec;
+                ancien.souris.pilotee &= self.reglages.souris.pilotee;
                 ancien.forme_ecran.place = self.reglages.forme_ecran.place;
                 self.appliquer(ancien)?;
                 return Ok(self.etat());
@@ -389,6 +408,7 @@ impl Coeur {
                     choisir(&mut r, &perso)?;
                 }
             }
+            Commande::PiloterSouris { actif: true } if r.sans_echec => return Err(securite::SANS_ECHEC.into()),
             Commande::PiloterSouris { actif } => r.souris.pilotee = actif,
             Commande::PiloterStreamDeck { actif } => r.stream_deck.pilote = actif,
             Commande::ReglerStreamDeck { reglages } => {
@@ -527,7 +547,36 @@ impl Coeur {
     }
 
     /// Le PC s'endort ou se réveille.
+    /// Tout s'arrête comme pour la veille du PC, puis plus rien ne s'ouvre en écriture.
+    fn sans_echec(&mut self, actif: bool) {
+        self.reglages.sans_echec = actif;
+        if actif {
+            // La souris attendra un nouveau clic, même après la sortie de ce mode.
+            self.reglages.souris.pilotee = false;
+            self.virtuel.basculer(Some(false));
+            self.endormir(true);
+            crate::touches::tout_relacher(false);
+        }
+        if !self.demo {
+            securite::mettre_sans_echec(actif);
+        }
+        if !actif {
+            self.endormir(false);
+        }
+        let (souris, palier) = (self.reglages.souris.clone(), self.reglages.palier_dpi);
+        for a in &mut self.appareils {
+            let _ = a.regler_souris(&souris, palier);
+        }
+    }
+
     pub fn veille_du_pc(&mut self, dort: bool) {
+        // En mode sans échec, le réveil du PC ne reprend rien en main.
+        if dort || !self.reglages.sans_echec {
+            self.endormir(dort);
+        }
+    }
+
+    fn endormir(&mut self, dort: bool) {
         self.appareils.iter_mut().for_each(|a| a.veille_du_pc(dort));
         self.source.veille_du_pc(dort);
         self.deck.veille_du_pc(dort);
@@ -1045,6 +1094,22 @@ mod tests {
         assert_eq!(c.reglages().ambiance, SUIVRE_ICUE);
         assert_eq!(c.reglages().ambiance_perso, "violet");
         assert_eq!((c.reglages().luminosite, c.reglages().palier_dpi), (100, 1));
+    }
+
+    #[test]
+    fn mode_sans_echec_rend_la_souris_et_refuse_de_la_reprendre() {
+        let mut c = Coeur::demo(Reglages::default());
+        c.executer(Commande::PiloterSouris { actif: true }).unwrap();
+        let r = c.executer(Commande::SansEchec { actif: true }).unwrap().reglages;
+        assert!(r.sans_echec && !r.souris.pilotee);
+        assert!(c.executer(Commande::PiloterSouris { actif: true }).is_err());
+        // « Annuler » ne reprend ni la souris, ni ne sort de ce mode.
+        let _ = c.executer(Commande::Annuler);
+        assert!(c.reglages().sans_echec && !c.reglages().souris.pilotee);
+        // En sortir ne la reprend pas non plus.
+        let r = c.executer(Commande::SansEchec { actif: false }).unwrap().reglages;
+        assert!(!r.sans_echec && !r.souris.pilotee);
+        c.executer(Commande::PiloterSouris { actif: true }).unwrap();
     }
 
     #[test]

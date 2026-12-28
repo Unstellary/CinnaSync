@@ -2,6 +2,16 @@
 
 Mis à jour le 28/12/2026. Étape 1 livrée. La souris se connecte chez Luc (0.5.2). Le pilotage sans iCUE (0.6.0) et le plugin Stream Deck ne sont **pas encore essayés sur le vrai matériel**.
 
+## Blocage du 28/12/2026 (0.13.1, pas publiée)
+Chez Luc vers 1h10 : souris figée, Alt+Tab mort jusqu'à la fermeture de l'appli. Cause **probable, pas prouvée** (aucun journal du moment).
+- Souris : reprise en mode logiciel dès son rallumage, alors qu'OpenLinkHub attend 10 s (`connectDelay`) ; réglages redits sans pause après un silence ; un seul essai pour rendre la main. Maintenant : 10 s de calme après tout retour (rallumage, réveil, veille du PC, clé rebranchée), 2 s entre deux reprises, abandon après 8 silences en une minute, trois essais pour rendre la main.
+- Alt+Tab : une touche simulée restait enfoncée si la souris se taisait. Maintenant tout est relâché dès qu'elle se tait, à la fermeture et après un kill. Plus de `SetCapture` dans le panneau à l'écran. Aucun hook dans l'appli.
+- **Gardien** (`src/gardien.rs`) : petit processus qui rend la main si l'appli est tuée. La note `en-main.txt` (`core/src/securite.rs`) dit à qui ; le lancement suivant s'en sert aussi.
+- **Arrêt d'urgence** : Ctrl + Alt + Maj + F11 (`src/urgence.rs`, `RegisterHotKey`). **Mode sans échec** : Réglages, ou `--sans-echec`.
+- La souris n'est plus jamais reprise au lancement : il faut cliquer sur « Connecter ma souris » à chaque fois. À rediscuter avec Luc une fois le correctif validé.
+- Journaux datés, cinq gardés (`souris.1.log` à `souris.5.log`), avec les boutons et les départs et retours de la souris.
+- Essayé sur la S30 sans matériel : fermeture, kill, relance, arrêt d'urgence, mode sans échec. **Reste l'essai de Luc sur la vraie souris.**
+
 ## Fait
 - Base OpenLinkHubWindows reprise (commit ff8c391b), licences et auteurs dans AUTEURS.md. Dépôt Unstellary/CinnaSync, public depuis le 28/12/2026 (accord de Luc).
 - **CinnaSync-diag 0.1.0** livré et lancé par Luc sur son PC gamer : clé 2B1B trouvée, iCUE lisible. Détail dans docs/materiel-luc.md.
@@ -18,7 +28,7 @@ Mis à jour le 28/12/2026. Étape 1 livrée. La souris se connecte chez Luc (0.5
 - **Relecture** (0.5.1) : CinnaSync relit les couleurs toutes les 2 s après les avoir envoyées. Si iCUE montre autre chose, c'est écrit sous l'appareil et dans `%APPDATA%\CinnaSync\icue.log`.
 - `outils/faux-icue` : un faux iCUE compilé avec le vrai `iCUESDK.h`, pour essayer tout ça sur la S30.
 - Échanges avec la clé notés dans `%APPDATA%\CinnaSync\souris.log`, sur le PC seulement.
-- 149 tests automatiques (136 pour le cœur, 13 pour l'appli), dont le pilote contre une fausse clé. Les frappes simulées sont vérifiées pour de vrai (test `vraie_touche`, à lancer à la main).
+- 155 tests automatiques (142 pour le cœur, 13 pour l'appli), dont le pilote contre une fausse clé. Les frappes simulées sont vérifiées pour de vrai (test `vraie_touche`, à lancer à la main).
 
 - **Souris réelle** (journal de Luc, 0.5.2) : la clé donne bien la 2B1C, mode logiciel accepté, batterie lue (91 %), main rendue à la fermeture. Reste à savoir si couleurs, boutons et vitesses font ce qu'il faut.
 - **Sans iCUE** (0.6.0) : le K100 (1B7C) et le VIRTUOSO MAX (2A02) pilotés directement, trames d'OpenLinkHub (`core/src/k100.rs`, `casque.rs`, fil dans `natif.rs`). Lumières touche par touche, touches G, molette = volume, cadenas = touche Windows coupée, réduction de bruit, retour de voix, veille, batterie. Rien ne part sans le bouton « Me passer d'iCUE », ni tant qu'iCUE.exe tourne. Échanges dans `%APPDATA%\CinnaSync\sans-icue.log`.

@@ -11,13 +11,15 @@ use crate::actions::{Boutons, Windows};
 use crate::appareil::{Appareil, Genre, Pilotage};
 use crate::commandes::Commande;
 use crate::couleur::Rgb;
-use crate::hid::PID_NIGHTSWORD;
-use crate::lien::{trouver_cle, Hid, Lien, Panne};
+use crate::hid::{PID_CLE, PID_NIGHTSWORD};
+use crate::journaux;
+use crate::lien::{insister, trouver_cle, Hid, Lien, Panne};
 use crate::reglages_souris::ReglagesSouris;
+use crate::securite;
 use crate::souris::{self, Cible, Evenement, Fin, Trame, NB_LED};
 use std::fs::File;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
@@ -29,14 +31,22 @@ const RYTHME: Duration = Duration::from_millis(50);
 /// Entre deux appels à une souris endormie.
 const APPEL: Duration = Duration::from_secs(2);
 const NOUVEL_ESSAI: Duration = Duration::from_secs(4);
-/// OpenLinkHub attend 10 s après un réveil. On répond plus tôt, puis on redit tout à ce moment.
-const CONFIRMER: Duration = Duration::from_secs(10);
+/// Après ce nombre d'appels sans réponse, on attend que la clé annonce la souris.
+const APPELS: u8 = 10;
+/// `connectDelay` d'OpenLinkHub : une souris qui se rallume ou se réveille ne reçoit rien avant.
+/// Lui parler plus tôt est le premier suspect du blocage du 28/12/2026.
+const REVEIL: Duration = Duration::from_secs(10);
+/// Un réglage resté sans réponse n'est pas redit avant.
+const REPRISE: Duration = Duration::from_secs(2);
+/// Trop de silences en une minute : quelque chose ne va pas, on rend la main et on n'insiste pas.
+const SILENCES: usize = 8;
+const UNE_MINUTE: Duration = Duration::from_secs(60);
 /// La clé redémarre après un changement de fréquence.
 const REDEMARRAGE: Duration = Duration::from_secs(3);
 /// Pause d'OpenLinkHub entre la souris et la clé quand il rend la main.
 const PAUSE_FIN: Duration = Duration::from_millis(500);
 const ESSAIS_LISTE: u8 = 3;
-const LIGNES_JOURNAL: usize = 2000;
+const LIGNES_JOURNAL: usize = 20_000;
 
 type Image = [Rgb; NB_LED];
 
@@ -72,7 +82,7 @@ fn chercher_souris(l: &mut dyn Lien, jeton: [u8; 4]) -> Result<u8, Arret> {
         }
     });
     if r.is_err() {
-        let _ = l.echanger(&souris::mode_materiel(Cible::Cle));
+        let _ = insister(l, &souris::mode_materiel(Cible::Cle));
     }
     r
 }
@@ -147,9 +157,17 @@ struct Conversation<L: Lien> {
     batterie: Option<u8>,
     muets: u8,
     prochain_battement: Instant,
-    prochain_appel: Instant,
+    /// `None` : on attend que la clé annonce la souris.
+    prochain_appel: Option<Instant>,
+    appels: u8,
+    /// Elle s'est tue : quand elle répond à nouveau, elle vient peut-être de se rallumer.
+    muette: bool,
+    prochain_reglage: Instant,
     prochaine_couleur: Instant,
-    confirmer: Option<Instant>,
+    /// Les silences de la dernière minute.
+    silences: Vec<Instant>,
+    /// L'heure du tour en cours.
+    maintenant: Instant,
 }
 
 impl<L: Lien> Conversation<L> {
@@ -163,13 +181,18 @@ impl<L: Lien> Conversation<L> {
             batterie: None,
             muets: 0,
             prochain_battement: t + BATTEMENT,
-            prochain_appel: t,
+            prochain_appel: Some(t),
+            appels: 0,
+            muette: false,
+            prochain_reglage: t,
             prochaine_couleur: t,
-            confirmer: None,
+            silences: Vec::new(),
+            maintenant: t,
         }
     }
 
-    /// Envoie à la souris. Un silence isolé n'est pas grave, deux de suite et elle dort.
+    /// Envoie à la souris. Un silence isolé n'est pas grave, deux de suite et elle dort. Rend
+    /// `Err(Muet)` quand il y en a trop : il faut lui rendre la main.
     fn dire(&mut self, t: Result<Trame, String>) -> Result<Option<Vec<u8>>, Panne> {
         let t = t.map_err(Panne::Perdu)?;
         match self.lien.echanger(&t) {
@@ -179,6 +202,12 @@ impl<L: Lien> Conversation<L> {
             }
             Err(Panne::Muet) => {
                 self.muets += 1;
+                let t = self.maintenant;
+                self.silences.retain(|s| t.duration_since(*s) < UNE_MINUTE);
+                self.silences.push(t);
+                if self.silences.len() >= SILENCES {
+                    return Err(Panne::Muet);
+                }
                 if self.muets >= 2 {
                     self.endormir();
                 }
@@ -193,19 +222,21 @@ impl<L: Lien> Conversation<L> {
         self.applique = None;
         self.peinte = None;
         self.muets = 0;
-        self.confirmer = None;
+        self.appels = 0;
+        self.muette = true;
+        self.prochain_appel = Some(self.maintenant + APPEL);
     }
 
     fn presence(&mut self, la: bool, t: Instant) {
-        if !la {
-            self.endormir();
-        }
-        self.prochain_appel = t;
-        self.confirmer = la.then(|| t + CONFIRMER);
+        // Même si elle semblait là : elle a pu s'éteindre et se rallumer entre-temps.
+        self.endormir();
+        self.muette = false;
+        self.prochain_appel = la.then(|| t + REVEIL);
     }
 
     /// Tout ce qui est à faire maintenant.
     fn tour(&mut self, voulu: &Voulu, image: Image, memoire: &mut Memoire, t: Instant) -> Result<Tour, Panne> {
+        self.maintenant = t;
         if t >= self.prochain_battement {
             self.prochain_battement = t + BATTEMENT;
             match self.lien.echanger(&souris::battement(Cible::Cle)) {
@@ -218,23 +249,28 @@ impl<L: Lien> Conversation<L> {
             }
         }
         if !self.eveillee {
-            if t < self.prochain_appel {
-                return Ok(Tour::Attendre(self.prochain_appel.min(self.prochain_battement)));
+            let attendre = |c: &Self| Ok(Tour::Attendre(c.prochain_appel.map_or(c.prochain_battement, |a| a.min(c.prochain_battement))));
+            if self.prochain_appel.is_none_or(|a| t < a) {
+                return attendre(self);
             }
-            self.prochain_appel = t + APPEL;
+            self.appels += 1;
+            self.prochain_appel = (self.appels < APPELS).then(|| t + APPEL);
             match self.lien.echanger(&souris::battement(self.cible)) {
+                // La clé n'a rien annoncé, mais elle revient de loin : dix secondes de calme aussi.
+                Ok(_) if self.muette => {
+                    (self.muette, self.appels) = (false, 0);
+                    self.prochain_appel = Some(t + REVEIL);
+                    return attendre(self);
+                }
                 Ok(_) => self.saluer()?,
-                Err(Panne::Muet) => return Ok(Tour::Attendre(self.prochain_appel.min(self.prochain_battement))),
+                Err(Panne::Muet) => {
+                    self.muette = true;
+                    return attendre(self);
+                }
                 Err(e) => return Err(e),
             }
         }
-        if self.confirmer.is_some_and(|c| t >= c) {
-            self.confirmer = None;
-            self.applique = None;
-            self.peinte = None;
-            self.saluer()?;
-        }
-        if self.eveillee && self.applique.as_ref() != Some(voulu) && self.appliquer(voulu, memoire)? {
+        if self.eveillee && self.applique.as_ref() != Some(voulu) && t >= self.prochain_reglage && self.appliquer(voulu, memoire)? {
             return Ok(Tour::Reconnecter);
         }
         if self.eveillee && self.peinte != Some(image) && t >= self.prochaine_couleur {
@@ -245,22 +281,32 @@ impl<L: Lien> Conversation<L> {
         }
         let mut suite = self.prochain_battement;
         if !self.eveillee {
-            suite = suite.min(self.prochain_appel);
-        } else if self.peinte != Some(image) {
-            suite = suite.min(self.prochaine_couleur);
+            suite = self.prochain_appel.map_or(suite, |a| suite.min(a));
+        } else {
+            if self.peinte != Some(image) {
+                suite = suite.min(self.prochaine_couleur);
+            }
+            if self.applique.as_ref() != Some(voulu) {
+                suite = suite.min(self.prochain_reglage);
+            }
         }
-        Ok(Tour::Attendre(self.confirmer.map_or(suite, |c| suite.min(c))))
+        Ok(Tour::Attendre(suite))
     }
 
     /// `Connect()` d'OpenLinkHub, jusqu'aux LED.
     fn saluer(&mut self) -> Result<(), Panne> {
         self.eveillee = true;
         self.muets = 0;
-        self.dire(Ok(souris::identification(self.cible, rand::random())))?;
-        self.dire(Ok(souris::demander_firmware(self.cible)))?;
-        self.dire(Ok(souris::mode_logiciel(self.cible)))?;
-        self.lire_batterie()?;
-        self.dire(souris::ouvrir_led(self.cible))?;
+        let c = self.cible;
+        let trames = [Ok(souris::identification(c, rand::random())), Ok(souris::demander_firmware(c)), Ok(souris::mode_logiciel(c)), souris::demander_batterie(c), souris::ouvrir_led(c)];
+        for (i, t) in trames.into_iter().enumerate() {
+            match self.dire(t)? {
+                Some(r) if i == 3 => self.batterie = souris::lire_batterie(&r).or(self.batterie),
+                Some(_) => {}
+                // Une étape manque : on ne continue pas à moitié, on la rappellera.
+                None => return Ok(self.endormir()),
+            }
+        }
         Ok(())
     }
 
@@ -292,49 +338,63 @@ impl<L: Lien> Conversation<L> {
             trames.extend(souris::regler_veille(c, v).map_err(Panne::Perdu)?);
         }
         for t in trames {
-            // Une trame perdue : on recommencera tout au prochain tour.
+            // Une trame perdue : on recommencera tout, mais pas tout de suite.
             if self.dire(Ok(t))?.is_none() {
+                self.prochain_reglage = self.maintenant + REPRISE;
                 return Ok(false);
             }
         }
         memoire.veille = veille.or(memoire.veille);
         if let Some(f) = voulu.souris.frequence.filter(|_| voulu.souris.frequence != memoire.frequence) {
+            // Jamais la clé sans la souris : à deux fréquences différentes, elles ne s'entendraient plus.
+            if self.dire(souris::regler_frequence(c, f))?.is_none() {
+                self.prochain_reglage = self.maintenant + REPRISE;
+                return Ok(false);
+            }
             memoire.frequence = Some(f);
-            self.dire(souris::regler_frequence(c, f))?;
-            let _ = self.lien.echanger(&souris::regler_frequence(Cible::Cle, f).map_err(Panne::Perdu)?);
+            insister(&mut self.lien, &souris::regler_frequence(Cible::Cle, f).map_err(Panne::Perdu)?)?;
             return Ok(true);
         }
         self.applique = Some(voulu.clone());
         Ok(false)
     }
 
-    /// Remet la souris puis la clé sur leurs réglages internes.
-    fn rendre(&mut self, pause: Duration) {
+    /// Remet la souris puis la clé sur leurs réglages internes. Rend `false` si l'une des deux n'a
+    /// pas répondu.
+    fn rendre(&mut self, pause: Duration) -> bool {
         // Même si elle semble dormir : elle vient peut-être de se réveiller.
-        if self.lien.echanger(&souris::mode_materiel(self.cible)).is_ok() {
+        let souris = insister(&mut self.lien, &souris::mode_materiel(self.cible)).is_ok();
+        if souris {
             std::thread::sleep(pause);
         }
-        let _ = self.lien.echanger(&souris::mode_materiel(Cible::Cle));
+        let cle = insister(&mut self.lien, &souris::mode_materiel(Cible::Cle)).is_ok();
         self.endormir();
+        souris && cle
     }
 }
 
 // ------------------------------------------------------------------ journal
 
 /// Les échanges avec la clé, pour comprendre à distance ce qui ne va pas. Reste sur le PC.
-struct Journal(Option<File>, usize);
+struct Journal {
+    chemin: PathBuf,
+    fichier: Option<File>,
+    lignes: usize,
+}
 
 impl Journal {
-    fn ouvrir(fichier: &Path) -> Journal {
-        let _ = std::fs::rename(fichier, fichier.with_extension("ancien.log"));
-        Journal(File::create(fichier).ok(), 0)
+    fn ouvrir(chemin: PathBuf) -> Journal {
+        journaux::tourner(&chemin);
+        Journal { fichier: File::create(&chemin).ok(), chemin, lignes: 0 }
     }
     fn ecrire(&mut self, s: &str) {
-        if self.1 < LIGNES_JOURNAL {
-            self.1 += 1;
-            if let Some(f) = &mut self.0 {
-                let _ = writeln!(f, "{s}");
-            }
+        // Plein, il laisse la place à un neuf : la fin compte plus que le début.
+        if self.lignes >= LIGNES_JOURNAL {
+            *self = Journal::ouvrir(std::mem::take(&mut self.chemin));
+        }
+        self.lignes += 1;
+        if let Some(f) = &mut self.fichier {
+            let _ = writeln!(f, "{} {s}", journaux::heure());
         }
     }
 }
@@ -348,15 +408,17 @@ struct Suivi<L: Lien> {
 
 impl<L: Lien> Lien for Suivi<L> {
     fn echanger(&mut self, t: &Trame) -> Result<Vec<u8>, Panne> {
+        let debut = Instant::now();
         let r = self.lien.echanger(t);
-        // Les couleurs partent vingt fois par seconde : seulement leurs erreurs.
-        if r.is_err() || t.octets().get(4..6) != Some(&[0x06, 0x00]) {
+        // Couleurs, battements et batterie reviennent sans cesse : seulement leurs erreurs.
+        let courante = matches!(t.octets().get(4..), Some([0x06, 0x00, ..] | [0x12, ..] | [0x02, 0xe1 | 0x0f, ..]));
+        if r.is_err() || !courante {
             let hexa = |o: &[u8]| {
                 let fin = o.iter().rposition(|x| *x != 0).map_or(0, |i| i + 1);
                 o[..fin].iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ")
             };
             let reponse = r.as_ref().map_or_else(|e| format!("{e:?}"), |r| hexa(r));
-            self.journal.lock().unwrap().ecrire(&format!("> {}\n< {reponse}", hexa(&t.octets()[1..])));
+            self.journal.lock().unwrap().ecrire(&format!("> {}  < {reponse}  ({} ms)", hexa(&t.octets()[1..]), debut.elapsed().as_millis()));
         }
         r
     }
@@ -423,9 +485,8 @@ static URGENCE: Mutex<Option<(crate::hid::Interface, u8)>> = Mutex::new(None);
 pub fn rendre_en_urgence() {
     // `try_lock` : le fil qui plante tient peut-être déjà ce verrou.
     let Ok(Some((cle, place))) = URGENCE.try_lock().map(|mut u| u.take()) else { return };
-    if let Ok(mut h) = Hid::ouvrir(&cle, true) {
-        let _ = h.echanger(&souris::mode_materiel(Cible::SourisParCle(place)));
-        let _ = h.echanger(&souris::mode_materiel(Cible::Cle));
+    if securite::rendre(&cle, place).is_ok() {
+        securite::rendue(PID_CLE);
     }
 }
 
@@ -441,6 +502,8 @@ struct Fil {
     prochain_essai: Option<Instant>,
     illisibles: u8,
     pc_endormi: bool,
+    /// Après une coupure ou la veille du PC : dix secondes de calme avant de parler à la souris.
+    calme: bool,
 }
 
 impl Fil {
@@ -491,6 +554,7 @@ impl Fil {
             Ordre::EcouteFinie => self.perdre("La clé USB de la souris a été débranchée.", NOUVEL_ESSAI),
             Ordre::Reveil => {
                 self.pc_endormi = false;
+                self.calme = true;
                 self.prochain_essai = self.prochain_essai.map(|_| Instant::now() + NOUVEL_ESSAI);
             }
             Ordre::Rendre(..) => {}
@@ -514,8 +578,11 @@ impl Fil {
                 return Some(quand);
             }
             match self.ouvrir() {
-                Ok(o) => {
+                Ok(mut o) => {
                     self.illisibles = 0;
+                    if std::mem::take(&mut self.calme) {
+                        o.c.prochain_appel = Some(Instant::now() + REVEIL);
+                    }
                     self.ouverte = Some(o);
                 }
                 Err(e) => {
@@ -538,7 +605,17 @@ impl Fil {
         }
         let image = *self.partage.image.lock().unwrap();
         let o = self.ouverte.as_mut()?;
-        match o.c.tour(&self.voulu, image, &mut self.memoire, Instant::now()) {
+        let eveillee = o.c.eveillee;
+        let tour = o.c.tour(&self.voulu, image, &mut self.memoire, Instant::now());
+        if eveillee != o.c.eveillee {
+            self.journal.lock().unwrap().ecrire(if o.c.eveillee { "! la souris répond" } else { "! la souris ne répond plus" });
+            if !o.c.eveillee {
+                // Un bouton enfoncé à cet instant ne dira jamais qu'il est relâché.
+                self.boutons.lock().unwrap().tout_relacher();
+                self.voulu.precision = false;
+            }
+        }
+        match tour {
             Ok(Tour::Attendre(t)) => {
                 if o.c.eveillee {
                     let batterie = o.c.batterie;
@@ -554,6 +631,7 @@ impl Fil {
             Ok(Tour::Reconnecter) => {
                 self.partage.dire(Pilotage::Attente, "La souris change de fréquence…");
                 self.lacher();
+                self.calme = true;
                 self.prochain_essai = Some(Instant::now() + REDEMARRAGE);
                 self.prochain_essai
             }
@@ -561,7 +639,14 @@ impl Fil {
                 self.perdre(&e, NOUVEL_ESSAI);
                 self.prochain_essai
             }
-            Err(Panne::Muet) => Some(Instant::now() + APPEL),
+            Err(Panne::Muet) => {
+                const MESSAGE: &str = "La souris répond mal. CinnaSync lui a rendu la main et n'y touche plus.";
+                self.journal.lock().unwrap().ecrire(MESSAGE);
+                self.fermer(PAUSE_FIN);
+                self.partage.dire(Pilotage::Erreur, MESSAGE);
+                self.prochain_essai = None;
+                None
+            }
         }
     }
 
@@ -570,7 +655,9 @@ impl Fil {
         let lien = Hid::ouvrir(&cle, true).map_err(Arret::Panne)?;
         let ecoute = Hid::ouvrir(&ecoute, false).map_err(Arret::Panne)?;
         let mut lien = Suivi { lien, journal: self.journal.clone() };
-        let place = chercher_souris(&mut lien, rand::random())?;
+        securite::prise(PID_CLE, 0);
+        let place = chercher_souris(&mut lien, rand::random()).inspect_err(|_| securite::rendue(PID_CLE))?;
+        securite::prise(PID_CLE, place);
         *URGENCE.lock().unwrap_or_else(|e| e.into_inner()) = Some((cle, place));
         let fin_ecoute = Arc::new(AtomicBool::new(false));
         let o = Ouverte { c: Conversation::nouvelle(lien, place, Instant::now()), fin_ecoute: fin_ecoute.clone() };
@@ -592,25 +679,44 @@ impl Fil {
         if self.ouverte.is_none() {
             return; // l'écoute d'une connexion déjà refermée
         }
+        let ouverte = URGENCE.lock().unwrap_or_else(|e| e.into_inner()).clone();
         self.lacher();
         self.journal.lock().unwrap().ecrire(pourquoi);
+        // L'accès est perdu, mais la souris est peut-être encore en mode logiciel.
+        if let Some((cle, place)) = ouverte {
+            let r = securite::rendre(&cle, place);
+            if r.is_ok() {
+                securite::rendue(PID_CLE);
+            }
+            self.journal.lock().unwrap().ecrire(&format!("! main rendue après la coupure : {r:?}"));
+        }
         self.partage.dire(Pilotage::Erreur, pourquoi);
+        self.calme = true;
         self.prochain_essai = Some(Instant::now() + delai);
     }
 
     fn fermer(&mut self, pause: Duration) {
         if let Some(o) = &mut self.ouverte {
-            o.c.rendre(pause);
+            let bien = o.c.rendre(pause);
+            self.journal.lock().unwrap().ecrire(if bien { "! main rendue à la souris et à la clé" } else { "! main rendue, mais sans réponse de la souris ou de la clé" });
+            if bien {
+                securite::rendue(PID_CLE);
+            }
         }
         self.lacher();
     }
 }
 
 fn ecouter(mut h: Hid, fin: &AtomicBool, ordres: &Sender<Ordre>, boutons: &Mutex<Boutons>, journal: &JournalPartage, vus: &AtomicU16) {
+    let mut avant = 0;
     while !fin.load(Ordering::SeqCst) {
         match h.lire(200) {
             Ok(d) => match souris::lire_evenement(&d) {
                 Some(Evenement::Boutons(masque)) => {
+                    if masque != avant {
+                        journal.lock().unwrap().ecrire(&format!("! boutons {masque:03x}"));
+                        avant = masque;
+                    }
                     vus.fetch_or(masque, Ordering::SeqCst);
                     boutons.lock().unwrap().changer(masque.into());
                 }
@@ -657,13 +763,14 @@ impl PiloteSouris {
             partage: partage.clone(),
             ordres: ordres.clone(),
             boutons: Arc::new(Mutex::new(boutons)),
-            journal: Arc::new(Mutex::new(Journal::ouvrir(&journal))),
+            journal: Arc::new(Mutex::new(Journal::ouvrir(journal))),
             voulu: Voulu { souris: depart.clone(), palier, precision: false },
             memoire: Memoire { frequence: depart.frequence, veille: depart.veille },
             ouverte: None,
             prochain_essai: Some(Instant::now()),
             illisibles: 0,
             pc_endormi: false,
+            calme: false,
         };
         if let Err(e) = std::thread::Builder::new().name("souris".into()).spawn(move || fil.boucle(rx)) {
             partage.dire(Pilotage::Erreur, &format!("Pilote de la souris impossible à lancer : {e}"));
@@ -674,7 +781,7 @@ impl PiloteSouris {
     fn rendre(&self, jusqu_au_reveil: bool) {
         let (tx, fait) = channel();
         if self.ordres.send(Ordre::Rendre(jusqu_au_reveil, tx)).is_ok() {
-            let _ = fait.recv_timeout(Duration::from_secs(3));
+            let _ = fait.recv_timeout(Duration::from_secs(5));
         }
     }
 }
@@ -744,12 +851,14 @@ mod tests {
         pid: u16,
         souris_eveillee: bool,
         debranchee: bool,
+        /// Ne répond pas au réglage de la vitesse, mais à tout le reste.
+        sourde_aux_reglages: bool,
         recu: Vec<Vec<u8>>,
     }
 
     impl FausseCle {
         fn nouvelle(pid: u16) -> FausseCle {
-            FausseCle { pid, souris_eveillee: true, debranchee: false, recu: Vec::new() }
+            FausseCle { pid, souris_eveillee: true, debranchee: false, sourde_aux_reglages: false, recu: Vec::new() }
         }
         /// Les commandes reçues : cible, base, puis les octets utiles.
         fn lu(&mut self) -> Vec<Vec<u8>> {
@@ -764,7 +873,7 @@ mod tests {
             }
             let o = t.octets();
             self.recu.push([&[o[1], o[3]], &o[4..]].concat());
-            if o[3] == 1 && o[1] != 0 && !self.souris_eveillee {
+            if o[3] == 1 && o[1] != 0 && (!self.souris_eveillee || (self.sourde_aux_reglages && o.get(4..6) == Some(&[1, 0x20][..]))) {
                 return Err(Panne::Muet);
             }
             let mut r = vec![0u8; 64];
@@ -899,18 +1008,93 @@ mod tests {
         assert_eq!(c.lien.lu(), vec![[1, 1, 0x12]; 3]);
         c.lien.souris_eveillee = true;
         c.tour(&voulu(), ROUGE, &mut m, t + Duration::from_secs(6)).unwrap();
-        assert!(c.eveillee && c.lien.lu().len() == 11);
+        assert!(!c.eveillee && c.lien.lu() == [[1, 1, 0x12]], "elle répond : dix secondes de calme d'abord");
+        c.tour(&voulu(), ROUGE, &mut m, t + Duration::from_secs(9)).unwrap();
+        assert!(!c.lien.lu().iter().any(|t| t[0] == 1));
+        c.tour(&voulu(), ROUGE, &mut m, t + Duration::from_secs(16)).unwrap();
+        assert!(c.eveillee && c.lien.lu().iter().filter(|t| t[0] == 1).count() == 11);
         // Elle s'endort : deux silences suffisent, puis tout repart au réveil.
         c.lien.souris_eveillee = false;
-        c.tour(&voulu(), ROUGE, &mut m, t + Duration::from_secs(10)).unwrap();
+        c.tour(&voulu(), ROUGE, &mut m, t + Duration::from_secs(30)).unwrap();
         assert!(!c.eveillee && c.applique.is_none());
         c.lien.souris_eveillee = true;
         c.lien.lu();
-        c.presence(true, t + Duration::from_secs(11));
-        c.tour(&voulu(), ROUGE, &mut m, t + Duration::from_secs(11)).unwrap();
-        assert_eq!(c.lien.lu().len(), 11);
-        c.tour(&voulu(), ROUGE, &mut m, t + Duration::from_secs(21)).unwrap();
-        assert!(c.lien.lu().iter().any(|t| *t == [1, 1, 1, 3, 0, 2]), "tout est redit dix secondes après");
+        c.presence(false, t + Duration::from_secs(31));
+        c.presence(true, t + Duration::from_secs(32));
+        c.tour(&voulu(), ROUGE, &mut m, t + Duration::from_secs(42)).unwrap();
+        assert_eq!(c.lien.lu().iter().filter(|t| t[0] == 1).count(), 11);
+    }
+
+    /// Blocage du 28/12/2026 : la souris rallumée recevait tout de suite le mode logiciel.
+    #[test]
+    fn rallumee_ou_eteinte_la_souris_ne_recoit_rien() {
+        let t = Instant::now();
+        let s = Duration::from_secs;
+        let mut m = Memoire::default();
+        let mut c = Conversation::nouvelle(FausseCle::nouvelle(PID_NIGHTSWORD), 1, t);
+        c.tour(&voulu(), ROUGE, &mut m, t).unwrap();
+        c.lien.lu();
+        let mut vers_souris = |c: &mut Conversation<FausseCle>, de: u64, a: u64| {
+            for ms in (de * 1000..a * 1000).step_by(50) {
+                // Une ambiance animée, comme chez Luc.
+                c.tour(&voulu(), [Rgb((ms / 50 % 256) as u8, 0, 0); 3], &mut m, t + Duration::from_millis(ms)).unwrap();
+            }
+            c.lien.lu().iter().filter(|t| t[0] == 1).count()
+        };
+        c.presence(false, t + s(1));
+        assert_eq!(vers_souris(&mut c, 1, 60), 0, "éteinte : on ne l'appelle pas");
+        c.presence(true, t + s(60));
+        assert_eq!(vers_souris(&mut c, 60, 70), 0, "rallumée : dix secondes de calme");
+        assert!(vers_souris(&mut c, 70, 71) > 10 && c.eveillee);
+        // Éteinte puis rallumée sans que la clé ait dit qu'elle partait.
+        c.presence(true, t + s(80));
+        assert_eq!(vers_souris(&mut c, 80, 90), 0);
+    }
+
+    /// Une souris qui ne répond qu'à une partie des trames n'est pas inondée, puis est rendue.
+    #[test]
+    fn une_souris_qui_repond_mal_est_laissee_tranquille() {
+        let t = Instant::now();
+        let mut c = Conversation::nouvelle(FausseCle::nouvelle(PID_NIGHTSWORD), 1, t);
+        c.lien.sourde_aux_reglages = true;
+        let mut m = Memoire::default();
+        let mut fin = None;
+        for ms in (0..60_000).step_by(50) {
+            if let Err(e) = c.tour(&voulu(), [Rgb((ms / 50 % 256) as u8, 0, 0); 3], &mut m, t + Duration::from_millis(ms)) {
+                fin = Some((ms, e));
+                break;
+            }
+        }
+        let (ms, e) = fin.expect("on finit par arrêter");
+        assert_eq!(e, Panne::Muet);
+        let vitesses = c.lien.lu().iter().filter(|t| t.get(2..4) == Some(&[1, 0x20][..])).count();
+        assert_eq!(vitesses, SILENCES, "un essai toutes les deux secondes, pas vingt par seconde");
+        assert!(ms >= 14_000, "{ms}");
+    }
+
+    #[test]
+    fn la_cle_ne_change_pas_de_frequence_sans_la_souris() {
+        let t = Instant::now();
+        let mut m = Memoire { frequence: Some(4), veille: None };
+        let mut c = Conversation::nouvelle(FausseCle::nouvelle(PID_NIGHTSWORD), 1, t);
+        c.tour(&voulu(), ROUGE, &mut m, t).unwrap();
+        c.lien.lu();
+        c.lien.souris_eveillee = false;
+        let mut v = voulu();
+        v.souris.frequence = Some(7);
+        c.tour(&v, ROUGE, &mut m, t).unwrap();
+        assert!(c.lien.lu().iter().all(|t| t[0] == 1), "rien pour la clé");
+        assert_eq!(m.frequence, Some(4));
+    }
+
+    #[test]
+    fn rendre_insiste_et_dit_si_personne_ne_repond() {
+        let mut c = Conversation::nouvelle(FausseCle::nouvelle(PID_NIGHTSWORD), 1, Instant::now());
+        c.lien.souris_eveillee = false;
+        assert!(!c.rendre(Duration::ZERO));
+        assert_eq!(c.lien.lu(), [vec![1, 1, 1, 3, 0, 1], vec![1, 1, 1, 3, 0, 1], vec![1, 1, 1, 3, 0, 1], MATERIEL_CLE.to_vec()]);
+        c.lien.souris_eveillee = true;
+        assert!(c.rendre(Duration::ZERO));
     }
 
     #[test]

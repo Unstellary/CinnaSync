@@ -274,6 +274,11 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
       <div class="rangee"><div class="large">Me passer d'iCUE<small>CinnaSync parle lui-même à tes claviers K100, K70 et K65 récents et au casque VIRTUOSO MAX. Il les reconnaît en les branchant. Ferme d'abord iCUE. La RAM s'allume ensuite depuis sa page.</small><small id="inconnus" hidden></small></div><button class="inter" id="sans-icue" role="switch" aria-label="Me passer d'iCUE"></button></div>
     </section>
     <section>
+      <h3>Sécurité</h3>
+      <div class="rangee"><div class="large">Mode sans échec<small>CinnaSync n'envoie plus rien à la souris, au clavier, au casque ni au Stream Deck, et ne simule aucune touche. Il reste allumé jusqu'à ce que tu l'éteignes ici.</small></div><button class="inter" id="sans-echec" role="switch" aria-label="Mode sans échec"></button></div>
+      <div class="rangee"><div class="large">Arrêt d'urgence : Ctrl + Alt + Maj + F11<small>Même si la souris ne bouge plus. Tout est relâché, tes appareils retrouvent leurs réglages internes et CinnaSync se ferme. Il se rouvrira en mode sans échec.</small></div></div>
+    </section>
+    <section>
       <h3>Mises à jour</h3>
       <div class="rangee"><div class="large"><span id="version"></span><small id="maj-etat" role="status"></small></div><button class="bouton" id="maj-verifier">Vérifier</button><button class="bouton fort" id="maj-redemarrer" hidden>Redémarrer CinnaSync</button></div>
       <div id="maj-code">
@@ -670,10 +675,11 @@ function afficher(e) {
   document.documentElement.classList.toggle("clair", r.clair);
   for (const b of document.querySelectorAll("[data-clair]")) b.setAttribute("aria-pressed", b.dataset.clair === String(r.clair));
   $("sans-icue").setAttribute("aria-checked", r.sans_icue);
+  $("sans-echec").setAttribute("aria-checked", r.sans_echec);
   $("inconnus").hidden = !e.inconnus.length; $("inconnus").textContent = e.inconnus.length ? pasGere(e) : "";
   remplirMenu(e);
   if (page === "stream-deck") remplirDeck(e);
-  $("mode").textContent = e.demo ? "Démo : faux appareils" : "";
+  $("mode").textContent = r.sans_echec ? "Mode sans échec" : e.demo ? "Démo : faux appareils" : "";
   $("annuler").disabled = !e.peut_annuler;
   if (!glisse) $("luminosite").value = r.luminosite;
   $("lum-valeur").textContent = r.luminosite + " %";
@@ -1238,6 +1244,7 @@ $("lumieres").onclick = () => commander({ commande: "lumieres" });
 $("annuler").onclick = () => commander({ commande: "annuler" });
 $("source").onchange = (ev) => { commander({ commande: "source-icue", id: ev.target.value }); ev.target.blur(); };
 for (const b of document.querySelectorAll("[data-clair]")) b.onclick = () => commander({ commande: "theme", clair: b.dataset.clair === "true" });
+$("sans-echec").onclick = () => commander({ commande: "sans-echec", actif: !etat.reglages.sans_echec });
 $("sans-icue").onclick = () => commander({ commande: "sans-icue", actif: !etat.reglages.sans_icue });
 document.onkeydown = (ev) => {
   if (/^(INPUT|TEXTAREA)$/.test(ev.target.tagName) && !/range|color/.test(ev.target.type)) return;

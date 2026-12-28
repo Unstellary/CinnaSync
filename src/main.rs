@@ -6,6 +6,8 @@
 //! - `--redemarrer` : ferme l'instance en cours et prend sa place, après une mise à jour
 //! - `--ram`, `--ram-auto`, `--ram-poser`, `--ram-retirer` : lancés par l'appli elle-même avec les
 //!   droits administrateur, pour allumer la RAM et pour installer ou retirer sa tâche planifiée
+//! - `--sans-echec` : n'envoie rien à aucun appareil, jusqu'à ce qu'on l'éteigne dans les Réglages
+//! - `--gardien` : lancé par l'appli elle-même, pour rendre la main si elle est tuée
 //! - `--stop` : demande à CinnaSync de se fermer, et attend que ce soit fait
 //!
 //! L'appli règle les appareils d'iCUE à travers iCUE, sauf les ventilos et la pompe. Elle
@@ -20,12 +22,14 @@
 mod app;
 mod canal;
 mod config;
+mod gardien;
 mod icon;
 mod logging;
 mod maj;
 mod ram;
 mod serveur;
 mod tache;
+mod urgence;
 mod virtuel;
 mod veille;
 
@@ -38,6 +42,7 @@ fn main() {
     match args.first().map(String::as_str) {
         Some("--ram") => return ram::travailler(deuxieme, true),
         Some(tache::OPTION) => return ram::travailler(deuxieme, false),
+        Some(gardien::OPTION) => return gardien::veiller(deuxieme),
         Some(ram::POSER) => std::process::exit(ram::poser()),
         Some(ram::RETIRER) => std::process::exit(ram::retirer()),
         _ => {}
@@ -60,18 +65,38 @@ fn main() {
         return;
     };
 
-    logging::init(cfg!(debug_assertions));
+    logging::init(cfg!(debug_assertions), "cinnasync");
     log::info!("CinnaSync {} démarre", env!("CARGO_PKG_VERSION"));
     // Un plantage ne doit pas laisser la souris en mode logiciel, sans personne aux commandes.
     let habituel = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |p| {
+        cinnasync_core::touches::tout_relacher(false);
         cinnasync_core::pilote::rendre_en_urgence();
         cinnasync_core::natif::rendre_en_urgence();
         cinnasync_core::deck::rendre_en_urgence();
         log::error!("Plantage : {p}");
         habituel(p);
     }));
-    let demo = serveur::demarrer(config::charger(), flag("--demo"));
+    let mut reglages = config::charger();
+    if flag("--sans-echec") {
+        reglages.sans_echec = true;
+        config::enregistrer(&reglages);
+    }
+    if reglages.sans_echec {
+        log::info!("Mode sans échec : rien n'est envoyé aux appareils");
+    }
+    if !flag("--demo") {
+        // Le dernier CinnaSync a été tué et son gardien aussi : on répare d'abord.
+        if !reglages.sans_echec && !cinnasync_core::natif::icue_ouvert() {
+            for ligne in cinnasync_core::securite::rendre_ce_qui_reste(&gardien::note()) {
+                log::warn!("Resté en main la dernière fois, {ligne}");
+            }
+        }
+        cinnasync_core::securite::noter_dans(gardien::note());
+        gardien::lancer(reglages.sans_echec);
+    }
+    let demo = serveur::demarrer(reglages, flag("--demo"));
+    urgence::surveiller();
     ram::demarrer(demo);
     canal::demarrer();
     veille::surveiller();

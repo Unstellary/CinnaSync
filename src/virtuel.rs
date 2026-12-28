@@ -18,10 +18,16 @@ use windows_sys::Win32::Graphics::Gdi::{
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
+use std::time::{Duration, Instant};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 const A_JOUR: u32 = WM_APP + 1;
+/// Suit le bouton de la souris tant qu'il est enfoncé. Jamais de `SetCapture` : si la souris
+/// disparaissait à cet instant, la capture durerait jusqu'à la fermeture de l'appli.
+const SUIVI: usize = 1;
+/// Personne ne garde une touche du panneau plus longtemps : la souris a dû disparaître.
+const TENUE_MAX: Duration = Duration::from_secs(60);
 
 static VOULU: Mutex<Option<Panneau>> = Mutex::new(None);
 static FENETRE: AtomicIsize = AtomicIsize::new(0);
@@ -53,6 +59,7 @@ struct Etat {
     tenue: bool,
     /// On déplace le panneau : l'écart entre le curseur et son coin.
     tire: Option<(i32, i32)>,
+    depuis: Option<Instant>,
 }
 
 thread_local!(static ETAT: RefCell<Etat> = RefCell::default());
@@ -95,7 +102,7 @@ unsafe fn ecran(p: POINT) -> (RECT, f32) {
 unsafe fn mettre_a_jour(h: HWND) {
     let Some(p) = VOULU.lock().unwrap().clone() else {
         ETAT.with_borrow_mut(|e| (e.tenue, e.tire) = (false, None));
-        ReleaseCapture();
+        KillTimer(h, SUIVI);
         ShowWindow(h, SW_HIDE);
         return;
     };
@@ -151,10 +158,15 @@ fn demander(c: Commande) {
     }
 }
 
-/// Le bouton de la souris est relâché, ou Windows nous l'a repris.
-unsafe fn relacher() {
+/// Le bouton principal est-il encore enfoncé, où que soit le curseur ?
+unsafe fn enfonce() -> bool {
+    GetAsyncKeyState(if GetSystemMetrics(SM_SWAPBUTTON) != 0 { VK_RBUTTON } else { VK_LBUTTON } as i32) < 0
+}
+
+/// Le bouton de la souris est relâché.
+unsafe fn relacher(h: HWND) {
     let (tenue, tire, coin) = ETAT.with_borrow_mut(|e| (std::mem::take(&mut e.tenue), e.tire.take(), e.coin));
-    ReleaseCapture();
+    KillTimer(h, SUIVI);
     if tenue {
         demander(Commande::AppuyerDeckEcran { touche: 0, enfoncee: false });
     }
@@ -174,14 +186,19 @@ unsafe extern "system" fn recevoir(h: HWND, message: u32, w: WPARAM, l: LPARAM) 
                 let t = e.grille.and_then(|g| g.touche(x, y));
                 e.tenue = t.is_some();
                 e.tire = t.is_none().then_some((x, y));
+                e.depuis = Some(Instant::now());
                 t
             });
-            SetCapture(h);
+            SetTimer(h, SUIVI, 15, None);
             if let Some(t) = touche {
                 demander(Commande::AppuyerDeckEcran { touche: t as u8, enfoncee: true });
             }
         }
-        WM_MOUSEMOVE => {
+        WM_TIMER if w == SUIVI => {
+            if !enfonce() || ETAT.with_borrow(|e| e.depuis.is_none_or(|d| d.elapsed() > TENUE_MAX)) {
+                relacher(h);
+                return 0;
+            }
             let mut c = POINT { x: 0, y: 0 };
             GetCursorPos(&mut c);
             let coin = ETAT.with_borrow_mut(|e| e.tire.map(|(x, y)| { e.coin = (c.x - x, c.y - y); e.coin }));
@@ -189,7 +206,7 @@ unsafe extern "system" fn recevoir(h: HWND, message: u32, w: WPARAM, l: LPARAM) 
                 SetWindowPos(h, std::ptr::null_mut(), x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
             }
         }
-        WM_LBUTTONUP | WM_CAPTURECHANGED => relacher(),
+        WM_LBUTTONUP => relacher(h),
         // Pour le fermer sans le bouton de la souris.
         WM_RBUTTONUP => demander(Commande::BasculerDeckEcran { visible: Some(false) }),
         _ => return DefWindowProcW(h, message, w, l),

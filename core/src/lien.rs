@@ -4,6 +4,7 @@
 //! `permis` et les Stream Deck connus. Le hub ne passe jamais ici.
 
 use crate::hid::{self, Interface};
+use crate::securite;
 use crate::souris::Trame;
 use crate::streamdeck;
 use std::time::Instant;
@@ -34,6 +35,18 @@ pub enum Panne {
 pub trait Lien {
     /// La réponse est rendue sans numéro de rapport, comme dans OpenLinkHub.
     fn echanger(&mut self, t: &Trame) -> Result<Vec<u8>, Panne>;
+}
+
+/// Pour ce qui doit passer : jusqu'à trois essais si l'appareil se tait.
+pub fn insister(l: &mut (impl Lien + ?Sized), t: &Trame) -> Result<(), Panne> {
+    let mut r = Err(Panne::Muet);
+    for _ in 0..3 {
+        r = l.echanger(t).map(|_| ());
+        if r != Err(Panne::Muet) {
+            break;
+        }
+    }
+    r
 }
 
 pub struct Hid {
@@ -67,6 +80,18 @@ pub fn trouver_cle() -> Result<(Interface, Interface), String> {
 
 impl Hid {
     pub fn ouvrir(i: &Interface, ecrire: bool) -> Result<Hid, String> {
+        if ecrire && securite::sans_echec() {
+            return Err(securite::SANS_ECHEC.into());
+        }
+        Hid::acceder(i, ecrire)
+    }
+
+    /// Même en mode sans échec : pour remettre un appareil sur ses réglages internes, et rien d'autre.
+    pub fn ouvrir_pour_rendre(i: &Interface) -> Result<Hid, String> {
+        Hid::acceder(i, true)
+    }
+
+    fn acceder(i: &Interface, ecrire: bool) -> Result<Hid, String> {
         let r = i.rapports.as_ref().ok_or("interface illisible")?;
         let connu = (i.vid == hid::VID_CORSAIR && permis(i.pid)) || streamdeck::modele(i.vid, i.pid).is_some();
         if !connu {
