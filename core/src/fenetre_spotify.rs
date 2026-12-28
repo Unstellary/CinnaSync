@@ -6,7 +6,7 @@ use crate::musique::Faire;
 use windows_sys::core::BOOL;
 use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM};
 use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
-use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetClassNameW, GetWindowTextW, GetWindowThreadProcessId, PostMessageW, WM_APPCOMMAND};
+use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetClassNameW, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, PostMessageW, WM_APPCOMMAND};
 
 const SUIVANT: isize = 11;
 const PRECEDENT: isize = 12;
@@ -43,16 +43,27 @@ pub fn trouver() -> Option<Fenetre> {
 }
 
 fn de_spotify(h: HWND) -> bool {
+    programme(h) == "spotify.exe"
+}
+
+/// Le programme de la fenêtre de devant.
+pub fn devant() -> String {
+    programme(unsafe { GetForegroundWindow() })
+}
+
+/// Le nom du programme d'une fenêtre, en minuscules. Vide si Windows ne le dit pas.
+fn programme(h: HWND) -> String {
     let (mut pid, mut chemin, mut n) = (0, [0u16; 1024], 1024);
     unsafe {
         GetWindowThreadProcessId(h, &mut pid);
         let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if p.is_null() {
-            return false;
+            return String::new();
         }
         let bien = QueryFullProcessImageNameW(p, 0, chemin.as_mut_ptr(), &mut n) != 0;
         CloseHandle(p);
-        bien && String::from_utf16_lossy(&chemin[..n as usize]).to_ascii_lowercase().ends_with("\\spotify.exe")
+        let chemin = String::from_utf16_lossy(&chemin[..if bien { n as usize } else { 0 }]).to_ascii_lowercase();
+        chemin.rsplit('\\').next().unwrap_or_default().to_string()
     }
 }
 

@@ -282,12 +282,19 @@ fn discord(faire: Discord, v: &crate::discord::Vue, titre: &dyn Fn(&str) -> Stri
         Discord::Quitter => (format!(r#"<path d="M44 62Q44 44 72 44Q100 44 100 62V68L84 65V56Q72 53 60 56V65L44 68Z" fill="{BLANC}"/>"#), if v.vocal || !connecte { "Quitter" } else { "Pas en vocal" }, if v.vocal { ROUGE } else { ETEINT }),
         Discord::Ouvrir => (format!(r#"<path d="M52 38H92Q97 38 97 43V63Q97 68 92 68H74L61 79V68H52Q47 68 47 63V43Q47 38 52 38Z" fill="{BLANC}"/>"#), "Discord", BLEU),
     };
+    let pings = v.pings.filter(|n| *n > 0 && connecte && faire == Discord::Ouvrir);
+    let pastille = pings.map_or(String::new(), |n| {
+        let n = if n > 99 { "99+".into() } else { n.to_string() };
+        let l = 22 + 14 * n.len();
+        format!(r##"<rect x="{}" y="8" width="{l}" height="36" rx="18" fill="{ROUGE}" stroke="#0e0c14" stroke-width="4"/><text x="{}" y="34" font-family="Segoe UI" font-weight="700" font-size="24" text-anchor="middle" fill="{BLANC}">{n}</text>"##, 136 - l, 136 - l / 2)
+    });
+    let mot = if pings.is_some() && !v.dernier.is_empty() { v.dernier.split(" (#").next().unwrap_or_default() } else { mot };
     let (mot, fond) = match v.etape {
         _ if connecte || faire == Discord::Ouvrir => (mot, fond),
         Etape::Ferme => ("Discord fermé", ETEINT),
         _ => ("À connecter", ETEINT),
     };
-    cadre(&(format!(r#"<circle cx="72" cy="54" r="38" fill="{fond}"/>"#) + &dessin + &titre(mot)), false)
+    cadre(&(format!(r#"<circle cx="72" cy="54" r="38" fill="{fond}"/>"#) + &dessin + &pastille + &titre(mot)), false)
 }
 
 fn simple(t: &Touche, r: &Resume, numero: usize, deck: &ReglagesDeck, lieu: &Lieu) -> String {
@@ -622,7 +629,14 @@ mod tests {
         let ouvert = crate::discord::exemple();
         assert!(!vue(Discord::Micro, ouvert.clone()).contains("coupé"));
         assert!(vue(Discord::Micro, crate::discord::Vue { muet: true, ..ouvert.clone() }).contains("Micro coupé"));
-        assert!(vue(Discord::Micro, crate::discord::Vue { sourd: true, ..ouvert }).contains("Micro coupé"));
+        assert!(vue(Discord::Micro, crate::discord::Vue { sourd: true, ..ouvert.clone() }).contains("Micro coupé"));
+        // Les pings : combien, et de qui. Rien sur les autres touches, ni sans ping.
+        let pings = |n| crate::discord::Vue { pings: n, dernier: "Yuki (#général)".into(), ..ouvert.clone() };
+        assert!(vue(Discord::Ouvrir, pings(Some(3))).contains(">3<") && vue(Discord::Ouvrir, pings(Some(3))).contains(">Yuki<"));
+        assert!(vue(Discord::Ouvrir, pings(Some(120))).contains("99+"));
+        for v in [vue(Discord::Micro, pings(Some(3))), vue(Discord::Ouvrir, pings(Some(0))), vue(Discord::Ouvrir, pings(None))] {
+            assert!(!v.contains("Yuki"));
+        }
         // Sans connexion, elle ne fait pas croire que le micro est ouvert.
         assert!(vue(Discord::Micro, Default::default()).contains("À connecter"));
         assert!(!vue(Discord::Ouvrir, Default::default()).contains("À connecter"));

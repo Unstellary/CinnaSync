@@ -141,7 +141,10 @@ impl Boutons {
             Action::Deck { aller: Aller::Numero } => {}
             Action::Deck { aller } => s.commande(Commande::NaviguerStreamDeck { aller: *aller }),
             Action::Spotify { faire } => s.spotify(*faire),
-            Action::Discord { faire: Discord::Ouvrir } => self.ouvrir("discord://"),
+            Action::Discord { faire: Discord::Ouvrir } => {
+                self.ouvrir("discord://");
+                s.discord(Discord::Ouvrir, true);
+            }
             Action::Discord { faire } => s.discord(*faire, true),
             Action::DeckEcran => s.commande(Commande::BasculerDeckEcran { visible: None }),
             Action::Texte { texte } => self.lancer(vec![Etape::Texte { texte: texte.clone() }], None),
@@ -453,8 +456,10 @@ mod tests {
         assert_eq!(c.lu(), ["discord Parler false"]);
         b.changer(1 << 7);
         b.changer(0);
-        attendre(&c, |l| !l.is_empty());
-        assert_eq!(c.lu(), ["ouvrir discord://"]);
+        attendre(&c, |l| l.len() == 2);
+        let mut l = c.lu();
+        l.sort();
+        assert_eq!(l, ["discord Ouvrir true", "ouvrir discord://"]);
         assert_eq!(adresse("discord://"), "discord://");
     }
 

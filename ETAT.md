@@ -1,6 +1,6 @@
 # État de CinnaSync
 
-Mis à jour le 28/12/2026. Dernière version publiée : **0.16.4** (la souris se reconnecte toute seule au lancement, à essayer par Luc). À essayer par Luc sur son matériel : le correctif de la souris (0.13.1), les macros et les titres japonais (0.14.0), Discord (0.15.0).
+Mis à jour le 28/12/2026. Dernière version publiée : **0.17.0** (pings Discord, mise à jour plus solide ; 0.16.4 : la souris se reconnecte toute seule au lancement, à essayer par Luc). À essayer par Luc sur son matériel : le correctif de la souris (0.13.1), les macros et les titres japonais (0.14.0), Discord (0.15.0).
 
 ## Blocage du 28/12/2026 (0.13.1, publiée le 28/12/2026 à la demande de Luc)
 Chez Luc vers 1h10 : souris figée, Alt+Tab mort jusqu'à la fermeture de l'appli. Cause **probable, pas prouvée** (aucun journal du moment).
@@ -20,6 +20,7 @@ Curseur figé à 14h33, avec la 0.15.0. Cette fois le journal existe (`souris.1.
 - Journaux : lenteurs de la souris notées, battements du clavier et du casque retirés (le journal était plein en 6 h).
 - **Premier essai réel réussi** (0.16.0, 28/12, 15h34) : rendue après 5 min, curseur bougé 1 min 49 plus tard, reprise 10 s après, clics reçus, aucun envoi sans réponse. Reste à voir : une nuit entière.
 - Éclairci : la session de 14h35 s'arrête net à 14h38, sans « main rendue » ni « se ferme ». Luc a coupé CinnaSync par erreur, puis l'a relancé (pas de redémarrage du PC). Sans doute « Fin de tâche » (déduit du journal). Relu : dans ce cas le gardien rend la souris, sinon le lancement suivant ; rien à corriger.
+- **Pings Discord** (0.17.0, demande de Luc) : la touche « Discord et tes pings » montre combien et de qui (`NOTIFICATION_CREATE`, droit `rpc.notifications.read`) ; un appui ouvre Discord sur le message (`SELECT_TEXT_CHANNEL`). Discord ne dit pas quand un message est lu : le compteur repart à zéro quand il passe devant. Le texte du message n'est jamais gardé. Déjà connecté : cliquer une fois sur « Autoriser les pings ». Si Discord refuse ce droit, le reste marche comme avant. Essayé avec un faux Discord seulement, **pas encore avec le vrai**.
 - **Mise à jour 0.16.2 vers 0.16.4 ratée chez Luc** (28/12, « fichier introuvable », erreur 2) : l'exe déplacé ou supprimé pendant que l'appli tournait, ou le nouveau retiré par l'antivirus ; pas encore su. Corrigé pour la suite (`remplacer` dans `src/maj.rs`), mais une 0.16.2 doit être remplacée à la main.
 - **Spotify réglé en le relançant** (Luc, 28/12) : pochette et « suivant » étaient perdus, au clavier aussi. Spotify s'était donc détaché des commandes de lecture de Windows ; pourquoi, on ne sait pas. Dans cet état, la voie par la fenêtre donne le titre, mais « suivant » n'a pas marché avec le vrai Spotify. Si ça revient : lire `musique.log` avant de relancer. Idée proposée à Luc : l'appli dit « Relance Spotify » dans ce cas.
 - **0.16.2** : si Windows ne reconnaît pas Spotify (absent, ou sans nom de programme, panne signalée chez spytify), CinnaSync passe par sa fenêtre (`fenetre_spotify.rs`) : titre, artiste, pause, suivant, précédent ; ni pochette, ni aléatoire, ni répéter. Essayé contre `outils/faux-spotify`, pas contre le vrai.

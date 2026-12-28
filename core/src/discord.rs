@@ -22,7 +22,13 @@ use windows_sys::Win32::Storage::FileSystem::{CreateFileW, ReadFile, WriteFile, 
 use windows_sys::Win32::System::Threading::{CreateEventW, WaitForSingleObject, INFINITE};
 use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 
-const DROITS: [&str; 3] = ["rpc", "rpc.voice.read", "rpc.voice.write"];
+/// Le dernier sert aux pings. S'il est refusé, on se connecte sans lui.
+const DROITS: [&str; 4] = ["rpc", "rpc.voice.read", "rpc.voice.write", PINGS];
+const PINGS: &str = "rpc.notifications.read";
+const PAS_TESTEUR: &str = "Discord n'ouvre pas encore CinnaSync à tout le monde : demande à Luc d'ajouter ton pseudo Discord à la liste des testeurs (App Testers).";
+const SANS_PINGS: &str = "Discord ne laisse pas encore CinnaSync voir tes pings.";
+/// Pendant qu'il y a des pings : Discord est-il passé devant ?
+const REGARD: Duration = Duration::from_secs(1);
 /// À déclarer dans l'application Discord. Rien n'écoute à cette adresse : Discord veut juste la même.
 pub const RETOUR: &str = "http://127.0.0.1:8765/callback";
 const REPONSE: Duration = Duration::from_secs(10);
@@ -52,6 +58,7 @@ pub enum Faire {
     SeTaire,
     /// Quitte le salon vocal.
     Quitter,
+    /// Ouvre Discord, sur le dernier ping s'il y en a un.
     Ouvrir,
 }
 
@@ -76,6 +83,10 @@ pub struct Vue {
     pub muet: bool,
     pub sourd: bool,
     pub vocal: bool,
+    /// Depuis la dernière fois que Discord était devant. `None` : pas autorisé à les voir.
+    pub pings: Option<u32>,
+    /// Qui, et dans quel salon. Le message lui-même n'est jamais gardé.
+    pub dernier: String,
     /// Ce qui n'a pas marché.
     pub message: String,
 }
@@ -128,7 +139,7 @@ pub fn vue() -> Vue {
 
 /// Pour la démo.
 pub fn exemple() -> Vue {
-    Vue { etape: Etape::Connecte, nom: "Démo".into(), vocal: true, ..Default::default() }
+    Vue { etape: Etape::Connecte, nom: "Démo".into(), vocal: true, pings: Some(2), dernier: "Cinna (#général)".into(), ..Default::default() }
 }
 
 pub fn demarrer(portes: impl Portes) {
@@ -197,11 +208,18 @@ struct Fil<P: Portes> {
     rouvrir: bool,
     /// Le dernier réglage envoyé, tant que Discord n'y a pas répondu.
     en_vol: Option<(String, Instant)>,
+    /// À dire une fois connecté.
+    avis: String,
+    /// La demande de suivre les pings, et le salon du dernier.
+    suivi_pings: String,
+    salon: String,
+    /// Discord était-il déjà devant au dernier regard ?
+    devant: bool,
 }
 
 impl<P: Portes> Fil<P> {
     fn nouveau(portes: P, tx: Sender<Msg>, rx: Receiver<Msg>) -> Self {
-        Fil { portes, tx, rx, gardes: VecDeque::new(), lien: None, connexions: 0, demandes: 0, rouvrir: false, en_vol: None }
+        Fil { portes, tx, rx, gardes: VecDeque::new(), lien: None, connexions: 0, demandes: 0, rouvrir: false, en_vol: None, avis: String::new(), suivi_pings: String::new(), salon: String::new(), devant: false }
     }
 
     fn montrer(&self, f: impl FnOnce(&mut Vue)) {
@@ -226,8 +244,9 @@ impl<P: Portes> Fil<P> {
         let mut demande: Option<String> = None;
         let mut message = String::new();
         loop {
-            let essai = if let Some(appli) = demande.take() {
-                self.autoriser(&appli).map(|c| compte = Some(c))
+            let nouvelle = demande.take();
+            let essai = if let Some(appli) = &nouvelle {
+                self.autoriser(appli, compte.is_some()).map(|c| compte = Some(c))
             } else if let Some(c) = &mut compte {
                 self.reprendre(c)
             } else {
@@ -250,6 +269,11 @@ impl<P: Portes> Fil<P> {
                 Err(p) => {
                     self.lien = None;
                     match p {
+                        // Déjà connecté, il demandait seulement les pings : l'ancien accès vaut toujours.
+                        Panne::Refus(m) if nouvelle.is_some() && compte.is_some() => {
+                            self.avis = if m == PAS_TESTEUR { SANS_PINGS.into() } else { m };
+                            continue;
+                        }
                         Panne::Refus(m) => {
                             // L'ancien accès ne sert plus, mais on garde le numéro à remontrer.
                             if let Some(c) = compte.take() {
@@ -382,16 +406,26 @@ impl<P: Portes> Fil<P> {
         Ok(r["data"].take())
     }
 
-    fn autoriser(&mut self, appli: &str) -> Result<Compte, Panne> {
+    fn autoriser(&mut self, appli: &str, deja: bool) -> Result<Compte, Panne> {
         self.etape(Etape::Connexion, "");
+        self.avis.clear();
         // Gardé même si la suite rate : pas à recoller.
         if self.portes.compte().is_none_or(|c| c.appli != appli) {
             self.portes.garder(Some(&Compte { appli: appli.into(), ..Default::default() }));
         }
-        self.brancher(appli)?;
-        self.etape(Etape::Autorisation, "");
         let secret = au_hasard();
-        let r = self.demander("AUTHORIZE", json!({ "client_id": appli, "scopes": DROITS, "code_challenge": defi(&secret), "code_challenge_method": "S256" }), AUTORISATION)?;
+        let mut droits = &DROITS[..];
+        let r = loop {
+            self.brancher(appli)?;
+            self.etape(Etape::Autorisation, "");
+            match self.demander("AUTHORIZE", json!({ "client_id": appli, "scopes": droits, "code_challenge": defi(&secret), "code_challenge_method": "S256" }), AUTORISATION) {
+                Err(Panne::Refus(m)) if m == PAS_TESTEUR && !deja && droits.len() == DROITS.len() => {
+                    droits = &DROITS[..DROITS.len() - 1];
+                    self.avis = SANS_PINGS.into();
+                }
+                r => break r?,
+            }
+        };
         let code = r["code"].as_str().unwrap_or_default();
         self.etape(Etape::Connexion, "");
         let c = self.echanger(appli, &format!("grant_type=authorization_code&code={}&redirect_uri={}&code_verifier={secret}", en_adresse(code), en_adresse(RETOUR)))?;
@@ -454,12 +488,17 @@ impl<P: Portes> Fil<P> {
         let voix = self.demander("GET_VOICE_SETTINGS", json!({}), REPONSE)?;
         let salon = self.demander("GET_SELECTED_VOICE_CHANNEL", json!({}), REPONSE)?;
         (self.rouvrir, self.en_vol) = (false, None);
+        let pings = r["scopes"].as_array().is_some_and(|s| s.iter().any(|d| d == PINGS)).then_some(0);
+        let message = std::mem::take(&mut self.avis);
         self.montrer(|v| {
-            *v = Vue { etape: Etape::Connecte, nom, vocal: !salon.is_null(), ..Default::default() };
+            *v = Vue { etape: Etape::Connecte, nom, vocal: !salon.is_null(), pings, message, ..Default::default() };
             suivre(v, &voix);
         });
         for e in ["VOICE_SETTINGS_UPDATE", "VOICE_CHANNEL_SELECT"] {
             self.envoyer("SUBSCRIBE", Some(e), json!({}));
+        }
+        if pings.is_some() {
+            self.suivi_pings = self.envoyer("SUBSCRIBE", Some("NOTIFICATION_CREATE"), json!({}));
         }
         Ok(())
     }
@@ -468,7 +507,15 @@ impl<P: Portes> Fil<P> {
 
     fn servir(&mut self) -> Suite {
         loop {
-            match self.prendre(None) {
+            let des_pings = vue().pings.is_some_and(|n| n > 0);
+            match self.prendre(des_pings.then_some(REGARD)) {
+                Err(RecvTimeoutError::Timeout) => {
+                    // Discord ne dit pas quand un message est lu : le voir passer devant suffit.
+                    let avant = std::mem::replace(&mut self.devant, discord_devant());
+                    if self.devant && !avant {
+                        self.pings_vus();
+                    }
+                }
                 Ok(Msg::Faire(f, appuyer)) => self.faire(f, appuyer),
                 Ok(Msg::Recu(n, op, v)) if n == self.connexions => {
                     if op == FERMETURE {
@@ -515,6 +562,21 @@ impl<P: Portes> Fil<P> {
             }),
             (Some("GET_VOICE_SETTINGS"), None) | (Some("DISPATCH"), Some("VOICE_SETTINGS_UPDATE")) => self.montrer(|v| suivre(v, d)),
             (Some("DISPATCH"), Some("VOICE_CHANNEL_SELECT")) => self.montrer(|v| v.vocal = !d["channel_id"].is_null()),
+            (Some("SUBSCRIBE"), Some("ERROR")) if v["nonce"] == self.suivi_pings.as_str() => self.montrer(|v| {
+                v.pings = None;
+                v.message = SANS_PINGS.into();
+            }),
+            (Some("DISPATCH"), Some("NOTIFICATION_CREATE")) => {
+                if vue().pings.is_none_or(|n| n == 0) {
+                    self.devant = discord_devant();
+                }
+                self.salon = d["channel_id"].as_str().unwrap_or_default().into();
+                let dernier = d["title"].as_str().unwrap_or_default().chars().filter(|c| !c.is_control()).take(60).collect();
+                self.montrer(|v| {
+                    v.pings = Some(v.pings.unwrap_or(0).saturating_add(1));
+                    v.dernier = dernier;
+                });
+            }
             _ => {}
         }
     }
@@ -538,8 +600,22 @@ impl<P: Portes> Fil<P> {
             (Faire::Quitter, true) => {
                 self.envoyer("SELECT_VOICE_CHANNEL", None, json!({ "channel_id": null }));
             }
+            (Faire::Ouvrir, true) if v.pings.is_some_and(|n| n > 0) => {
+                if !self.salon.is_empty() {
+                    self.envoyer("SELECT_TEXT_CHANNEL", None, json!({ "channel_id": self.salon }));
+                }
+                self.pings_vus();
+            }
             _ => {}
         }
+    }
+
+    fn pings_vus(&mut self) {
+        self.salon.clear();
+        self.montrer(|v| {
+            v.pings = v.pings.map(|_| 0);
+            v.dernier.clear();
+        });
     }
 
     fn regler(&mut self, args: Value) {
@@ -548,6 +624,11 @@ impl<P: Portes> Fil<P> {
         let nonce = self.envoyer("SET_VOICE_SETTINGS", None, args);
         self.en_vol = Some((nonce, Instant::now()));
     }
+}
+
+/// Discord, sa version PTB ou Canary.
+fn discord_devant() -> bool {
+    crate::fenetre_spotify::devant().starts_with("discord")
 }
 
 fn suivre(v: &mut Vue, d: &Value) {
@@ -562,7 +643,7 @@ fn mot(d: &Value) -> String {
 fn refus(d: &Value) -> String {
     let m = mot(d);
     if m.contains("invalid_scope") {
-        "Discord n'ouvre pas encore CinnaSync à tout le monde : demande à Luc d'ajouter ton pseudo Discord à la liste des testeurs (App Testers).".into()
+        PAS_TESTEUR.into()
     } else if m.contains("access_denied") {
         "Tu as refusé l'accès dans Discord.".into()
     } else {
@@ -767,12 +848,15 @@ mod tests {
             assert_eq!((op, v), (OUVERTURE, json!({ "v": 1, "client_id": APPLI })));
             self.evenement("READY", json!({ "v": 1 }));
         }
-        fn laisser_entrer(&mut self, jeton: &str) {
-            assert_eq!(self.repondre("AUTHENTICATE", json!({ "user": { "username": "luc", "global_name": "Luc" } }))["access_token"], jeton);
+        fn laisser_entrer(&mut self, jeton: &str, droits: &[&str]) {
+            assert_eq!(self.repondre("AUTHENTICATE", json!({ "user": { "username": "luc", "global_name": "Luc" }, "scopes": droits }))["access_token"], jeton);
             self.repondre("GET_VOICE_SETTINGS", json!({ "mute": false, "deaf": false, "input": { "volume": 100 } }));
             self.repondre("GET_SELECTED_VOICE_CHANNEL", Value::Null);
             assert_eq!(self.demande("SUBSCRIBE")["evt"], "VOICE_SETTINGS_UPDATE");
             assert_eq!(self.demande("SUBSCRIBE")["evt"], "VOICE_CHANNEL_SELECT");
+            if droits.contains(&PINGS) {
+                assert_eq!(self.demande("SUBSCRIBE")["evt"], "NOTIFICATION_CREATE");
+            }
         }
         fn reglage(&mut self) -> Value {
             let v = self.demande("SET_VOICE_SETTINGS");
@@ -838,9 +922,14 @@ mod tests {
         // Un compte qui n'est pas testeur.
         let n = nom.clone();
         let faux = std::thread::spawn(move || {
-            let mut d = Faux::attendre(&n);
-            d.accueillir();
-            d.refuser("AUTHORIZE", "OAuth2 Error: invalid_scope: The requested scope is invalid");
+            // D'abord avec les pings, puis sans.
+            for combien in [4, 3] {
+                let mut d = Faux::attendre(&n);
+                d.accueillir();
+                let v = d.demande("AUTHORIZE");
+                assert_eq!(v["args"]["scopes"].as_array().unwrap().len(), combien);
+                d.dire(TRAME, json!({ "cmd": "AUTHORIZE", "evt": "ERROR", "data": { "code": 5000, "message": "OAuth2 Error: invalid_scope: The requested scope is invalid" }, "nonce": v["nonce"] }));
+            }
         });
         std::thread::sleep(Duration::from_millis(150));
         ordre(Msg::Connecter(APPLI.into()));
@@ -856,7 +945,7 @@ mod tests {
             d.accueillir();
             let a = d.repondre("AUTHORIZE", json!({ "code": "le/code" }));
             assert_eq!((&a["scopes"], &a["code_challenge_method"]), (&json!(DROITS), &json!("S256")));
-            d.laisser_entrer("acces1");
+            d.laisser_entrer("acces1", &DROITS);
             d
         });
         std::thread::sleep(Duration::from_millis(150));
@@ -865,7 +954,7 @@ mod tests {
         ordre(Msg::Faire(Faire::Quitter, true));
         let mut d = faux.join().unwrap();
         let v = quand(|v| v.etape == Etape::Connecte);
-        assert!(v.nom == "Luc" && v.parle() && !v.vocal);
+        assert!(v.nom == "Luc" && v.parle() && !v.vocal && v.pings == Some(0));
         let c = p.corps.lock().unwrap()[0].clone();
         assert!(c.starts_with(&format!("client_id={APPLI}&grant_type=authorization_code&code=le%2Fcode&redirect_uri=http%3A")) && !c.contains("secret"), "{c}");
         assert_eq!(p.compte.lock().unwrap().as_ref().unwrap().acces, "acces1");
@@ -894,6 +983,14 @@ mod tests {
         assert_eq!(d.lire(), (PONG, json!({ "a": 1 })));
         ordre(Msg::Faire(Faire::Quitter, true));
         assert_eq!(d.demande("SELECT_VOICE_CHANNEL")["args"], json!({ "channel_id": null }));
+        // Deux pings, puis un appui : Discord s'ouvre sur le dernier et le compteur retombe.
+        d.evenement("NOTIFICATION_CREATE", json!({ "channel_id": "7", "title": "Cinna", "body": "secret" }));
+        d.evenement("NOTIFICATION_CREATE", json!({ "channel_id": "8", "title": "Yuki (#général)", "body": "secret" }));
+        let v = quand(|v| v.pings == Some(2));
+        assert!(v.dernier == "Yuki (#général)" && !format!("{v:?}").contains("secret"));
+        ordre(Msg::Faire(Faire::Ouvrir, true));
+        assert_eq!(d.demande("SELECT_TEXT_CHANNEL")["args"], json!({ "channel_id": "8" }));
+        quand(|v| v.pings == Some(0) && v.dernier.is_empty());
         // Un refus : la touche redemande la vérité.
         ordre(Msg::Faire(Faire::Micro, true));
         d.refuser("SET_VOICE_SETTINGS", "Voice settings locked");
@@ -910,12 +1007,29 @@ mod tests {
             drop(d);
             let mut d = Faux::attendre(&n);
             d.accueillir();
-            d.laisser_entrer("acces2");
+            d.laisser_entrer("acces2", &DROITS[..3]);
             d
         });
-        let _d = faux.join().unwrap();
-        quand(|v| v.etape == Etape::Connecte);
+        let d = faux.join().unwrap();
+        quand(|v| v.etape == Etape::Connecte && v.pings.is_none());
         assert!(p.corps.lock().unwrap()[1].ends_with("grant_type=refresh_token&refresh_token=suite"));
+
+        // Il demande les pings, Discord les refuse : l'ancien accès reste.
+        let n = nom.clone();
+        let faux = std::thread::spawn(move || {
+            drop(d);
+            let mut d = Faux::attendre(&n);
+            d.accueillir();
+            d.refuser("AUTHORIZE", "OAuth2 Error: invalid_scope: The requested scope is invalid");
+            drop(d);
+            let mut d = Faux::attendre(&n);
+            d.accueillir();
+            d.laisser_entrer("acces2", &DROITS[..3]);
+            d
+        });
+        ordre(Msg::Connecter(APPLI.into()));
+        let _d = faux.join().unwrap();
+        assert_eq!(quand(|v| v.etape == Etape::Connecte && !v.message.is_empty()).message, SANS_PINGS);
 
         ordre(Msg::Oublier);
         quand(|v| *v == Vue::default());
