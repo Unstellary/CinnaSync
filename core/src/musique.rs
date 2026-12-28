@@ -6,6 +6,8 @@
 
 use crate::dessin::miniature;
 use serde::{Deserialize, Serialize};
+use std::io::Write;
+use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -20,6 +22,31 @@ const REGARD: Duration = Duration::from_millis(600);
 /// La pochette arrive souvent après le titre : on la relit pendant ce temps.
 const POCHETTE_EN_RETARD: Duration = Duration::from_secs(4);
 const POCHETTE_MAX: u64 = 8 * 1024 * 1024;
+/// Au-delà, Windows ne répondra pas : on redemandera au prochain regard.
+const PATIENCE: Duration = Duration::from_secs(3);
+const LIGNES_JOURNAL: usize = 2000;
+
+/// Attend une réponse de Windows, mais jamais pour toujours : `join()` bloquerait le fil, et les
+/// touches Spotify avec lui.
+macro_rules! attendre {
+    ($demande:expr) => {{
+        let d = $demande;
+        let fin = Instant::now() + PATIENCE;
+        while d.Status()?.0 == 0 {
+            if Instant::now() >= fin {
+                let _ = d.Cancel();
+                return Err(trop_long());
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        d.GetResults()
+    }};
+}
+
+fn trop_long() -> windows::core::Error {
+    // ERROR_TIMEOUT
+    windows::core::Error::from_hresult(windows::core::HRESULT(0x8007_05B4_u32 as i32))
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -55,6 +82,40 @@ enum Ordre {
 
 static MORCEAU: Mutex<Option<Arc<Morceau>>> = Mutex::new(None);
 static ORDRES: Mutex<Option<(bool, Sender<Ordre>)>> = Mutex::new(None);
+static JOURNAL: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// Où noter ce que Windows répond, sans jamais le titre ni l'artiste.
+pub fn journal(chemin: PathBuf) {
+    crate::journaux::tourner(&chemin);
+    *JOURNAL.lock().unwrap() = Some(chemin);
+}
+
+/// Une ligne seulement quand la réponse change.
+#[derive(Default)]
+struct Carnet {
+    derniere: String,
+    lignes: usize,
+}
+
+impl Carnet {
+    fn noter(&mut self, ligne: String) {
+        if ligne == self.derniere || self.lignes >= LIGNES_JOURNAL {
+            return;
+        }
+        if let Some(mut f) = JOURNAL.lock().unwrap().as_ref().and_then(|c| std::fs::OpenOptions::new().create(true).append(true).open(c).ok()) {
+            let _ = writeln!(f, "{} {ligne}", crate::journaux::heure());
+        }
+        self.lignes += 1;
+        self.derniere = ligne;
+    }
+}
+
+/// Les programmes qui montrent de la musique à Windows.
+fn programmes() -> windows::core::Result<String> {
+    let toutes = attendre!(Sessions::RequestAsync()?)?.GetSessions()?;
+    let noms: Vec<String> = toutes.into_iter().map(|s| s.SourceAppUserModelId().map_or_else(|e| e.to_string(), |n| n.to_string())).collect();
+    Ok(if noms.is_empty() { "aucun".into() } else { noms.join(", ") })
+}
 
 pub fn en_cours() -> Option<Arc<Morceau>> {
     MORCEAU.lock().unwrap().clone()
@@ -94,6 +155,7 @@ struct Connu {
 
 fn boucle(rx: Receiver<Ordre>) {
     let (mut voulu, mut connu) = (false, None);
+    let mut carnet = Carnet::default();
     let mut attente = REGARD;
     loop {
         let ordre = if voulu { rx.recv_timeout(attente) } else { rx.recv().map_err(|_| RecvTimeoutError::Disconnected) };
@@ -101,7 +163,9 @@ fn boucle(rx: Receiver<Ordre>) {
         match ordre {
             Ok(Ordre::Vouloir(oui)) => voulu = oui,
             Ok(Ordre::Faire(f)) => {
-                if agir(f).is_err() {
+                let r = agir(f);
+                carnet.noter(format!("> {f:?} : {}", r.as_ref().map_or_else(|e| e.to_string(), |_| "fait".into())));
+                if r.is_err() {
                     // Spotify est fermé : le bouton de lecture l'ouvre.
                     if matches!(f, Faire::EnCours | Faire::LecturePause | Faire::Ouvrir) {
                         crate::actions::ouvrir("spotify:");
@@ -114,7 +178,16 @@ fn boucle(rx: Receiver<Ordre>) {
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }
-        let m = if voulu { lire(&mut connu).ok().map(Arc::new) } else { None };
+        let m = if voulu {
+            let r = lire(&mut connu);
+            carnet.noter(match &r {
+                Ok(m) => format!("{} : {}", if m.spotify { "Spotify" } else { "un autre programme" }, if m.joue { "joue" } else { "en pause" }),
+                Err(e) => format!("rien de lisible ({:08x}), programmes : {}", e.code().0, programmes().unwrap_or_else(|e| e.to_string())),
+            });
+            r.ok().map(Arc::new)
+        } else {
+            None
+        };
         *MORCEAU.lock().unwrap() = m;
     }
 }
@@ -125,7 +198,7 @@ fn est_spotify(s: &Session) -> bool {
 
 /// Celle de Spotify, sinon celle que Windows met en avant.
 fn session(spotify_seulement: bool) -> windows::core::Result<Session> {
-    let toutes = Sessions::RequestAsync()?.join()?;
+    let toutes = attendre!(Sessions::RequestAsync()?)?;
     match toutes.GetSessions()?.into_iter().find(est_spotify) {
         Some(s) => Ok(s),
         None if spotify_seulement => Err(windows::core::Error::empty()),
@@ -142,7 +215,7 @@ fn agir(f: Faire) -> windows::core::Result<()> {
 
 fn agir_sur(s: &Session, f: Faire) -> windows::core::Result<()> {
     let etat = || s.GetPlaybackInfo();
-    match f {
+    let demande = match f {
         Faire::EnCours | Faire::LecturePause => s.TryTogglePlayPauseAsync()?,
         Faire::Suivant => s.TrySkipNextAsync()?,
         Faire::Precedent => s.TrySkipPreviousAsync()?,
@@ -152,15 +225,20 @@ fn agir_sur(s: &Session, f: Faire) -> windows::core::Result<()> {
             s.TryChangeAutoRepeatModeAsync(if coupe { Repetition::List } else { Repetition::None })?
         }
         Faire::Ouvrir => return Ok(()),
-    }
-    .join()?;
+    };
+    attendre!(demande)?;
     Ok(())
 }
 
 fn lire(connu: &mut Option<Connu>) -> windows::core::Result<Morceau> {
     let s = session(false)?;
-    let (infos, etat) = (s.TryGetMediaPropertiesAsync()?.join()?, s.GetPlaybackInfo()?);
-    let (titre, artiste) = (infos.Title()?.to_string(), infos.Artist()?.to_string());
+    let (infos, etat) = (attendre!(s.TryGetMediaPropertiesAsync()?)?, s.GetPlaybackInfo()?);
+    let (mut titre, artiste) = (infos.Title()?.to_string(), infos.Artist()?.to_string());
+    let spotify = est_spotify(&s);
+    if titre.is_empty() && spotify {
+        // Spotify est là, mais n'a pas encore donné son titre.
+        titre = "Spotify".into();
+    }
     if titre.is_empty() {
         return Err(windows::core::Error::empty());
     }
@@ -179,19 +257,19 @@ fn lire(connu: &mut Option<Connu>) -> windows::core::Result<Morceau> {
         joue: etat.PlaybackStatus()? == Lecture::Playing,
         aleatoire: etat.IsShuffleActive().and_then(|v| v.Value()).unwrap_or(false),
         repete: etat.AutoRepeatMode().and_then(|v| v.Value()).is_ok_and(|m| m != Repetition::None),
-        spotify: est_spotify(&s),
+        spotify,
         pochette: c.pochette.clone(),
     })
 }
 
 fn octets(image: &IRandomAccessStreamReference) -> windows::core::Result<Vec<u8>> {
-    let f = image.OpenReadAsync()?.join()?;
+    let f = attendre!(image.OpenReadAsync()?)?;
     let n = f.Size()?;
     if n == 0 || n > POCHETTE_MAX {
         return Err(windows::core::Error::empty());
     }
     let lecteur = DataReader::CreateDataReader(&f)?;
-    let lus = lecteur.LoadAsync(n as u32)?.join()?;
+    let lus = attendre!(lecteur.LoadAsync(n as u32)?)?;
     let mut v = vec![0; lus as usize];
     lecteur.ReadBytes(&mut v)?;
     Ok(v)
@@ -237,7 +315,7 @@ mod tests {
         vouloir(true);
         std::thread::sleep(Duration::from_millis(900));
         let _ = en_cours();
-        assert!(Sessions::RequestAsync().is_ok());
+        println!("programmes : {}", programmes().unwrap());
         vouloir(false);
         std::thread::sleep(Duration::from_millis(900));
         assert!(en_cours().is_none());

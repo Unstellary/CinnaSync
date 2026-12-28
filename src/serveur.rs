@@ -46,6 +46,7 @@ pub fn demarrer(reglages: Reglages, demo: bool) -> bool {
                     }
                 }
             });
+            cinnasync_core::musique::journal(config::path("musique.log"));
             Coeur::direct(reglages, d, tx, config::path("souris.log"))
         }
         None => Coeur::demo(reglages),

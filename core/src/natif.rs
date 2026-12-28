@@ -294,6 +294,10 @@ struct Suivie<'a> {
 impl Lien for Suivie<'_> {
     fn echanger(&mut self, t: &Trame) -> Result<Vec<u8>, Panne> {
         let r = self.lien.echanger(t);
+        // Battements et batterie reviennent sans cesse, et remplissaient le journal en quelques heures.
+        if r.is_ok() && matches!(t.octets().get(2..), Some([0x12, ..] | [0x02, 0x0f, ..])) {
+            return r;
+        }
         let reponse = r.as_ref().map_or_else(|e| format!("{e:?}"), |r| hexa(r));
         self.journal.ecrire(self.qui, &format!("> {}\n                < {reponse}", hexa(t.octets())));
         r

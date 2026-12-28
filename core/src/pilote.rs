@@ -24,10 +24,15 @@ use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use windows_sys::Win32::Foundation::POINT;
+use windows_sys::Win32::System::SystemInformation::GetTickCount;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
+use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
 const BATTEMENT: Duration = Duration::from_secs(10);
-/// 20 écritures de couleur par seconde au plus.
-const RYTHME: Duration = Duration::from_millis(50);
+/// 5 écritures de couleur par seconde au plus : elles passent par la même liaison sans fil que les
+/// mouvements et les clics.
+const RYTHME: Duration = Duration::from_millis(200);
 /// Entre deux appels à une souris endormie.
 const APPEL: Duration = Duration::from_secs(2);
 const NOUVEL_ESSAI: Duration = Duration::from_secs(4);
@@ -41,12 +46,21 @@ const REPRISE: Duration = Duration::from_secs(2);
 /// Trop de silences en une minute : quelque chose ne va pas, on rend la main et on n'insiste pas.
 const SILENCES: usize = 8;
 const UNE_MINUTE: Duration = Duration::from_secs(60);
+/// Personne au clavier ni à la souris depuis ce temps : on rend la main. Le 28/12/2026, les couleurs
+/// ont tenu la souris éveillée trois heures, puis elle a perdu sa clé, restée en mode logiciel.
+const ABANDON: Duration = Duration::from_secs(5 * 60);
+/// La souris ne répond plus depuis ce temps : la clé aussi retrouve ses réglages.
+const ABSENCE: Duration = Duration::from_secs(5);
+/// Au repos, on regarde le curseur à ce rythme. Rien n'est envoyé.
+const REGARD: Duration = Duration::from_millis(500);
 /// La clé redémarre après un changement de fréquence.
 const REDEMARRAGE: Duration = Duration::from_secs(3);
 /// Pause d'OpenLinkHub entre la souris et la clé quand il rend la main.
 const PAUSE_FIN: Duration = Duration::from_millis(500);
 const ESSAIS_LISTE: u8 = 3;
 const LIGNES_JOURNAL: usize = 20_000;
+/// D'habitude, la souris répond en 5 à 40 ms.
+const LENTEUR: Duration = Duration::from_millis(100);
 
 type Image = [Rgb; NB_LED];
 
@@ -162,6 +176,8 @@ struct Conversation<L: Lien> {
     appels: u8,
     /// Elle s'est tue : quand elle répond à nouveau, elle vient peut-être de se rallumer.
     muette: bool,
+    /// Partie ou sans réponse, depuis quand.
+    absente: Option<Instant>,
     prochain_reglage: Instant,
     prochaine_couleur: Instant,
     /// Les silences de la dernière minute.
@@ -184,6 +200,7 @@ impl<L: Lien> Conversation<L> {
             prochain_appel: Some(t),
             appels: 0,
             muette: false,
+            absente: None,
             prochain_reglage: t,
             prochaine_couleur: t,
             silences: Vec::new(),
@@ -224,14 +241,19 @@ impl<L: Lien> Conversation<L> {
         self.muets = 0;
         self.appels = 0;
         self.muette = true;
+        self.absente.get_or_insert(self.maintenant);
         self.prochain_appel = Some(self.maintenant + APPEL);
     }
 
     fn presence(&mut self, la: bool, t: Instant) {
         // Même si elle semblait là : elle a pu s'éteindre et se rallumer entre-temps.
+        self.maintenant = t;
         self.endormir();
         self.muette = false;
         self.prochain_appel = la.then(|| t + REVEIL);
+        if la {
+            self.absente = None;
+        }
     }
 
     /// Tout ce qui est à faire maintenant.
@@ -258,13 +280,14 @@ impl<L: Lien> Conversation<L> {
             match self.lien.echanger(&souris::battement(self.cible)) {
                 // La clé n'a rien annoncé, mais elle revient de loin : dix secondes de calme aussi.
                 Ok(_) if self.muette => {
-                    (self.muette, self.appels) = (false, 0);
+                    (self.muette, self.appels, self.absente) = (false, 0, None);
                     self.prochain_appel = Some(t + REVEIL);
                     return attendre(self);
                 }
                 Ok(_) => self.saluer()?,
                 Err(Panne::Muet) => {
                     self.muette = true;
+                    self.absente.get_or_insert(t);
                     return attendre(self);
                 }
                 Err(e) => return Err(e),
@@ -297,6 +320,7 @@ impl<L: Lien> Conversation<L> {
     fn saluer(&mut self) -> Result<(), Panne> {
         self.eveillee = true;
         self.muets = 0;
+        self.absente = None;
         let c = self.cible;
         let trames = [Ok(souris::identification(c, rand::random())), Ok(souris::demander_firmware(c)), Ok(souris::mode_logiciel(c)), souris::demander_batterie(c), souris::ouvrir_led(c)];
         for (i, t) in trames.into_iter().enumerate() {
@@ -410,9 +434,9 @@ impl<L: Lien> Lien for Suivi<L> {
     fn echanger(&mut self, t: &Trame) -> Result<Vec<u8>, Panne> {
         let debut = Instant::now();
         let r = self.lien.echanger(t);
-        // Couleurs, battements et batterie reviennent sans cesse : seulement leurs erreurs.
+        // Couleurs, battements et batterie reviennent sans cesse : seulement les erreurs et les lenteurs.
         let courante = matches!(t.octets().get(4..), Some([0x06, 0x00, ..] | [0x12, ..] | [0x02, 0xe1 | 0x0f, ..]));
-        if r.is_err() || !courante {
+        if r.is_err() || !courante || debut.elapsed() >= LENTEUR {
             let hexa = |o: &[u8]| {
                 let fin = o.iter().rposition(|x| *x != 0).map_or(0, |i| i + 1);
                 o[..fin].iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ")
@@ -421,6 +445,33 @@ impl<L: Lien> Lien for Suivi<L> {
             self.journal.lock().unwrap().ecrire(&format!("> {}  < {reponse}  ({} ms)", hexa(&t.octets()[1..]), debut.elapsed().as_millis()));
         }
         r
+    }
+}
+
+// ------------------------------------------------------------------ repos
+
+/// Où est le curseur. `None` sur l'écran de verrouillage.
+fn curseur() -> Option<(i32, i32)> {
+    let mut p = POINT { x: 0, y: 0 };
+    (unsafe { GetCursorPos(&mut p) } != 0).then_some((p.x, p.y))
+}
+
+/// Depuis quand personne n'a touché au clavier ni à une souris. Windows le dit à qui le demande :
+/// ce n'est pas un hook.
+fn inactif() -> Duration {
+    let mut i = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    if unsafe { GetLastInputInfo(&mut i) } == 0 {
+        return Duration::ZERO;
+    }
+    Duration::from_millis(unsafe { GetTickCount() }.wrapping_sub(i.dwTime).into())
+}
+
+/// Pourquoi rendre la main maintenant, s'il le faut.
+fn repos(inactif: Duration, absente: Option<Instant>, t: Instant) -> Option<&'static str> {
+    if absente.is_some_and(|a| t.saturating_duration_since(a) >= ABSENCE) {
+        Some("! la souris a perdu sa clé : repos")
+    } else {
+        (inactif >= ABANDON).then_some("! personne depuis cinq minutes : repos")
     }
 }
 
@@ -502,8 +553,11 @@ struct Fil {
     prochain_essai: Option<Instant>,
     illisibles: u8,
     pc_endormi: bool,
-    /// Après une coupure ou la veille du PC : dix secondes de calme avant de parler à la souris.
+    /// Après une coupure ou un changement de fréquence : dix secondes de calme avant de parler à la
+    /// souris.
     calme: bool,
+    /// La main est rendue jusqu'à ce que le curseur quitte cet endroit : la souris marche, c'est sûr.
+    repos: Option<(i32, i32)>,
 }
 
 impl Fil {
@@ -537,6 +591,7 @@ impl Fil {
                 if souris.pilotee && !self.voulu.souris.pilotee {
                     self.prochain_essai = Some(Instant::now());
                     self.illisibles = 0;
+                    self.repos = None;
                 }
                 self.voulu.souris = *souris;
                 self.voulu.palier = palier;
@@ -554,8 +609,9 @@ impl Fil {
             Ordre::EcouteFinie => self.perdre("La clé USB de la souris a été débranchée.", NOUVEL_ESSAI),
             Ordre::Reveil => {
                 self.pc_endormi = false;
-                self.calme = true;
-                self.prochain_essai = self.prochain_essai.map(|_| Instant::now() + NOUVEL_ESSAI);
+                if self.voulu.souris.pilotee && self.prochain_essai.is_some() {
+                    self.repos = Some(curseur().unwrap_or_default());
+                }
             }
             Ordre::Rendre(..) => {}
         }
@@ -571,6 +627,22 @@ impl Fil {
                 self.partage.dire(Pilotage::Non, "Pas encore connectée à CinnaSync");
             }
             return None;
+        }
+        if let Some(ici) = self.repos {
+            if curseur().is_none_or(|c| c == ici) {
+                self.partage.dire(Pilotage::Attente, "Au repos : elle revient dix secondes après que tu l'as bougée");
+                return Some(Instant::now() + REGARD);
+            }
+            self.journal.lock().unwrap().ecrire("! le curseur bouge : reprise dans dix secondes");
+            self.repos = None;
+            self.prochain_essai = Some(Instant::now() + REVEIL);
+        }
+        let absente = self.ouverte.as_ref().map(|o| o.c.absente);
+        if let Some(pourquoi) = absente.and_then(|a| repos(inactif(), a, Instant::now())) {
+            self.journal.lock().unwrap().ecrire(pourquoi);
+            self.fermer(PAUSE_FIN);
+            self.repos = Some(curseur().unwrap_or_default());
+            return Some(Instant::now());
         }
         if self.ouverte.is_none() {
             let quand = self.prochain_essai?;
@@ -771,6 +843,7 @@ impl PiloteSouris {
             illisibles: 0,
             pc_endormi: false,
             calme: false,
+            repos: None,
         };
         if let Err(e) = std::thread::Builder::new().name("souris".into()).spawn(move || fil.boucle(rx)) {
             partage.dire(Pilotage::Erreur, &format!("Pilote de la souris impossible à lancer : {e}"));
@@ -967,7 +1040,7 @@ mod tests {
     }
 
     #[test]
-    fn couleurs_vingt_fois_par_seconde_au_plus() {
+    fn couleurs_cinq_fois_par_seconde_au_plus() {
         let t = Instant::now();
         let mut m = Memoire::default();
         let mut c = Conversation::nouvelle(FausseCle::nouvelle(PID_NIGHTSWORD), 1, t);
@@ -978,7 +1051,7 @@ mod tests {
             c.tour(&voulu(), image, &mut m, t + Duration::from_millis(ms)).unwrap();
         }
         let n = c.lien.lu().len();
-        assert!((19..=20).contains(&n), "{n} écritures");
+        assert!((4..=5).contains(&n), "{n} écritures");
     }
 
     #[test]
@@ -1045,10 +1118,72 @@ mod tests {
         assert_eq!(vers_souris(&mut c, 1, 60), 0, "éteinte : on ne l'appelle pas");
         c.presence(true, t + s(60));
         assert_eq!(vers_souris(&mut c, 60, 70), 0, "rallumée : dix secondes de calme");
-        assert!(vers_souris(&mut c, 70, 71) > 10 && c.eveillee);
+        assert!(vers_souris(&mut c, 70, 71) > 10 && c.eveillee && c.absente.is_none());
         // Éteinte puis rallumée sans que la clé ait dit qu'elle partait.
         c.presence(true, t + s(80));
         assert_eq!(vers_souris(&mut c, 80, 90), 0);
+    }
+
+    /// La nuit du 28/12/2026 : dernier clic à 5 h 13, liaison perdue à 8 h 06, retour à 14 h 33.
+    #[test]
+    fn personne_ou_liaison_perdue_la_main_est_rendue() {
+        let t = Instant::now();
+        let s = Duration::from_secs;
+        assert_eq!(repos(s(299), None, t), None);
+        assert!(repos(s(300), None, t).is_some());
+        assert_eq!(repos(s(0), Some(t), t + s(4)), None, "une coupure d'une seconde ne compte pas");
+        assert!(repos(s(0), Some(t), t + s(5)).is_some());
+
+        let mut m = Memoire::default();
+        let mut c = Conversation::nouvelle(FausseCle::nouvelle(PID_NIGHTSWORD), 1, t);
+        c.tour(&voulu(), ROUGE, &mut m, t).unwrap();
+        assert_eq!(c.absente, None);
+        // Deux couleurs sans réponse, puis la clé dit qu'elle est partie.
+        c.lien.souris_eveillee = false;
+        c.tour(&voulu(), [Rgb(1, 0, 0); 3], &mut m, t + s(20)).unwrap();
+        assert_eq!(c.absente, Some(t + s(20)));
+        c.presence(false, t + s(21));
+        assert_eq!(c.absente, Some(t + s(20)));
+        c.presence(true, t + s(22));
+        assert_eq!(c.absente, None);
+    }
+
+    /// Le vrai fil, sans clé : au repos il n'ouvre rien, et attend dix secondes après un mouvement.
+    #[test]
+    fn au_repos_rien_avant_que_le_curseur_bouge() {
+        let Some(ici) = curseur() else { return };
+        let (ordres, _rx) = channel();
+        let (commandes, _c) = channel();
+        let sortie = Windows { commandes, precision: Box::new(|_| {}) };
+        let mut f = Fil {
+            partage: Arc::new(Partage { vue: Mutex::new(Vue { pilotage: Pilotage::Ok, etat: String::new(), batterie: Some(75) }), image: Mutex::new([Rgb::NOIR; NB_LED]), a_peindre: AtomicBool::new(false), boutons_vus: AtomicU16::new(0) }),
+            ordres,
+            boutons: Arc::new(Mutex::new(Boutons::nouveaux(Arc::new(sortie), souris::NB_BOUTONS, true))),
+            journal: Arc::new(Mutex::new(Journal { chemin: PathBuf::new(), fichier: None, lignes: 0 })),
+            voulu: Voulu { souris: ReglagesSouris { pilotee: true, ..Default::default() }, palier: 1, precision: false },
+            memoire: Memoire::default(),
+            ouverte: None,
+            prochain_essai: Some(Instant::now()),
+            illisibles: 0,
+            pc_endormi: false,
+            calme: false,
+            repos: Some(ici),
+        };
+        f.avancer();
+        if curseur() != Some(ici) {
+            return; // quelqu'un se sert du PC pendant l'essai
+        }
+        assert!(f.repos.is_some() && f.ouverte.is_none());
+        {
+            let v = f.partage.vue.lock().unwrap();
+            assert_eq!((v.pilotage, v.batterie), (Pilotage::Attente, Some(75)));
+        }
+        f.repos = Some((ici.0 + 50, ici.1));
+        let quand = f.avancer().unwrap();
+        assert!(f.repos.is_none() && quand > Instant::now() + Duration::from_secs(9));
+        // Le PC se réveille : on attend aussi que la souris bouge.
+        f.recevoir(Ordre::Reveil);
+        assert!(f.repos.is_some());
     }
 
     /// Une souris qui ne répond qu'à une partie des trames n'est pas inondée, puis est rendue.
