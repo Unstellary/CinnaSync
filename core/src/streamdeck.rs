@@ -336,6 +336,15 @@ impl ReglagesDeck {
     }
 
     /// Ce que fait une touche à cet endroit. `None` : elle est vide.
+    /// Les sites ouverts par les touches, où qu'elles soient.
+    pub fn sites(&self) -> impl Iterator<Item = String> + '_ {
+        let toutes = self.pages.iter().chain(&self.dossiers).flat_map(|p| p.touches.values()).chain(self.epinglees.values());
+        toutes.filter_map(|t| match &t.action {
+            Action::Ouvrir { cible } => crate::sites::hote(cible),
+            _ => None,
+        })
+    }
+
     pub fn touche(&self, lieu: &Lieu, n: u8) -> Option<&Touche> {
         let dossier = lieu.chemin.last().and_then(|id| self.dossier(*id));
         if dossier.is_some() && n == 0 {

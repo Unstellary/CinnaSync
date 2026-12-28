@@ -89,8 +89,14 @@ pub fn commander(commande: Commande) -> Result<Etat, String> {
     if etat.reglages != avant {
         config::enregistrer(&etat.reglages);
         app::etat_change();
+        crate::sites::revoir();
     }
     Ok(etat)
+}
+
+/// Les sites des touches, chacun une fois.
+pub fn sites() -> std::collections::BTreeSet<String> {
+    COEUR.lock().unwrap().as_ref().map_or_else(Default::default, |c| c.reglages().stream_deck.sites().chain(c.reglages().deck_ecran.sites()).collect())
 }
 
 /// Le thème choisi.

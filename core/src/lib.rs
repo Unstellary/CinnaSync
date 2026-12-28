@@ -50,6 +50,7 @@ pub mod reglages_appareil;
 pub mod reglages_souris;
 pub mod rgb;
 pub mod securite;
+pub mod sites;
 pub mod souris;
 pub mod streamdeck;
 pub mod symboles;

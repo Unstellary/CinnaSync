@@ -902,6 +902,7 @@ const RAYONS = [
   ["Système", "systeme", [["Raccourci clavier", "clavier", "touches"], ["Ouvrir un programme", "fusee", "ouvrir"], ["Site web", "globe", "ouvrir"], ["Écrire un texte", "texte", "texte"]]],
   ["Macro", "etapes", [["Plusieurs actions à la suite", "etapes", "macro"]]],
 ];
+const hoteDe = (c) => c.trim().toLowerCase().replace(/^https?:\/\//, "").split(/[\/?#]/)[0];
 const estUnSite = (c) => /^https?:/i.test(c) || (!/[\\]|\.(exe|lnk|bat)$/i.test(c) && /^[\w-]+(\.[\w-]+)+(\/|$)/.test(c));
 let ouvrirSite = false;
 /** Cette action de la bibliothèque est-elle celle de la touche ? */
@@ -989,7 +990,7 @@ function editeur(a, i, envoyer, garder, souris) {
     case "deck-ecran": return [el("p", {}, "Ouvre le panneau de touches sous le curseur, ou le ferme. Il se règle dans la page Stream Deck.")];
     case "spotify": return [el("p", {}, a.faire === "en-cours" ? "Montre la pochette et le titre. Un appui met en pause ou relance. Si Spotify est fermé, il s'ouvre." : a.faire === "ouvrir" ? "Lance Spotify, ou le ramène devant." : "Commande seulement Spotify, même si une vidéo tourne à côté. Aucun compte à relier.")];
     case "clic": return [choix(CLICS, a.clic, (clic) => envoyer({ type: "clic", clic }), "Quel clic")];
-    case "ouvrir": return [texte("input", "cible", (a.cible ? estUnSite(a.cible) : ouvrirSite) ? "Exemple : youtube.com" : "Exemple : C:\\Jeux\\jeu.exe"), el("p", {}, (a.cible ? estUnSite(a.cible) : ouvrirSite) ? "Colle l'adresse du site." : "Colle le chemin du programme, du fichier ou du dossier.")];
+    case "ouvrir": return [texte("input", "cible", (a.cible ? estUnSite(a.cible) : ouvrirSite) ? "Exemple : youtube.com" : "Exemple : C:\\Jeux\\jeu.exe"), el("p", {}, (a.cible ? estUnSite(a.cible) : ouvrirSite) ? (a.cible && etat.sites_sans_icone.includes(hoteDe(a.cible)) ? "Ce site ne donne pas son icône à CinnaSync. Choisis une icône ou un emoji plus bas." : "Colle l'adresse du site. Son icône se met toute seule sur la touche.") : "Colle le chemin du programme, du fichier ou du dossier.")];
     case "texte": return [texte("textarea", "texte", "Le texte à écrire")];
     case "touches": {
       const b = el("button", { className: "capture" }, a.nom || "Clique ici, puis appuie sur ta touche");

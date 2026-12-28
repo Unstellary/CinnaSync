@@ -214,6 +214,8 @@ pub struct Etat {
     pub deck_ecran_visible: bool,
     /// Branchés, mais pas encore gérés.
     pub inconnus: Vec<String>,
+    /// Les sites qui n'ont pas donné leur icône.
+    pub sites_sans_icone: Vec<String>,
     /// Un problème à montrer, avec ce qu'il faut faire.
     pub message: Option<String>,
 }
@@ -731,6 +733,7 @@ impl Coeur {
             deck_ecran: self.virtuel.vue(),
             deck_ecran_visible: self.virtuel.visible(),
             inconnus: self.source.inconnus(),
+            sites_sans_icone: crate::sites::sans_icone(),
             message,
             reglages: self.reglages.clone(),
         }

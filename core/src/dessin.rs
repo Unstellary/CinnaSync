@@ -349,6 +349,10 @@ fn simple(t: &Touche, r: &Resume, numero: usize, deck: &ReglagesDeck, lieu: &Lie
             let mot = match clic { Clic::Gauche => "Clic gauche", Clic::Droit => "Clic droit", Clic::Milieu => "Clic molette", Clic::Avancer => "Suivante", Clic::Reculer => "Précédente", Clic::Double => "Double-clic" };
             cadre(&(plein("M54 26L54 84L68 71L78 92L89 87L79 66L98 65Z") + &titre(mot)), false)
         }
+        Action::Ouvrir { cible } if crate::sites::icone(cible).is_some() => {
+            let i = crate::sites::icone(cible).unwrap_or_default();
+            cadre(&(image(&i, 38, 20, 68, 14) + &titre(&nom_de_cible(cible))), false)
+        }
         Action::Ouvrir { cible } => cadre(&(trait_("M62 34H42V86H94V66M76 30H98V52M98 30L66 62", BLANC) + &titre(&nom_de_cible(cible))), false),
         Action::Texte { texte: t } => cadre(&(texte("Aa", 74, 48, BLANC) + &titre(t)), false),
         Action::Macro { .. } => cadre(&(plein("M34 32L66 58L34 84ZM70 32L102 58L70 84Z") + &titre("Macro")), false),
@@ -386,7 +390,7 @@ pub(crate) fn pochette(svg: &str) -> Option<String> {
     jpeg_en_ligne(&rendre(svg, 96)?)
 }
 
-fn rendre(svg: &str, cote: u32) -> Option<tiny_skia::Pixmap> {
+pub(crate) fn rendre(svg: &str, cote: u32) -> Option<tiny_skia::Pixmap> {
     let arbre = usvg::Tree::from_str(svg, &usvg::Options::default(), &usvg::Resolvers::default()).ok()?;
     let e = cote as f32 / arbre.size().width();
     let mut p = tiny_skia::Pixmap::new(cote, cote)?;

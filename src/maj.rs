@@ -10,6 +10,7 @@
 //! Windows pour le compte de l'utilisateur, et n'est envoyé qu'à `api.github.com`.
 
 use crate::config;
+use crate::reseau::{self, Exces, Panne, Reponse};
 use serde::{Deserialize, Serialize};
 use std::ffi::c_void;
 use std::fs;
@@ -17,8 +18,7 @@ use std::path::Path;
 use std::ptr::{null, null_mut};
 use std::sync::{Condvar, Mutex};
 use std::time::Duration;
-use windows_sys::Win32::Foundation::{GetLastError, LocalFree};
-use windows_sys::Win32::Networking::WinHttp::*;
+use windows_sys::Win32::Foundation::LocalFree;
 use windows_sys::Win32::Security::Cryptography::{
     BCryptHash, CryptProtectData, CryptUnprotectData, BCRYPT_SHA256_ALG_HANDLE, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
 };
@@ -295,75 +295,16 @@ fn ouvrir_page(url: &str) {
     unsafe { ShellExecuteW(null_mut(), wide("open").as_ptr(), wide(url).as_ptr(), null(), null(), 1) };
 }
 
-struct Reponse {
-    statut: u32,
-    redirection: Option<String>,
-    corps: Vec<u8>,
-}
-
-struct Poignee(*mut c_void);
-
-impl Poignee {
-    fn nouvelle(h: *mut c_void) -> Result<Poignee, String> {
-        if h.is_null() {
-            Err(hors_ligne())
-        } else {
-            Ok(Poignee(h))
-        }
-    }
-}
-
-impl Drop for Poignee {
-    fn drop(&mut self) {
-        unsafe { WinHttpCloseHandle(self.0) };
-    }
-}
-
-fn hors_ligne() -> String {
-    format!("GitHub est injoignable (erreur Windows {}). Nouvel essai plus tard.", unsafe { GetLastError() })
-}
-
-/// Un GET en HTTPS, certificat vérifié par Windows, sans suivre les redirections.
 fn demander(hote: &str, chemin: &str, accepte: &str, code: Option<&str>, max: usize) -> Result<Reponse, String> {
     let mut entetes = format!("Accept: {accepte}\r\nX-GitHub-Api-Version: 2022-11-28\r\n");
     if let Some(c) = code {
         debug_assert_eq!(hote, API);
         entetes += &format!("Authorization: Bearer {c}\r\n");
     }
-    let entetes = wide(&entetes);
-    let verifier = |ok: i32| if ok == 0 { Err(hors_ligne()) } else { Ok(()) };
-    unsafe {
-        let session = Poignee::nouvelle(WinHttpOpen(wide("CinnaSync").as_ptr(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, null(), null(), 0))?;
-        verifier(WinHttpSetTimeouts(session.0, 10_000, 10_000, 15_000, 30_000))?;
-        let connexion = Poignee::nouvelle(WinHttpConnect(session.0, wide(hote).as_ptr(), 443, 0))?;
-        let requete = Poignee::nouvelle(WinHttpOpenRequest(connexion.0, wide("GET").as_ptr(), wide(chemin).as_ptr(), null(), null(), null(), WINHTTP_FLAG_SECURE))?;
-        let sans = WINHTTP_DISABLE_REDIRECTS | WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_AUTHENTICATION;
-        verifier(WinHttpSetOption(requete.0, WINHTTP_OPTION_DISABLE_FEATURE, &sans as *const u32 as *const c_void, 4))?;
-        verifier(WinHttpSendRequest(requete.0, entetes.as_ptr(), u32::MAX, null(), 0, 0, 0))?;
-        verifier(WinHttpReceiveResponse(requete.0, null_mut()))?;
-
-        let (mut statut, mut taille) = (0u32, 4u32);
-        let quoi = WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER;
-        verifier(WinHttpQueryHeaders(requete.0, quoi, null(), &mut statut as *mut u32 as *mut c_void, &mut taille, null_mut()))?;
-        let mut lieu = vec![0u16; 8192];
-        let mut taille = (lieu.len() * 2) as u32;
-        let redirige = WinHttpQueryHeaders(requete.0, WINHTTP_QUERY_LOCATION, null(), lieu.as_mut_ptr().cast(), &mut taille, null_mut()) != 0;
-        let redirection = redirige.then(|| String::from_utf16_lossy(&lieu[..taille as usize / 2]));
-
-        let mut corps = Vec::new();
-        let mut bloc = vec![0u8; 64 * 1024];
-        loop {
-            let mut lus = 0;
-            verifier(WinHttpReadData(requete.0, bloc.as_mut_ptr().cast(), bloc.len() as u32, &mut lus))?;
-            if lus == 0 {
-                return Ok(Reponse { statut, redirection, corps });
-            }
-            corps.extend_from_slice(&bloc[..lus as usize]);
-            if corps.len() > max {
-                return Err("Réponse de GitHub trop longue.".into());
-            }
-        }
-    }
+    reseau::demander(hote, chemin, &entetes, max, Exces::Refuser).map_err(|e| match e {
+        Panne::Injoignable(n) => format!("GitHub est injoignable (erreur Windows {n}). Nouvel essai plus tard."),
+        Panne::TropLong => "Réponse de GitHub trop longue.".into(),
+    })
 }
 
 #[cfg(test)]

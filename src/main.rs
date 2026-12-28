@@ -27,7 +27,9 @@ mod icon;
 mod logging;
 mod maj;
 mod ram;
+mod reseau;
 mod serveur;
+mod sites;
 mod tache;
 mod urgence;
 mod virtuel;
@@ -101,6 +103,7 @@ fn main() {
     canal::demarrer();
     veille::surveiller();
     maj::demarrer();
+    sites::demarrer();
     let _ = ctrlc::set_handler(app::request_shutdown);
     app::run(instance, !flag("--background"));
 }

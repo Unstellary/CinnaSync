@@ -8,6 +8,7 @@ license = "GPL-3.0-or-later"
 [dependencies]
 base64 = "0.22.1"
 jpeg-encoder = "0.7.1"
+png = "0.18"
 rand = "0.8"
 resvg = { version = "0.51.0", default-features = false, features = ["fontdb", "memmap-fonts", "raster-images", "text"] }
 serde = { version = "1", features = ["derive"] }
