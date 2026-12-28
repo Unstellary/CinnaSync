@@ -133,14 +133,14 @@ impl Boutons {
             Action::Lumieres => s.commande(Commande::Lumieres { allumees: None }),
             Action::LuminositePlus => s.commande(Commande::LuminositeEcart { ecart: 10 }),
             Action::LuminositeMoins => s.commande(Commande::LuminositeEcart { ecart: -10 }),
-            // Lancer un programme peut prendre du temps : sur son propre fil.
-            Action::Ouvrir { cible } => {
-                let (s, cible) = (s.clone(), cible.clone());
-                let _ = std::thread::Builder::new().name("ouvrir".into()).spawn(move || s.ouvrir(&cible));
-            }
+            Action::Ouvrir { cible } => self.ouvrir(cible),
             Action::Deck { aller: Aller::Numero } => {}
             Action::Deck { aller } => s.commande(Commande::NaviguerStreamDeck { aller: *aller }),
             Action::Spotify { faire } => s.spotify(*faire),
+            Action::Discord { faire } => match faire.touche() {
+                Some(t) => s.touches(&[t.into()], true),
+                None => self.ouvrir("discord://"),
+            },
             Action::DeckEcran => s.commande(Commande::BasculerDeckEcran { visible: None }),
             Action::Texte { texte } => self.lancer(vec![Etape::Texte { texte: texte.clone() }], None),
             Action::Macro { etapes, repeter, .. } => {
@@ -149,6 +149,12 @@ impl Boutons {
                 self.lancer(etapes.clone(), repeter.then(|| self.tenus[i].clone()));
             }
         }
+    }
+
+    /// Lancer un programme peut prendre du temps : sur son propre fil.
+    fn ouvrir(&self, cible: &str) {
+        let (s, cible) = (self.sortie.clone(), cible.to_string());
+        let _ = std::thread::Builder::new().name("ouvrir".into()).spawn(move || s.ouvrir(&cible));
     }
 
     fn lancer(&self, etapes: Vec<Etape>, tenu: Option<Arc<AtomicBool>>) {
@@ -161,6 +167,11 @@ impl Boutons {
             Some(a) if a.bascule() => {}
             Some(Action::Touches { touches, .. }) => self.sortie.touches(&touches, false),
             Some(Action::Clic { clic, .. }) => self.sortie.clic(clic, false),
+            Some(Action::Discord { faire }) => {
+                if let Some(t) = faire.touche() {
+                    self.sortie.touches(&[t.into()], false);
+                }
+            }
             Some(Action::Precision) => self.sortie.precision(false),
             Some(Action::Macro { .. }) => self.tenus[i].store(false, Ordering::SeqCst),
             _ => {}
@@ -325,6 +336,7 @@ fn adresse(cible: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::reglages_souris::Discord;
     use crate::souris::NB_BOUTONS;
     use std::sync::Mutex;
     use std::time::Instant;
@@ -424,6 +436,26 @@ mod tests {
         assert_eq!(c.lu(), ["precision false", "-Milieu", "-ControlLeft+KeyV"]);
         b.tout_relacher();
         assert!(c.lu().is_empty());
+    }
+
+    #[test]
+    fn discord_par_ses_raccourcis() {
+        let (c, mut b) = boutons(|a| {
+            a[5] = Action::Discord { faire: Discord::Micro };
+            a[6] = Action::Discord { faire: Discord::Parler };
+            a[7] = Action::Discord { faire: Discord::Ouvrir };
+        });
+        b.changer(1 << 5);
+        b.changer(1 << 6);
+        assert_eq!(c.lu(), ["+F21", "-F21", "+F23"]);
+        // La souris disparaît pendant qu'on parle : le micro ne reste pas ouvert.
+        b.tout_relacher();
+        assert_eq!(c.lu(), ["-F23"]);
+        b.changer(1 << 7);
+        b.changer(0);
+        attendre(&c, |l| !l.is_empty());
+        assert_eq!(c.lu(), ["ouvrir discord://"]);
+        assert_eq!(adresse("discord://"), "discord://");
     }
 
     /// Blocage du 28/12/2026 : sans souris pour l'arrêter, une touche tenue doit se lâcher seule.

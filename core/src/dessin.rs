@@ -2,7 +2,7 @@
 //! La page montre le même SVG que l'appareil. Modèles repris de `streamdeck/src/images.ts`.
 
 use crate::commandes::Resume;
-use crate::reglages_souris::{Action, Aller, Clic, Media};
+use crate::reglages_souris::{Action, Aller, Clic, Discord, Media};
 use crate::musique::{Faire, Morceau};
 use crate::streamdeck::{Contenu, Lieu, Modele, ReglagesDeck, Rotation, Style, Touche};
 use resvg::{tiny_skia, usvg};
@@ -264,6 +264,20 @@ fn spotify(faire: Faire, m: Option<&Morceau>, titre: &dyn Fn(&str) -> String) ->
     )
 }
 
+/// Discord ne dit pas à CinnaSync si le micro est coupé : la touche ne prétend pas le savoir.
+fn discord(faire: Discord, titre: &dyn Fn(&str) -> String) -> String {
+    const BLEU: &str = "#5865f2";
+    let rond = format!(r#"<circle cx="72" cy="54" r="38" fill="{BLEU}"/>"#);
+    let (dessin, mot) = match faire {
+        Discord::Micro => (symbole("@Micro", 72.0, 54.0, 50.0, BLANC), "Micro"),
+        Discord::Casque => (symbole("@Casque", 72.0, 54.0, 50.0, BLANC), "Casque"),
+        Discord::Parler => (symbole("@Micro", 60.0, 54.0, 44.0, BLANC) + &format!(r#"<path d="M82 44Q89 54 82 64M91 37Q102 54 91 71" fill="none" stroke="{BLANC}" stroke-width="4" stroke-linecap="round"/>"#), "Parler"),
+        Discord::SeTaire => (symbole("@Micro coupé", 72.0, 54.0, 50.0, BLANC), "Se taire"),
+        Discord::Ouvrir => (format!(r#"<path d="M52 38H92Q97 38 97 43V63Q97 68 92 68H74L61 79V68H52Q47 68 47 63V43Q47 38 52 38Z" fill="{BLANC}"/>"#), "Discord"),
+    };
+    cadre(&(rond + &dessin + &titre(mot)), false)
+}
+
 fn simple(t: &Touche, r: &Resume, numero: usize, deck: &ReglagesDeck, lieu: &Lieu) -> String {
     let titre = |propose: &str| nom(if t.titre.is_empty() { propose } else { &t.titre }, 122);
     let vif = if r.allumees { "1" } else { "0.35" };
@@ -315,6 +329,7 @@ fn simple(t: &Touche, r: &Resume, numero: usize, deck: &ReglagesDeck, lieu: &Lie
         Action::Normal | Action::Rien if t.titre.is_empty() => cadre("", false),
         Action::Normal | Action::Rien => cadre(&nom(&t.titre, 80), false),
         Action::Ambiance { id } => ambiance(id, false),
+        Action::Discord { faire } => discord(*faire, &titre),
         Action::Spotify { faire } => spotify(*faire, r.musique.as_deref(), &titre),
         Action::DeckEcran => {
             let carres: String = (0..6).map(|i| format!(r#"<rect x="{}" y="{}" width="20" height="20" rx="5"/>"#, 34 + i % 3 * 28, 34 + i / 3 * 28)).collect();
@@ -611,7 +626,7 @@ mod tests {
             Action::LuminositePlus, Action::LuminositeMoins, Action::VitessePlus, Action::VitesseMoins, Action::VitesseSuivante, Action::Precision,
             Action::Media { media: Media::Muet }, Action::Clic { clic: Clic::Double, bascule: false }, Action::Ouvrir { cible: piege.into() }, Action::Texte { texte: piege.into() },
             Action::Touches { touches: vec![], nom: "Ctrl + Maj + <".into(), bascule: false }, Action::Macro { etapes: vec![], repeter: false, bascule: false },
-            Action::Spotify { faire: Faire::EnCours }, Action::Spotify { faire: Faire::LecturePause }, Action::Spotify { faire: Faire::Aleatoire }, Action::Spotify { faire: Faire::Repeter }, Action::Spotify { faire: Faire::Ouvrir }, Action::DeckEcran,
+            Action::Spotify { faire: Faire::EnCours }, Action::Spotify { faire: Faire::LecturePause }, Action::Spotify { faire: Faire::Aleatoire }, Action::Spotify { faire: Faire::Repeter }, Action::Spotify { faire: Faire::Ouvrir }, Action::Discord { faire: Discord::Micro }, Action::Discord { faire: Discord::Parler }, Action::Discord { faire: Discord::Ouvrir }, Action::DeckEcran,
             aller(Aller::Dossier { id: 1 }), aller(Aller::Retour), aller(Aller::PageSuivante), aller(Aller::PagePrecedente), aller(Aller::Page { numero: 1 }), aller(Aller::Page { numero: 0 }), aller(Aller::Numero),
         ];
         for a in actions {

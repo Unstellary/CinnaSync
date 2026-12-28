@@ -88,6 +88,7 @@ impl Drop for Objet {
 /// Rend `true` si le micro est maintenant coupé, ou `None` s'il n'y en a pas.
 pub fn basculer() -> Option<bool> {
     unsafe {
+        crate::com::garder();
         let com = CoInitializeEx(null(), COINIT_MULTITHREADED as u32) >= 0;
         let r = inverser();
         if com {

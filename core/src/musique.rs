@@ -78,6 +78,7 @@ pub fn faire(f: Faire) {
 }
 
 fn demarrer() -> Sender<Ordre> {
+    crate::com::garder();
     let (tx, rx) = channel();
     let _ = std::thread::Builder::new().name("musique".into()).spawn(move || boucle(rx));
     tx

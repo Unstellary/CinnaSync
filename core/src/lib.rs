@@ -28,6 +28,7 @@ pub mod appareil;
 pub mod bascules;
 pub mod casque;
 pub mod claviers;
+pub mod com;
 pub mod commandes;
 pub mod couleur;
 pub mod deck;

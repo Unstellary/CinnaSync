@@ -28,7 +28,7 @@ Chez Luc vers 1h10 : souris figée, Alt+Tab mort jusqu'à la fermeture de l'appl
 - **Relecture** (0.5.1) : CinnaSync relit les couleurs toutes les 2 s après les avoir envoyées. Si iCUE montre autre chose, c'est écrit sous l'appareil et dans `%APPDATA%\CinnaSync\icue.log`.
 - `outils/faux-icue` : un faux iCUE compilé avec le vrai `iCUESDK.h`, pour essayer tout ça sur la S30.
 - Échanges avec la clé notés dans `%APPDATA%\CinnaSync\souris.log`, sur le PC seulement.
-- 163 tests automatiques (150 pour le cœur, 13 pour l'appli), dont le pilote contre une fausse clé. Les frappes simulées sont vérifiées pour de vrai (test `vraie_touche`, à lancer à la main).
+- 164 tests automatiques (151 pour le cœur, 13 pour l'appli), dont le pilote contre une fausse clé. Les frappes simulées sont vérifiées pour de vrai (test `vraie_touche`, à lancer à la main).
 
 - **Souris réelle** (journal de Luc, 0.5.2) : la clé donne bien la 2B1C, mode logiciel accepté, batterie lue (91 %), main rendue à la fermeture. Reste à savoir si couleurs, boutons et vitesses font ce qu'il faut.
 - **Sans iCUE** (0.6.0) : le K100 (1B7C) et le VIRTUOSO MAX (2A02) pilotés directement, trames d'OpenLinkHub (`core/src/k100.rs`, `casque.rs`, fil dans `natif.rs`). Lumières touche par touche, touches G, molette = volume, cadenas = touche Windows coupée, réduction de bruit, retour de voix, veille, batterie. Rien ne part sans le bouton « Me passer d'iCUE », ni tant qu'iCUE.exe tourne. Échanges dans `%APPDATA%\CinnaSync\sans-icue.log`.
@@ -38,6 +38,8 @@ Chez Luc vers 1h10 : souris figée, Alt+Tab mort jusqu'à la fermeture de l'appl
 - **Presets** (0.10.0, `core/src/presets.rs`) : bouton « Créer un preset » ; nom, 1 à 8 couleurs, mouvement (immobile, défile, respire, fondu, nuages), vitesse, aperçus animés. Un preset est une ambiance comme les autres : menu de l'icône, touches, plugin. 40 au plus. Supprimé, il laisse ses touches sans effet.
 - **Stream Deck Neo** (0.10.0) : le modèle de Luc. Petit écran (heure, date, page, batterie de la souris, lumières, texte ; une ou deux moitiés) et capteurs = page précédente / suivante, ou sortir du dossier. La démo montre un Neo.
 - **Japonais, coréen, chinois** (0.14.0, signalé par Luc en photo) : des carrés sur le vrai petit écran, car seule Segoe UI était chargée. Polices de secours de Windows dans `core/src/dessin.rs`, lues au besoin. Images d'essai : exemple `ecran_musique`.
+- **Discord** (0.15.0, demande de Luc) : couper le micro ou le son, appuyer pour parler ou se taire, ouvrir. Par les raccourcis de Discord, touches F21 à F24, à enregistrer une fois dans Discord : ni compte, ni réseau. L'état du micro n'est pas connu. **Pas essayé avec le vrai Discord.** La suite (état du micro, volume de chaque personne) demanderait une connexion à Discord : accord de Luc avant.
+- **Plantage rare corrigé** (0.15.0) : le bouton micro du casque pouvait fermer COM pendant que la musique s'en servait (`core/src/com.rs`). Depuis la 0.12.0. Reproduit 7 fois sur 304, puis 0 sur 304.
 - **Macros** (0.14.0, demande de Luc) : clics dans les macros, étapes « Maintenir », et trois façons de lancer : une fois, tant qu'on appuie, marche / arrêt (`core/src/bascules.rs`). Vaut aussi pour une touche (Z + D) ou un clic seul. L'enregistreur prend les clics. Sécurités : tout s'arrête au changement de fenêtre, à la veille, à la fermeture, à l'arrêt d'urgence ou si le bouton change de rôle ; Alt et Windows ne peuvent pas être maintenues ; après un kill, le gardien relâche toutes les touches. La veille de la souris ne l'arrête pas.
 - **Icônes des sites** (0.14.0, demande de Luc) : une touche « Site web » prend l'icône du site une fois, sur le site lui-même, puis la garde dans `%APPDATA%\CinnaSync\sites`. 12 vrais sites essayés, CurseForge compris.
 - **Mêmes touches que sur le bureau** (0.14.0, demande de Luc) : le Stream Deck à l'écran peut montrer les touches et la page du vrai.
@@ -80,7 +82,7 @@ Claviers, plus tard : barre lumineuse du haut des K70 PRO et MAX, bord du K70 PR
 
 Demandes de Luc des 27 et 28/12/2026, dans cet ordre :
 0. Photos des produits téléchargées seulement pour les appareils branchés (le traitement d'image est commencé, jamais compilé : branche `photos-a-la-demande`).
-1. **Volume par appli**, puis **Discord**.
+1. **Volume par appli** (Discord compris).
 2. Cliquer sur la photo de la souris pour choisir un bouton (« que tout soit bien visuel »).
 
 Avant ça :
