@@ -3,7 +3,7 @@
 Mis à jour le 28/12/2026. Étape 1 livrée. La souris se connecte chez Luc (0.5.2). Le pilotage sans iCUE (0.6.0) et le plugin Stream Deck ne sont **pas encore essayés sur le vrai matériel**.
 
 ## Fait
-- Base OpenLinkHubWindows reprise (commit ff8c391b), licences et auteurs dans AUTEURS.md. Dépôt privé Unstellary/CinnaSync.
+- Base OpenLinkHubWindows reprise (commit ff8c391b), licences et auteurs dans AUTEURS.md. Dépôt Unstellary/CinnaSync, public depuis le 28/12/2026 (accord de Luc).
 - **CinnaSync-diag 0.1.0** livré et lancé par Luc sur son PC gamer : clé 2B1B trouvée, iCUE lisible. Détail dans docs/materiel-luc.md.
 - Cœur : couleurs, ambiances, commande unique (JSON), annuler, faux appareils, trames de la clé et de la souris.
 - Accueil avec les **vraies photos** des produits : chaque photo est séparée en produit éteint et lumière, recolorée LED par LED (`outils/photos.py`, `web/index.html`).
@@ -62,7 +62,6 @@ Mis à jour le 28/12/2026. Étape 1 livrée. La souris se connecte chez Luc (0.5
 Demandes de Luc des 27 et 28/12/2026, dans cet ordre :
 1. **Volume par appli**, puis **Discord**.
 2. Cliquer sur la photo de la souris pour choisir un bouton (« que tout soit bien visuel »).
-3. **Dépôt public**, pour que l'appli se mette à jour chez Yujin : demandé par Luc le 28/12/2026. Fouillé : aucun secret, aucun mail. **En attente d'une réponse** : l'exe publié contient les photos de produits de Corsair.
 
 Avant ça :
 1. Luc essaie « Me passer d'iCUE ». En cas de souci : lire son `sans-icue.log`.
@@ -98,7 +97,7 @@ Avant ça :
 - Interface par catégories, plus sobre, thème sombre ou clair, plus violette (27/12/2026).
 
 ## À décider avec Luc
-- Le dépôt reste privé, donc chaque PC a besoin d'un code GitHub en lecture seule. Le passer en public demanderait d'abord de retirer les photos de Corsair de l'exe.
+- Dépôt public depuis le 28/12/2026 : les mises à jour arrivent sans code, chez Yujin aussi. Luc a choisi de garder les photos de Corsair dans l'exe, en sachant que Corsair peut en demander le retrait. Elles restent hors du dépôt.
 - Les couleurs des ventilos et de la pompe, à travers iCUE : CinnaSync sait faire, mais c'est bloqué (`Genre::laisse_a_icue`) tant que Luc n'a pas dit oui.
 - Le nom définitif (« CinnaSync » est provisoire).
 - La DLL du SDK iCUE : la licence de Corsair n'autorise pas à la transmettre à quelqu'un d'autre. Usage perso seulement.

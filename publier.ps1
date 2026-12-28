@@ -11,8 +11,7 @@ $depot = 'Unstellary/CinnaSync'
 $version = ([regex]'(?m)^version = "(\d+\.\d+\.\d+)"').Match((Get-Content Cargo.toml -Raw)).Groups[1].Value
 if (git status --porcelain) { throw 'Des fichiers ne sont pas commités.' }
 git fetch -q; if ((git rev-parse HEAD) -ne (git rev-parse '@{u}')) { throw 'Le dernier commit n''est pas poussé.' }
-# L'exe contient les photos de Corsair : la publication doit rester privée.
-if ((gh repo view $depot --json visibility -q .visibility) -ne 'PRIVATE') { throw 'Le dépôt n''est plus privé : publication arrêtée.' }
+# Dépôt public et photos de Corsair dans l'exe : choix de Luc du 28/12/2026. Jamais dans le dépôt.
 if (-not (Test-Path web\photos\k100.webp)) { throw 'Photos absentes : lance python outils/photos.py' }
 if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { throw 'Node.js absent : l''appli partirait sans le plugin Stream Deck.' }
 gh release view "v$version" -R $depot *> $null

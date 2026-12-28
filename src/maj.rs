@@ -5,7 +5,8 @@
 //! met à la place de l'ancien. L'appli ouverte continue de tourner : la nouvelle version
 //! sert au prochain lancement, ou tout de suite si l'utilisateur clique sur Redémarrer.
 //!
-//! Le dépôt est privé : il faut un code d'accès GitHub en lecture seule. Il est chiffré par
+//! Le dépôt est public : aucun code n'est demandé. S'il redevenait privé, il faudrait un code
+//! d'accès GitHub en lecture seule. Il est chiffré par
 //! Windows pour le compte de l'utilisateur, et n'est envoyé qu'à `api.github.com`.
 
 use crate::config;
