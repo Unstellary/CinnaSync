@@ -20,6 +20,7 @@ Curseur figé à 14h33, avec la 0.15.0. Cette fois le journal existe (`souris.1.
 - Journaux : lenteurs de la souris notées, battements du clavier et du casque retirés (le journal était plein en 6 h).
 - **Premier essai réel réussi** (0.16.0, 28/12, 15h34) : rendue après 5 min, curseur bougé 1 min 49 plus tard, reprise 10 s après, clics reçus, aucun envoi sans réponse. Reste à voir : une nuit entière.
 - À éclaircir : la session de 14h35 s'arrête à 14h38 sans « main rendue » (PC redémarré, plantage ?). Demander les `cinnasync` du 28/12.
+- **À résoudre** (0.16.2, Luc, 28/12) : plus de pochette, et « suivant » ne marche ni par le Stream Deck ni par les touches du clavier. Piste : Spotify n'est plus relié aux commandes de lecture de Windows. À trancher : relancer Spotify, puis essayer sans CinnaSync, et lire `musique.log`.
 - **0.16.2** : si Windows ne reconnaît pas Spotify (absent, ou sans nom de programme, panne signalée chez spytify), CinnaSync passe par sa fenêtre (`fenetre_spotify.rs`) : titre, artiste, pause, suivant, précédent ; ni pochette, ni aléatoire, ni répéter. Essayé contre `outils/faux-spotify`, pas contre le vrai.
 - Spotify « Rien ne joue » alors qu'il jouait (Luc) : cause **inconnue**. Une demande à Windows ne peut plus bloquer le fil (3 s au plus), et `musique.log` note ce que Windows répond, sans titre ni artiste.
 
@@ -94,7 +95,7 @@ Claviers, plus tard : barre lumineuse du haut des K70 PRO et MAX, bord du K70 PR
 Demandes de Luc des 27 et 28/12/2026, dans cet ordre :
 0. Photos des produits téléchargées seulement pour les appareils branchés (le traitement d'image est commencé, jamais compilé : branche `photos-a-la-demande`).
 1. **Volume par appli** (Discord compris).
-   - **Discord pour tout le monde** (demande de Luc, 28/12/2026). La doc réserve `rpc.voice.*` aux « approved partners », sans formulaire ni critères ; sans accord : le propriétaire et 50 testeurs. Proposé à Luc : demander à Discord, et un mode sans compte qui coupe micro et son de Discord par Windows (à vérifier : la coupure du micro d'une seule appli). Pas commencé.
+   - **Discord pour tout le monde** : la doc réserve `rpc.voice.*` aux « approved partners », sans formulaire ni critères. Décision de Luc (28/12/2026) : on garde le vrai compte, **pas** de mode qui couperait Discord par Windows. 50 testeurs au plus ; Yujin est invitée (en attente de son accord). Texte de demande à Discord donné à Luc, qui l'enverra s'il veut.
 2. Cliquer sur la photo de la souris pour choisir un bouton (« que tout soit bien visuel »).
 
 Avant ça :

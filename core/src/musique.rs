@@ -26,6 +26,7 @@ const POCHETTE_MAX: u64 = 8 * 1024 * 1024;
 /// Au-delà, Windows ne répondra pas : on redemandera au prochain regard.
 const PATIENCE: Duration = Duration::from_secs(3);
 const LIGNES_JOURNAL: usize = 2000;
+const PAR_LA_FENETRE: &str = "Spotify, par sa fenêtre";
 
 /// Attend une réponse de Windows, mais jamais pour toujours : `join()` bloquerait le fil, et les
 /// touches Spotify avec lui.
@@ -182,7 +183,13 @@ fn boucle(rx: Receiver<Ordre>) {
         let m = if voulu {
             let r = lire(&mut connu);
             carnet.noter(match &r {
-                Ok((m, voie)) => format!("{voie} : {}", if m.joue { "joue" } else { "en pause" }),
+                Ok((m, voie)) => format!(
+                    "{voie} : {}, {}{}",
+                    if m.joue { "joue" } else { "en pause" },
+                    if m.pochette.is_empty() { "sans pochette" } else { "avec pochette" },
+                    // Par la fenêtre : quels programmes Windows connaît-il donc ?
+                    if *voie == PAR_LA_FENETRE { format!(", programmes : {}", programmes().unwrap_or_else(|e| e.to_string())) } else { String::new() }
+                ),
                 Err(e) => format!("rien de lisible ({:08x}), programmes : {}", e.code().0, programmes().unwrap_or_else(|e| e.to_string())),
             });
             r.ok().map(|(m, _)| Arc::new(m))
@@ -261,11 +268,11 @@ fn lire(connu: &mut Option<Connu>) -> windows::core::Result<(Morceau, &'static s
     }
     let f = fenetre::trouver();
     if let Some((artiste, titre)) = f.as_ref().and_then(|f| fenetre::chanson(&f.titre)) {
-        return Ok((par_la_fenetre(Some((artiste, titre)), connu), "Spotify, par sa fenêtre"));
+        return Ok((par_la_fenetre(Some((artiste, titre)), connu), PAR_LA_FENETRE));
     }
     match session_devant().and_then(|s| lire_session(&s, false, connu)) {
         Ok(m) => Ok((m, "un autre programme")),
-        Err(_) if f.is_some() => Ok((par_la_fenetre(None, connu), "Spotify, par sa fenêtre")),
+        Err(_) if f.is_some() => Ok((par_la_fenetre(None, connu), PAR_LA_FENETRE)),
         Err(e) => Err(e),
     }
 }
