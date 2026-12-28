@@ -254,7 +254,7 @@ fn empreinte(octets: &[u8]) -> String {
 
 // ---------------------------------------------------------------- code d'accès
 
-fn proteger(octets: &[u8], chiffrer: bool) -> Option<Vec<u8>> {
+pub fn proteger(octets: &[u8], chiffrer: bool) -> Option<Vec<u8>> {
     let entree = CRYPT_INTEGER_BLOB { cbData: octets.len() as u32, pbData: octets.as_ptr() as *mut u8 };
     let mut sortie = CRYPT_INTEGER_BLOB { cbData: 0, pbData: null_mut() };
     unsafe {
@@ -291,7 +291,7 @@ fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-fn ouvrir_page(url: &str) {
+pub fn ouvrir_page(url: &str) {
     unsafe { ShellExecuteW(null_mut(), wide("open").as_ptr(), wide(url).as_ptr(), null(), null(), 1) };
 }
 

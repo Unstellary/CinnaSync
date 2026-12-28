@@ -8,6 +8,7 @@ use crate::ambiances::{self, etaler, Ambiance, Animation, COULEUR_FIXE, SUIVRE_I
 use crate::appareil::{Appareil, Genre, Pilotage, Source, Suivi};
 use crate::couleur::{moyenne, repartir, Rgb};
 use crate::deck::{Deck, VueDeck};
+use crate::discord;
 use crate::musique::{self, Morceau};
 use crate::securite;
 use crate::presets::{self, Preset, MAX_PRESETS};
@@ -186,6 +187,8 @@ pub struct Resume {
     /// Pourquoi la souris ne répond pas, en un mot ou deux. Vide si tout va bien.
     #[serde(skip)]
     pub souris_mot: &'static str,
+    #[serde(skip)]
+    pub discord: discord::Vue,
     #[serde(skip)]
     pub musique: Option<std::sync::Arc<Morceau>>,
 }
@@ -676,6 +679,7 @@ impl Coeur {
                 Some(Pilotage::Attente) => "Endormie",
                 Some(Pilotage::Erreur) | None => "Introuvable",
             },
+            discord: if self.demo { discord::exemple() } else { discord::vue() },
             musique: if self.demo { Some(musique::exemple()) } else { musique::en_cours() },
         }
     }

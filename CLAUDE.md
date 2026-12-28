@@ -15,7 +15,7 @@ Le détail (étapes, protocole, interface, Stream Deck) est dans **CAHIER-DES-CH
 ## Règles d'appli
 - Interface en français, sobre et violette, thème sombre ou clair, une page par catégorie.
 - Légère : Luc joue avec. Rien de lourd en fond, l'interface libère sa mémoire quand on la ferme.
-- Réseau : seulement `src/reseau.rs`, et seulement pour la mise à jour par GitHub (`src/maj.rs`) et l'icône d'un site, prise une fois sur le site lui-même (`src/sites.rs`, demande de Luc du 28/12/2026). Aucun port ouvert, aucune télémétrie, aucun autre service sans l'accord de Luc.
+- Réseau : seulement `src/reseau.rs`, et seulement pour la mise à jour par GitHub (`src/maj.rs`), l'icône d'un site, prise une fois sur le site lui-même (`src/sites.rs`, demande de Luc du 28/12/2026) et l'accès donné par Discord (`src/discord.rs`, `discord.com/api/oauth2/token` seulement, demande de Luc du 28/12/2026). Aucun port ouvert, aucune télémétrie, aucun autre service sans l'accord de Luc.
 - Tourne sans droits administrateur. **Seule exception, acceptée par Luc le 27/12/2026 : la RAM**, par une copie de l'appli lancée avec `--ram`, après un clic et l'accord de Windows. Luc a aussi accepté (27/12/2026, son PC gamer seulement) une tâche planifiée et une copie dans Program Files, posées par l'interrupteur « L'allumer toute seule » (`src/tache.rs`). Cette copie ne fait que la RAM et n'est jamais remplacée sans l'accord de Windows. Ne pas poser la tâche sur la S30.
 - Licence : le code vient de projets **GPL-3.0**. Garder les licences et les auteurs d'origine. Dépôt public depuis le 28/12/2026 (accord de Luc) : ne rien y mettre de privé. Photos de Corsair dans l'exe (choix de Luc), jamais dans le dépôt.
 
@@ -33,7 +33,7 @@ Le détail (étapes, protocole, interface, Stream Deck) est dans **CAHIER-DES-CH
 - Appareils d'iCUE : `icue.rs` (`Icue` lit, `Controle` agit), `reglages_appareil.rs`, `touches_g.rs`. `Genre::laisse_a_icue` bloque ventilos et pompe.
 - Stream Deck sans l'appli Elgato : `core/src/deck.rs` (le fil), `streamdeck.rs` (modèles, trames, réglages), `dessin.rs` (SVG puis JPEG, le même dessin dans la page). Rien ne part sans `stream_deck.pilote`, ni tant que StreamDeck.exe tourne. Rien qui reste dans la mémoire de l'appareil.
 - Avec l'appli Elgato : `src/canal.rs` (canal nommé, liste blanche des commandes permises) et `streamdeck/` (plugin TypeScript, embarqué dans l'exe par `build.rs`). Sa version suit Cargo.toml dans `package.json` et `manifest.json`.
-- Micro du casque sans iCUE : `core/src/micro.rs` (coupe et son). Spotify : `core/src/musique.rs`, par Windows seulement (ni compte, ni réseau). Icônes des touches : `core/src/symboles.rs`.
+- Micro du casque sans iCUE : `core/src/micro.rs` (coupe et son). Spotify : `core/src/musique.rs`, par Windows seulement (ni compte, ni réseau). Icônes des touches : `core/src/symboles.rs`. Discord : `core/src/discord.rs`, par son canal local ; la demande d'autorisation ne part que d'un clic, jamais de `client_secret`.
 - `diag/` : CinnaSync-diag, lecture seule (appareils ouverts sans droit d'écriture, hub jamais ouvert).
 - `src/`, `web/index.html` : icône, fenêtre WebView2, page. L'exe suffit ; `--demo` : faux appareils (`CINNASYNC_CLAVIER="K70 CORE RGB"` : un autre clavier). La DLL de Corsair à côté ne sert qu'à passer par iCUE (`core/src/direct.rs`, SDK en mode partagé, jamais exclusif) ; sa licence interdit de la distribuer.
 - Stream Deck à l'écran (bouton de la Nightsword) : `core/src/virtuel.rs` (état) et `src/virtuel.rs` (fenêtre Windows sans WebView2, qui ne prend jamais le clavier).

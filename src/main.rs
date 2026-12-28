@@ -22,6 +22,7 @@
 mod app;
 mod canal;
 mod config;
+mod discord;
 mod gardien;
 mod icon;
 mod logging;
@@ -100,6 +101,7 @@ fn main() {
     let demo = serveur::demarrer(reglages, flag("--demo"));
     urgence::surveiller();
     ram::demarrer(demo);
+    discord::demarrer(demo);
     canal::demarrer();
     veille::surveiller();
     maj::demarrer();

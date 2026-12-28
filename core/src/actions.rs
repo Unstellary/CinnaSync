@@ -5,6 +5,7 @@
 
 use crate::bascules;
 use crate::commandes::Commande;
+use crate::discord::Faire as Discord;
 use crate::musique::Faire;
 use crate::reglages_souris::{Action, Aller, Clic, Etape, Media};
 use crate::touches;
@@ -31,6 +32,9 @@ pub trait Sortie: Send + Sync + 'static {
     }
     fn spotify(&self, f: Faire) {
         crate::musique::faire(f);
+    }
+    fn discord(&self, f: Discord, appuyer: bool) {
+        crate::discord::faire(f, appuyer);
     }
 }
 
@@ -137,10 +141,8 @@ impl Boutons {
             Action::Deck { aller: Aller::Numero } => {}
             Action::Deck { aller } => s.commande(Commande::NaviguerStreamDeck { aller: *aller }),
             Action::Spotify { faire } => s.spotify(*faire),
-            Action::Discord { faire } => match faire.touche() {
-                Some(t) => s.touches(&[t.into()], true),
-                None => self.ouvrir("discord://"),
-            },
+            Action::Discord { faire: Discord::Ouvrir } => self.ouvrir("discord://"),
+            Action::Discord { faire } => s.discord(*faire, true),
             Action::DeckEcran => s.commande(Commande::BasculerDeckEcran { visible: None }),
             Action::Texte { texte } => self.lancer(vec![Etape::Texte { texte: texte.clone() }], None),
             Action::Macro { etapes, repeter, .. } => {
@@ -167,11 +169,7 @@ impl Boutons {
             Some(a) if a.bascule() => {}
             Some(Action::Touches { touches, .. }) => self.sortie.touches(&touches, false),
             Some(Action::Clic { clic, .. }) => self.sortie.clic(clic, false),
-            Some(Action::Discord { faire }) => {
-                if let Some(t) = faire.touche() {
-                    self.sortie.touches(&[t.into()], false);
-                }
-            }
+            Some(Action::Discord { faire }) if faire != Discord::Ouvrir => self.sortie.discord(faire, false),
             Some(Action::Precision) => self.sortie.precision(false),
             Some(Action::Macro { .. }) => self.tenus[i].store(false, Ordering::SeqCst),
             _ => {}
@@ -336,7 +334,6 @@ fn adresse(cible: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::reglages_souris::Discord;
     use crate::souris::NB_BOUTONS;
     use std::sync::Mutex;
     use std::time::Instant;
@@ -352,6 +349,9 @@ mod tests {
         }
     }
     impl Sortie for Carnet {
+        fn discord(&self, f: Discord, appuyer: bool) {
+            self.note(format!("discord {f:?} {appuyer}"));
+        }
         fn touches(&self, noms: &[String], appuyer: bool) {
             self.note(format!("{}{}", if appuyer { '+' } else { '-' }, noms.join("+")));
         }
@@ -439,7 +439,7 @@ mod tests {
     }
 
     #[test]
-    fn discord_par_ses_raccourcis() {
+    fn discord_ne_garde_pas_le_micro_ouvert() {
         let (c, mut b) = boutons(|a| {
             a[5] = Action::Discord { faire: Discord::Micro };
             a[6] = Action::Discord { faire: Discord::Parler };
@@ -447,10 +447,10 @@ mod tests {
         });
         b.changer(1 << 5);
         b.changer(1 << 6);
-        assert_eq!(c.lu(), ["+F21", "-F21", "+F23"]);
+        assert_eq!(c.lu(), ["discord Micro true", "discord Micro false", "discord Parler true"]);
         // La souris disparaît pendant qu'on parle : le micro ne reste pas ouvert.
         b.tout_relacher();
-        assert_eq!(c.lu(), ["-F23"]);
+        assert_eq!(c.lu(), ["discord Parler false"]);
         b.changer(1 << 7);
         b.changer(0);
         attendre(&c, |l| !l.is_empty());

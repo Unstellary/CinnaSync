@@ -4,9 +4,10 @@
 //!
 //! - `POST /api/commande` : tout ce qui touche au matériel et aux ambiances ;
 //! - `POST /api/maj` : les mises à jour de l'appli elle-même (voir `maj`) ;
+//! - `POST /api/discord` : la connexion à Discord (voir `discord`) ;
 //! - `POST /api/streamdeck` : le plugin Stream Deck (voir `canal`).
 
-use crate::{app, canal, config, maj, ram, virtuel};
+use crate::{app, canal, config, discord, maj, ram, virtuel};
 use cinnasync_core::commandes::{Coeur, Commande, Etat, Reglages, Resume};
 use serde_json::json;
 use std::borrow::Cow;
@@ -24,6 +25,7 @@ const CSP: &str = "default-src 'none'; connect-src 'self'; style-src 'unsafe-inl
 type Reply = Response<Cow<'static, [u8]>>;
 
 static COEUR: Mutex<Option<Coeur>> = Mutex::new(None);
+static RYTHME: Mutex<Option<std::thread::Thread>> = Mutex::new(None);
 
 /// Montre le vrai matériel, sauf si on demande la démo. L'exe suffit : la DLL de Corsair, qu'on n'a
 /// pas le droit de distribuer, ne sert qu'à passer par iCUE.
@@ -49,12 +51,22 @@ pub fn demarrer(reglages: Reglages, demo: bool) -> bool {
         None => Coeur::demo(reglages),
     });
     // Garde la souris en couleurs quand la fenêtre est fermée.
-    fil("rythme", || loop {
-        let Some((attente, panneau)) = COEUR.lock().unwrap().as_mut().map(|c| (c.battre(), c.panneau())) else { return };
-        virtuel::suivre(panneau);
-        std::thread::sleep(attente);
+    fil("rythme", || {
+        *RYTHME.lock().unwrap() = Some(std::thread::current());
+        loop {
+            let Some((attente, panneau)) = COEUR.lock().unwrap().as_mut().map(|c| (c.battre(), c.panneau())) else { return };
+            virtuel::suivre(panneau);
+            std::thread::park_timeout(attente);
+        }
     });
     demo
+}
+
+/// Les touches se redessinent tout de suite, sans attendre le prochain battement.
+pub fn reveiller() {
+    if let Some(t) = &*RYTHME.lock().unwrap() {
+        t.unpark();
+    }
 }
 
 pub fn fil(nom: &str, f: impl FnOnce() + Send + 'static) {
@@ -136,7 +148,7 @@ pub fn handle(request: Request<Vec<u8>>) -> Reply {
             Some((_, octets)) => reply(200, "image/webp", octets.to_vec()),
             None => fail(404, "Page introuvable."),
         },
-        (&Method::POST, chemin @ ("/api/commande" | "/api/maj" | "/api/ram" | "/api/streamdeck")) => {
+        (&Method::POST, chemin @ ("/api/commande" | "/api/maj" | "/api/ram" | "/api/discord" | "/api/streamdeck")) => {
             // Défense en plus : seule la page de l'appli met cet en-tête.
             if !request.headers().contains_key("X-CinnaSync") {
                 return fail(403, "Demande refusée.");
@@ -147,6 +159,7 @@ pub fn handle(request: Request<Vec<u8>>) -> Reply {
             let autre = match chemin {
                 "/api/maj" => Some(agir(request.body(), maj::agir)),
                 "/api/ram" => Some(agir(request.body(), ram::agir)),
+                "/api/discord" => Some(agir(request.body(), discord::agir)),
                 "/api/streamdeck" => Some(agir(request.body(), canal::agir)),
                 _ => None,
             };

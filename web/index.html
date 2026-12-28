@@ -195,8 +195,8 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
 .puce[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .bouton.fort { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 .page ol { padding-left: 20px; font-size: 13.5px; color: var(--doux); } .page ol b { color: var(--texte); font-weight: 600; } .page li { margin-bottom: 9px; } .page li .bouton { margin: 0; color: var(--texte); }
-#maj-form { display: flex; gap: 8px; } #maj-form .bouton { margin: 0; }
-#maj-champ { flex: 1; min-width: 0; background: var(--carte); border: 1px solid var(--trait); border-radius: 9px; padding: 7px 10px; user-select: text; }
+#maj-form, #d-form { display: flex; gap: 8px; } #maj-form .bouton, #d-form .bouton { margin: 0; }
+#maj-champ, #d-champ { flex: 1; min-width: 0; background: var(--carte); border: 1px solid var(--trait); border-radius: 9px; padding: 7px 10px; user-select: text; }
 </style>
 </head>
 <body>
@@ -272,6 +272,22 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
     <section>
       <h3>iCUE</h3>
       <div class="rangee"><div class="large">Me passer d'iCUE<small>CinnaSync parle lui-même à tes claviers K100, K70 et K65 récents et au casque VIRTUOSO MAX. Il les reconnaît en les branchant. Ferme d'abord iCUE. La RAM s'allume ensuite depuis sa page.</small><small id="inconnus" hidden></small></div><button class="inter" id="sans-icue" role="switch" aria-label="Me passer d'iCUE"></button></div>
+    </section>
+    <section id="discord">
+      <h3>Discord</h3>
+      <div class="rangee"><div class="large"><span id="d-titre"></span><small id="d-etat" role="status"></small></div><button class="bouton" id="d-annuler"></button></div>
+      <div id="d-aide">
+        <p>À faire une seule fois. Discord réserve cette connexion aux applications déclarées chez lui : tu crées la tienne, gratuitement.</p>
+        <ol>
+          <li><button class="bouton" id="d-portail">Ouvrir le site de Discord</button> Clique sur <b>New Application</b> et appelle-la <b>CinnaSync</b>.</li>
+          <li>Page <b>OAuth2</b> : allume <b>Public Client</b>. Dans <b>Redirects</b>, ajoute <b id="d-retour" style="user-select:all"></b> <button class="bouton" id="d-copier">Copier</button> Puis enregistre avec <b>Save Changes</b>.</li>
+          <li>Sur la même page, copie le <b>Client ID</b> et colle-le ici. Ce n'est pas un mot de passe. Ne donne jamais le <b>Client Secret</b>, CinnaSync n'en a pas besoin.</li>
+          <li>Clique sur <b>Connecter</b>, puis sur <b>Autoriser</b> dans Discord.</li>
+        </ol>
+        <p>Pour un ami : ajoute-le dans <b>App Testers</b> sur le même site. Il colle ensuite le même numéro chez lui.</p>
+      </div>
+      <form id="d-form"><input id="d-champ" aria-label="Client ID" autocomplete="off" spellcheck="false" inputmode="numeric" placeholder="Client ID : 17 à 20 chiffres"><button class="bouton fort">Connecter</button></form>
+      <p id="d-note">Si CinnaSync se ferme, Discord remet ton micro comme il était avant.</p>
     </section>
     <section>
       <h3>Sécurité</h3>
@@ -895,7 +911,7 @@ addEventListener("blur", arreterCapture);
 
 /** Les actions, rangées par rayons : [nom, icône, action ou brouillon, où elle a un sens]. */
 const ICONES = {
-  bulle: "M4 5h16v11h-7l-4 4v-4H4z", micro: "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21M9 21h6", "micro-coupe": "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21M4 4l16 16", parler: "M9 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM3 11a6 6 0 0 0 12 0M9 17v4M17 6a6 6 0 0 1 0 6M20 4a10 10 0 0 1 0 10", casque: "M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H5.500A1.500 1.500 0 0 1 4 18.500zM20 14h-3v6h1.500a1.500 1.500 0 0 0 1.500-1.500z",
+  bulle: "M4 5h16v11h-7l-4 4v-4H4z", sortie: "M10 4H5v16h5M9 12h11M16 8l4 4-4 4", micro: "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21M9 21h6", "micro-coupe": "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21M4 4l16 16", parler: "M9 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM3 11a6 6 0 0 0 12 0M9 17v4M17 6a6 6 0 0 1 0 6M20 4a10 10 0 0 1 0 10", casque: "M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H5.500A1.500 1.500 0 0 1 4 18.500zM20 14h-3v6h1.500a1.500 1.500 0 0 0 1.500-1.500z",
   soleil: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M19 5l-1.4 1.4M6.4 17.6 5 19", palette: "M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.6-2.2-.4-1.3.4-2.3 1.8-2.3H18a3 3 0 0 0 3-3C21 7.500 17 3 12 3zM7.500 11h.01M10.500 7.500h.01M15 7.500h.01", boucle: "M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5", plus: "M12 8a4 4 0 1 0 0 8M12 2v2M12 20v2M2 12h2M5 5l1.4 1.4M6.4 17.6 5 19M18 9v6M15 12h6", moins: "M12 8a4 4 0 1 0 0 8M12 2v2M12 20v2M2 12h2M5 5l1.4 1.4M6.4 17.6 5 19M15 12h6",
   souris: "M12 3a6 6 0 0 0-6 6v6a6 6 0 0 0 12 0V9a6 6 0 0 0-6-6zM12 7v3", vite: "M4 17a8 8 0 1 1 16 0M12 17l4-6", lent: "M4 17a8 8 0 1 1 16 0M12 17 8 11", viseur: "M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM12 2v5M12 17v5M2 12h5M17 12h5", clic: "M6 3l12 9-5.500 1L11 19z",
   note: "M9 18V6l10-2v12M9 18a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0zM19 16a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0z", lecture: "M5 5l8 7-8 7zM17 5v14M21 5v14", avant: "M5 5l9 7-9 7zM18 5v14", arriere: "M19 5l-9 7 9 7zM6 5v14", stop: "M6 6h12v12H6z", muet: "M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6", fort: "M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6M20 6a8 8 0 0 1 0 12", doux: "M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6",
@@ -903,13 +919,13 @@ const ICONES = {
   deck: "M3 6h18v12H3zM7 10h.01M12 10h.01M17 10h.01M7 14h.01M12 14h.01M17 14h.01", systeme: "M7 3h10v18H7zM10 7h4M12 17h.01", clavier: "M3 7h18v11H3zM7 11h.01M11 11h.01M15 11h.01M8 14.500h8", fusee: "M14 4c3-1.500 6-1 6-1s.500 3-1 6l-6 6-4-4zM9 11l-4 1-2 3 4 0M13 15l-1 4-3 2 0-4M15.500 8.500h.01", globe: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18", texte: "M5 8V5h14v3M12 5v14M9 19h6", etapes: "M5 7l5 5-5 5zM12 7l5 5-5 5M17 7l5 5-5 5", disque: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM10.500 15.500V9l4.500-1v6.500M10.500 15.500a1.200 1.200 0 1 1-2.400 0 1.200 1.200 0 0 1 2.400 0zM15 14.500a1.200 1.200 0 1 1-2.400 0 1.200 1.200 0 0 1 2.400 0z", pochette: "M4 4h16v16H4zM4 15l5-4 4 3 3-2 4 3M15.500 8.500h.01", alea: "M3 7h4l9 10h5M3 17h4l9-10h5M18 4l3 3-3 3M18 14l3 3-3 3", repeter: "M4 12V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 12v3a3 3 0 0 1-3 3H4M7 21l-3-3 3-3", rien: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM6 6l12 12", normal: "M20 6 9 17l-5-5",
 };
 const icone = (n) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS("http://www.w3.org/2000/svg", "path"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", ICONES[n]); s.append(p); return s; };
-const media = (m) => ({ type: "media", media: m }), spotify = (faire) => ({ type: "spotify", faire }), discord = (faire) => ({ type: "discord", faire }), vers = (v, plus) => ({ type: "deck", aller: { vers: v, ...plus } }), simple = (type) => ({ type });
+const media = (m) => ({ type: "media", media: m }), spotify = (faire) => ({ type: "spotify", faire }), surDiscord = (faire) => ({ type: "discord", faire }), vers = (v, plus) => ({ type: "deck", aller: { vers: v, ...plus } }), simple = (type) => ({ type });
 const RAYONS = [
   ["Bouton", "souris", [["Son rôle normal", "normal", simple("normal"), "souris"], ["Ne rien faire", "rien", simple("rien"), "souris"]]],
   ["Navigation", "boussole", [["Créer un dossier", "dossier", vers("dossier"), "deck"], ["Page précédente", "gauche", vers("page-precedente")], ["Page suivante", "droite", vers("page-suivante")], ["Accéder à la page", "diese", vers("page", { numero: 1 })], ["Indicateur de page", "un", vers("numero"), "deck"], ["Stream Deck à l'écran", "deck", simple("deck-ecran")]]],
   ["Lumières", "palette", [["Allumer ou éteindre", "soleil", simple("lumieres")], ["Une ambiance ou un preset", "palette", { type: "ambiance", id: "violet" }], ["Ambiance suivante", "boucle", simple("ambiance-suivante")], ["Plus fortes", "plus", simple("luminosite-plus")], ["Plus douces", "moins", simple("luminosite-moins")]]],
   ["Spotify", "disque", [["Lecture en cours", "pochette", spotify("en-cours")], ["Lecture ou pause", "lecture", spotify("lecture-pause")], ["Titre précédent", "arriere", spotify("precedent")], ["Titre suivant", "avant", spotify("suivant")], ["Lecture aléatoire", "alea", spotify("aleatoire")], ["Répéter", "repeter", spotify("repeter")], ["Ouvrir Spotify", "disque", spotify("ouvrir")]]],
-  ["Discord", "bulle", [["Couper ou rallumer mon micro", "micro", discord("micro")], ["Couper ou rallumer le son", "casque", discord("casque")], ["Appuyer pour parler", "parler", discord("parler")], ["Appuyer pour me taire", "micro-coupe", discord("se-taire")], ["Ouvrir Discord", "bulle", discord("ouvrir")]]],
+  ["Discord", "bulle", [["Couper ou rallumer mon micro", "micro", surDiscord("micro")], ["Couper ou rallumer le son", "casque", surDiscord("casque")], ["Appuyer pour parler", "parler", surDiscord("parler")], ["Appuyer pour me taire", "micro-coupe", surDiscord("se-taire")], ["Quitter le salon vocal", "sortie", surDiscord("quitter")], ["Ouvrir Discord", "bulle", surDiscord("ouvrir")]]],
   ["Musique et son", "note", [["Lecture / pause", "lecture", media("lecture-pause")], ["Morceau précédent", "arriere", media("precedent")], ["Morceau suivant", "avant", media("suivant")], ["Arrêter", "stop", media("stop")], ["Monter le son", "fort", media("volume-plus")], ["Baisser le son", "doux", media("volume-moins")], ["Couper le son", "muet", media("muet")]]],
   ["Souris", "souris", [["Vitesse suivante", "vite", simple("vitesse-plus")], ["Vitesse précédente", "lent", simple("vitesse-moins")], ["Vitesse suivante, en boucle", "boucle", simple("vitesse-suivante")], ["Mode précision", "viseur", simple("precision")], ["Clic de souris", "clic", { type: "clic", clic: "double" }]]],
   ["Système", "systeme", [["Raccourci clavier", "clavier", "touches"], ["Ouvrir un programme", "fusee", "ouvrir"], ["Site web", "globe", "ouvrir"], ["Écrire un texte", "texte", "texte"]]],
@@ -952,19 +968,20 @@ const CLICS = [["gauche", "Clic gauche"], ["droit", "Clic droit"], ["milieu", "C
 const CINNA = [["precision", "Mode précision (tant qu'on appuie)"], ["vitesse-plus", "Vitesse suivante"], ["vitesse-moins", "Vitesse précédente"], ["vitesse-suivante", "Vitesse suivante, en boucle"], ["ambiance-suivante", "Ambiance suivante"], ["lumieres", "Allumer ou éteindre les lumières"], ["luminosite-plus", "Lumières plus fortes"], ["luminosite-moins", "Lumières plus douces"]];
 const dans = (liste, id) => (liste.find(([i]) => i === id) || [])[1];
 const NORMAUX = { 7: "Ambiance suivante", 8: "Vitesse suivante", 9: "Vitesse précédente", 10: "Ouvre le Stream Deck à l'écran" };
-/** Le raccourci à créer dans Discord : ce qu'il fait, son nom en anglais, la touche envoyée. */
-const DISCORD = { micro: ["couper ou rallumer ton micro", "Toggle Mute", "F21"], casque: ["couper ou rallumer le son", "Toggle Deafen", "F22"], parler: ["parler en appuyant", "Push to Talk", "F23"], "se-taire": ["te taire en appuyant", "Push to Mute", "F24"] };
-function aideDiscord(faire, ou) {
-  const d = DISCORD[faire];
-  if (!d) return [el("p", {}, "Lance Discord, ou le ramène devant. Il doit être installé sur ce PC.")];
-  const [fait, anglais, touche] = d, geste = ou === "deck" ? "sur cette touche du Stream Deck" : ou === "souris" ? "sur ce bouton de la souris" : "sur cette touche";
+const DISCORD = {
+  micro: "Bleu : on t'entend. Rouge : ton micro est coupé, même si tu l'as coupé dans Discord.",
+  casque: "Coupe ou rallume ce que tu entends. Discord coupe aussi ton micro en même temps.",
+  parler: "On t'entend tant que tu appuies. Dès que tu relâches, ton micro est coupé. Aucune touche à choisir dans Discord.",
+  "se-taire": "Ton micro est coupé tant que tu appuies, puis il se rallume.",
+  quitter: "Sort du salon vocal.",
+};
+function aideDiscord(faire) {
+  if (faire === "ouvrir") return [el("p", {}, "Lance Discord, ou le ramène devant. Il doit être installé sur ce PC.")];
+  const relie = discord.etape !== "absent";
   return [
-    el("p", {}, "À faire une seule fois, dans Discord. Aucun compte à relier."),
-    el("ol", {},
-      el("li", {}, "Ouvre les paramètres de Discord (la roue dentée), puis les raccourcis clavier."),
-      el("li", {}, "Ajoute un raccourci et choisis l'action pour ", el("b", {}, fait), ` (« ${anglais} » en anglais).`),
-      el("li", {}, "Clique sur le champ de la touche, puis appuie " + geste + ". Discord doit afficher ", el("b", {}, touche), ".")),
-    el("p", {}, (faire === "parler" ? "Discord doit être réglé sur « appuyer pour parler », pas sur la détection de la voix. " : faire === "se-taire" ? "Marche avec la détection de la voix. " : "") + "Ça marche aussi avec un jeu devant, sauf s'il est lancé en administrateur. Discord ne dit pas à CinnaSync si ton micro est coupé : regarde dans Discord."),
+    el("p", {}, DISCORD[faire]),
+    relie ? el("p", {}, discordDit()) : el("p", {}, "CinnaSync n'est pas encore connecté à Discord."),
+    !relie && el("button", { className: "bouton fort", onclick: () => { aller("reglages"); $("discord").scrollIntoView(); } }, "Connecter Discord"),
   ];
 }
 const enBascule = (a) => (a.bascule ? ", marche / arrêt" : "");
@@ -1016,7 +1033,7 @@ function choixActions(aide, noms, actions, changer, souris) {
         bibliotheque(a, souris ? "souris" : "touche", (x) => (typeof x === "string" ? garder(VIDES[x]) : envoyer(x))))),
   ];
 }
-function editeur(a, i, envoyer, garder, souris, ou = souris ? "souris" : "touche") {
+function editeur(a, i, envoyer, garder, souris) {
   const texte = (balise, cle, indice) => { const c = el(balise, { className: "champ", value: a[cle], placeholder: indice, "aria-label": indice, spellcheck: false }); c.onchange = () => c.value.trim() && envoyer({ ...a, [cle]: c.value }); return c; };
   switch (a.type) {
     case "normal": return [el("p", {}, !souris ? "CinnaSync n'ajoute rien à cette touche." : NORMAUX[i] ? NORMAUX[i] + "." : "Le bouton fait ce pour quoi il est prévu.")];
@@ -1024,7 +1041,7 @@ function editeur(a, i, envoyer, garder, souris, ou = souris ? "souris" : "touche
     case "ambiance": return [choix(etat.ambiances.filter((x) => x.id === a.id || x.id !== "suivre-icue" || !etat.reglages.sans_icue).map((x) => [x.id, x.nom]), a.id, (id) => envoyer({ type: "ambiance", id }), "Quelle ambiance")];
     case "deck": return choixAller(a, etat.reglages.stream_deck, envoyer);
     case "deck-ecran": return [el("p", {}, "Ouvre le panneau de touches sous le curseur, ou le ferme. Il se règle dans la page Stream Deck.")];
-    case "discord": return aideDiscord(a.faire, ou);
+    case "discord": return aideDiscord(a.faire);
     case "spotify": return [el("p", {}, a.faire === "en-cours" ? "Montre la pochette et le titre. Un appui met en pause ou relance. Si Spotify est fermé, il s'ouvre." : a.faire === "ouvrir" ? "Lance Spotify, ou le ramène devant." : "Commande seulement Spotify, même si une vidéo tourne à côté. Aucun compte à relier.")];
     case "clic": return [choix(CLICS, a.clic, (clic) => envoyer({ type: "clic", clic, bascule: !!a.bascule && clic !== "double" }), "Quel clic"),
       ...(a.clic === "double" ? [] : [quand([TENU, BASCULE], a.bascule ? "bascule" : "tenu", (m) => envoyer({ ...a, bascule: m === "bascule" })), el("p", {}, a.bascule ? AIDE_BASCULE : "Le clic reste enfoncé tant que tu gardes le bouton appuyé.")])];
@@ -1342,11 +1359,41 @@ $("ram-auto").onclick = () => parlerRam("auto", { actif: !ram.auto });
 setInterval(() => { if (!document.hidden && (!$("ram").hidden || !$("ram-auto-rangee").hidden)) parlerRam("etat"); }, 3000);
 parlerRam("etat");
 
+// ---------------------------------------------------------------- Discord
+let discord = { etape: "absent", nom: "", message: "", appli: "", retour: "" }, discordErreur = 0, discordVu = "";
+const discordDit = () => discord.message || { absent: "Pas encore connecté.", ferme: "Discord est fermé. CinnaSync se connectera tout seul quand tu l'ouvriras.", autorisation: "Clique sur « Autoriser » dans la fenêtre de Discord.", connexion: "Connexion à Discord…", connecte: `${discord.muet || discord.sourd ? "Micro coupé" : "Micro ouvert"}${discord.sourd ? ", son coupé" : ""}${discord.vocal ? ", dans un salon vocal" : ""}.` }[discord.etape];
+async function parlerDiscord(action, plus = {}) {
+  try {
+    const r = await fetch("/api/discord", { method: "POST", headers: { "X-CinnaSync": "1" }, body: JSON.stringify({ action, ...plus }) });
+    const v = await r.json();
+    if (!r.ok) throw new Error(v.erreur);
+    if (v.appli !== discord.appli && document.activeElement !== $("d-champ")) $("d-champ").value = v.appli;
+    discord = v;
+    if (action !== "etat") discordErreur = 0;
+    const absent = v.etape === "absent";
+    $("d-titre").textContent = v.etape === "connecte" ? `Connecté${v.nom ? " : " + v.nom : ""}` : absent ? "Connecter CinnaSync à Discord" : "Discord";
+    if (Date.now() > discordErreur) $("d-etat").textContent = absent && !v.message ? "Pour couper ton micro, parler ou quitter le vocal depuis tes touches, sans raccourci à régler." : discordDit();
+    $("d-annuler").hidden = absent; $("d-annuler").textContent = v.etape === "autorisation" ? "Annuler" : "Déconnecter";
+    $("d-aide").hidden = $("d-form").hidden = !absent; $("d-note").hidden = absent;
+    $("d-retour").textContent = v.retour;
+    // L'aide d'une touche ouverte dit aussi où on en est.
+    const cle = v.etape + discordDit();
+    if (cle !== discordVu) { discordVu = cle; vuPanneau = deckVu = ""; if (etat) afficher(etat); }
+    if (/autorisation|connexion/.test(v.etape)) setTimeout(() => parlerDiscord("etat"), 700);
+  } catch (e) { discordErreur = Date.now() + 8000; $("d-etat").textContent = e.message; }
+}
+$("d-form").onsubmit = async (ev) => { ev.preventDefault(); await parlerDiscord("connecter", { appli: $("d-champ").value }); setTimeout(() => parlerDiscord("etat"), 300); };
+$("d-annuler").onclick = async () => { await parlerDiscord("oublier"); setTimeout(() => parlerDiscord("etat"), 300); };
+$("d-portail").onclick = () => parlerDiscord("portail");
+$("d-copier").onclick = async () => { try { await navigator.clipboard.writeText(discord.retour); $("d-copier").textContent = "Copié"; } catch { getSelection().selectAllChildren($("d-retour")); $("d-copier").textContent = "Fais Ctrl + C"; } setTimeout(() => { $("d-copier").textContent = "Copier"; }, 2500); };
+setInterval(() => { if (!document.hidden) parlerDiscord("etat"); }, 2000);
+
 // ---------------------------------------------------------------- Stream Deck
 /** « stream_deck » : celui du bureau. « deck_ecran » : celui qui s'ouvre sous le curseur. */
 let sdQuel = "stream_deck";
 const touchesDeck = (e) => e.reglages[e.reglages.forme_ecran.comme_bureau ? "stream_deck" : sdQuel], reglagesDeck = () => touchesDeck(etat), vueDeck = () => etat[sdQuel];
 let toucheChoisie = 0, brouillonDeck = null, deckVu = "", grilleVue = "", pagesVues = "", sdGlisse = false, sdCopie = null, sdTire = null;
+parlerDiscord("etat");
 const ALLER = [["dossier", "Dossier"], ["retour", "Retour"], ["page-suivante", "Page suivante"], ["page-precedente", "Page précédente"], ["page", "Aller à la page"], ["numero", "Montrer le numéro de la page"]];
 function choixAller(a, r, envoyer) {
   if (a.type !== "deck") return [];
@@ -1498,7 +1545,7 @@ function remplirDeck(e) {
     : [el("div", { className: "serre" }, el("button", { className: "bouton petit fort", onclick: () => naviguer({ vers: "dossier", id }) }, "Ouvrir le dossier")), el("input", { className: "champ", value: (r.dossiers.find((d) => d.id === id) || {}).nom || "", maxLength: 24, placeholder: "Nom du dossier", "aria-label": "Nom du dossier de la touche", spellcheck: false, onchange: (ev) => reglerDeck((r) => { r.dossiers.find((d) => d.id === id).nom = ev.target.value.trim(); }) }), el("p", {}, "Un double-clic sur la touche l'ouvre aussi.")];
   $("sd-biblio").replaceChildren(bibliotheque(a, "deck", poser));
   $("sd-editeur").replaceChildren(...[tete("Touche " + (i + 1), a),
-    ...(a.type === "normal" ? [] : a.type === "deck" ? deck : editeur(a, i, envoyer, garder, false, "deck")),
+    ...(a.type === "normal" ? [] : a.type === "deck" ? deck : editeur(a, i, envoyer, garder, false)),
     brouillonDeck || !existe || id ? null : el("input", { className: "champ", value: t.titre || "", maxLength: 24, placeholder: "Nom affiché (facultatif)", "aria-label": "Nom affiché", spellcheck: false, onchange: (ev) => reglerDeck((r) => { rangementDe(r, i)[i].titre = ev.target.value.trim(); }) }),
     ...(brouillonDeck || !existe ? [] : allure(i, t.style || {})),
     brouillonDeck || !(existe || sdCopie) ? null : el("div", { className: "serre" },

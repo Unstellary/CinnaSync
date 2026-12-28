@@ -34,6 +34,7 @@ pub mod couleur;
 pub mod deck;
 pub mod demo;
 pub mod dessin;
+pub mod discord;
 pub mod direct;
 pub mod hid;
 pub mod icue;

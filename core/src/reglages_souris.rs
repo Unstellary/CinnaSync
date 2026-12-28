@@ -123,36 +123,9 @@ pub enum Action {
     Deck { aller: Aller },
     /// Seulement Spotify, même si autre chose joue.
     Spotify { faire: crate::musique::Faire },
-    /// Par les raccourcis de Discord : ni compte, ni réseau.
-    Discord { faire: Discord },
+    Discord { faire: crate::discord::Faire },
     /// Montre ou cache le Stream Deck à l'écran.
     DeckEcran,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Discord {
-    /// Coupe ou rallume.
-    Micro,
-    Casque,
-    /// Tant qu'on appuie.
-    Parler,
-    SeTaire,
-    Ouvrir,
-}
-
-impl Discord {
-    /// La touche à enregistrer dans Discord. Aucun clavier courant ne les a, et elles vont seules :
-    /// Ctrl ou Alt tenues pendant qu'on parle gêneraient le jeu.
-    pub fn touche(self) -> Option<&'static str> {
-        match self {
-            Discord::Micro => Some("F21"),
-            Discord::Casque => Some("F22"),
-            Discord::Parler => Some("F23"),
-            Discord::SeTaire => Some("F24"),
-            Discord::Ouvrir => None,
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]

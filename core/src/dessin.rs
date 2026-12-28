@@ -2,7 +2,8 @@
 //! La page montre le même SVG que l'appareil. Modèles repris de `streamdeck/src/images.ts`.
 
 use crate::commandes::Resume;
-use crate::reglages_souris::{Action, Aller, Clic, Discord, Media};
+use crate::discord::{Etape, Faire as Discord};
+use crate::reglages_souris::{Action, Aller, Clic, Media};
 use crate::musique::{Faire, Morceau};
 use crate::streamdeck::{Contenu, Lieu, Modele, ReglagesDeck, Rotation, Style, Touche};
 use resvg::{tiny_skia, usvg};
@@ -264,18 +265,29 @@ fn spotify(faire: Faire, m: Option<&Morceau>, titre: &dyn Fn(&str) -> String) ->
     )
 }
 
-/// Discord ne dit pas à CinnaSync si le micro est coupé : la touche ne prétend pas le savoir.
-fn discord(faire: Discord, titre: &dyn Fn(&str) -> String) -> String {
+/// Bleu : allumé. Rouge : coupé. Vert : on t'entend tant que tu appuies. Gris : pas connecté.
+fn discord(faire: Discord, v: &crate::discord::Vue, titre: &dyn Fn(&str) -> String) -> String {
     const BLEU: &str = "#5865f2";
-    let rond = format!(r#"<circle cx="72" cy="54" r="38" fill="{BLEU}"/>"#);
-    let (dessin, mot) = match faire {
-        Discord::Micro => (symbole("@Micro", 72.0, 54.0, 50.0, BLANC), "Micro"),
-        Discord::Casque => (symbole("@Casque", 72.0, 54.0, 50.0, BLANC), "Casque"),
-        Discord::Parler => (symbole("@Micro", 60.0, 54.0, 44.0, BLANC) + &format!(r#"<path d="M82 44Q89 54 82 64M91 37Q102 54 91 71" fill="none" stroke="{BLANC}" stroke-width="4" stroke-linecap="round"/>"#), "Parler"),
-        Discord::SeTaire => (symbole("@Micro coupé", 72.0, 54.0, 50.0, BLANC), "Se taire"),
-        Discord::Ouvrir => (format!(r#"<path d="M52 38H92Q97 38 97 43V63Q97 68 92 68H74L61 79V68H52Q47 68 47 63V43Q47 38 52 38Z" fill="{BLANC}"/>"#), "Discord"),
+    const ROUGE: &str = "#dc2626";
+    let ondes = |couleur: &str| format!(r#"<path d="M82 44Q89 54 82 64M91 37Q102 54 91 71" fill="none" stroke="{couleur}" stroke-width="4" stroke-linecap="round"/>"#);
+    let barre = r#"<path d="M50 32L94 76" stroke="white" stroke-width="5" stroke-linecap="round"/>"#;
+    let connecte = v.etape == Etape::Connecte;
+    let (dessin, mot, fond) = match faire {
+        Discord::Micro if connecte && !v.parle() => (symbole("@Micro coupé", 72.0, 54.0, 50.0, BLANC), "Micro coupé", ROUGE),
+        Discord::Micro => (symbole("@Micro", 72.0, 54.0, 50.0, BLANC), "Micro", BLEU),
+        Discord::Casque if v.sourd => (symbole("@Casque", 72.0, 54.0, 50.0, BLANC) + barre, "Son coupé", ROUGE),
+        Discord::Casque => (symbole("@Casque", 72.0, 54.0, 50.0, BLANC), "Casque", BLEU),
+        Discord::Parler => (symbole("@Micro", 60.0, 54.0, 44.0, BLANC) + &ondes(BLANC), "Parler", if v.parle() { "#16a34a" } else { BLEU }),
+        Discord::SeTaire => (symbole("@Micro coupé", 72.0, 54.0, 50.0, BLANC), "Se taire", if v.parle() { BLEU } else { ROUGE }),
+        Discord::Quitter => (format!(r#"<path d="M44 62Q44 44 72 44Q100 44 100 62V68L84 65V56Q72 53 60 56V65L44 68Z" fill="{BLANC}"/>"#), if v.vocal || !connecte { "Quitter" } else { "Pas en vocal" }, if v.vocal { ROUGE } else { ETEINT }),
+        Discord::Ouvrir => (format!(r#"<path d="M52 38H92Q97 38 97 43V63Q97 68 92 68H74L61 79V68H52Q47 68 47 63V43Q47 38 52 38Z" fill="{BLANC}"/>"#), "Discord", BLEU),
     };
-    cadre(&(rond + &dessin + &titre(mot)), false)
+    let (mot, fond) = match v.etape {
+        _ if connecte || faire == Discord::Ouvrir => (mot, fond),
+        Etape::Ferme => ("Discord fermé", ETEINT),
+        _ => ("À connecter", ETEINT),
+    };
+    cadre(&(format!(r#"<circle cx="72" cy="54" r="38" fill="{fond}"/>"#) + &dessin + &titre(mot)), false)
 }
 
 fn simple(t: &Touche, r: &Resume, numero: usize, deck: &ReglagesDeck, lieu: &Lieu) -> String {
@@ -329,7 +341,7 @@ fn simple(t: &Touche, r: &Resume, numero: usize, deck: &ReglagesDeck, lieu: &Lie
         Action::Normal | Action::Rien if t.titre.is_empty() => cadre("", false),
         Action::Normal | Action::Rien => cadre(&nom(&t.titre, 80), false),
         Action::Ambiance { id } => ambiance(id, false),
-        Action::Discord { faire } => discord(*faire, &titre),
+        Action::Discord { faire } => discord(*faire, &r.discord, &titre),
         Action::Spotify { faire } => spotify(*faire, r.musique.as_deref(), &titre),
         Action::DeckEcran => {
             let carres: String = (0..6).map(|i| format!(r#"<rect x="{}" y="{}" width="20" height="20" rx="5"/>"#, 34 + i % 3 * 28, 34 + i / 3 * 28)).collect();
@@ -601,6 +613,19 @@ mod tests {
             let v = vue(batterie_lue, None, mot);
             assert!(!v.contains('?') && v.contains(if mot.is_empty() { "Lecture" } else { mot }), "{v}");
         }
+    }
+
+    #[test]
+    fn la_touche_discord_dit_la_verite() {
+        let deck = ReglagesDeck::default();
+        let vue = |faire, v: crate::discord::Vue| simple(&t(Action::Discord { faire }, ""), &Resume { discord: v, ..resume() }, 0, &deck, &Lieu::default());
+        let ouvert = crate::discord::exemple();
+        assert!(!vue(Discord::Micro, ouvert.clone()).contains("coupé"));
+        assert!(vue(Discord::Micro, crate::discord::Vue { muet: true, ..ouvert.clone() }).contains("Micro coupé"));
+        assert!(vue(Discord::Micro, crate::discord::Vue { sourd: true, ..ouvert }).contains("Micro coupé"));
+        // Sans connexion, elle ne fait pas croire que le micro est ouvert.
+        assert!(vue(Discord::Micro, Default::default()).contains("À connecter"));
+        assert!(!vue(Discord::Ouvrir, Default::default()).contains("À connecter"));
     }
 
     #[test]
