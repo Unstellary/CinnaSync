@@ -299,6 +299,7 @@ fn simple(t: &Touche, r: &Resume, numero: usize, deck: &ReglagesDeck, lieu: &Lie
         let (n, pas) = (deck.pages.len(), (100.0 / deck.pages.len() as f32).min(18.0));
         (0..n).map(|i| format!(r#"<circle cx="{:.1}" cy="92" r="{:.1}" fill="{}"/>"#, 72.0 + (i as f32 - (n as f32 - 1.0) / 2.0) * pas, pas / 3.2, if i == lieu.page { ACCENT } else { ETEINT })).collect::<String>()
     };
+    let en_marche = crate::bascules::en_marche(&t.action);
     match &t.action {
         Action::Deck { aller } => match aller {
             Aller::Dossier { id } => {
@@ -343,11 +344,11 @@ fn simple(t: &Touche, r: &Resume, numero: usize, deck: &ReglagesDeck, lieu: &Lie
         Action::Touches { nom: n, .. } => {
             let taille = (1900 / longueur(n)).clamp(13, 38);
             let clavier = format!(r#"<rect x="14" y="26" width="116" height="62" rx="12" fill="none" stroke="{GRIS}" stroke-width="4"/>"#);
-            cadre(&(clavier + &texte(n, 57 + taille / 3, taille, BLANC) + &titre("Touche")), false)
+            cadre(&(clavier + &texte(n, 57 + taille / 3, taille, BLANC) + &titre(if en_marche { "Maintenue" } else { "Touche" })), en_marche)
         }
-        Action::Clic { clic } => {
+        Action::Clic { clic, .. } => {
             let mot = match clic { Clic::Gauche => "Clic gauche", Clic::Droit => "Clic droit", Clic::Milieu => "Clic molette", Clic::Avancer => "Suivante", Clic::Reculer => "Précédente", Clic::Double => "Double-clic" };
-            cadre(&(plein("M54 26L54 84L68 71L78 92L89 87L79 66L98 65Z") + &titre(mot)), false)
+            cadre(&(plein("M54 26L54 84L68 71L78 92L89 87L79 66L98 65Z") + &titre(mot)), en_marche)
         }
         Action::Ouvrir { cible } if crate::sites::icone(cible).is_some() => {
             let i = crate::sites::icone(cible).unwrap_or_default();
@@ -355,7 +356,7 @@ fn simple(t: &Touche, r: &Resume, numero: usize, deck: &ReglagesDeck, lieu: &Lie
         }
         Action::Ouvrir { cible } => cadre(&(trait_("M62 34H42V86H94V66M76 30H98V52M98 30L66 62", BLANC) + &titre(&nom_de_cible(cible))), false),
         Action::Texte { texte: t } => cadre(&(texte("Aa", 74, 48, BLANC) + &titre(t)), false),
-        Action::Macro { .. } => cadre(&(plein("M34 32L66 58L34 84ZM70 32L102 58L70 84Z") + &titre("Macro")), false),
+        Action::Macro { .. } => cadre(&(plein("M34 32L66 58L34 84ZM70 32L102 58L70 84Z") + &titre("Macro")), en_marche),
     }
 }
 
@@ -608,8 +609,8 @@ mod tests {
         let actions = [
             Action::Normal, Action::Lumieres, Action::AmbianceSuivante, Action::Ambiance { id: "arc-en-ciel".into() }, Action::Ambiance { id: "couleur-fixe".into() },
             Action::LuminositePlus, Action::LuminositeMoins, Action::VitessePlus, Action::VitesseMoins, Action::VitesseSuivante, Action::Precision,
-            Action::Media { media: Media::Muet }, Action::Clic { clic: Clic::Double }, Action::Ouvrir { cible: piege.into() }, Action::Texte { texte: piege.into() },
-            Action::Touches { touches: vec![], nom: "Ctrl + Maj + <".into() }, Action::Macro { etapes: vec![], repeter: false },
+            Action::Media { media: Media::Muet }, Action::Clic { clic: Clic::Double, bascule: false }, Action::Ouvrir { cible: piege.into() }, Action::Texte { texte: piege.into() },
+            Action::Touches { touches: vec![], nom: "Ctrl + Maj + <".into(), bascule: false }, Action::Macro { etapes: vec![], repeter: false, bascule: false },
             Action::Spotify { faire: Faire::EnCours }, Action::Spotify { faire: Faire::LecturePause }, Action::Spotify { faire: Faire::Aleatoire }, Action::Spotify { faire: Faire::Repeter }, Action::Spotify { faire: Faire::Ouvrir }, Action::DeckEcran,
             aller(Aller::Dossier { id: 1 }), aller(Aller::Retour), aller(Aller::PageSuivante), aller(Aller::PagePrecedente), aller(Aller::Page { numero: 1 }), aller(Aller::Page { numero: 0 }), aller(Aller::Numero),
         ];

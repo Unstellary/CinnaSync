@@ -73,6 +73,7 @@ pub fn veille_du_pc(dort: bool) {
 
 /// Rend la main à tous les appareils.
 pub fn arreter() {
+    cinnasync_core::bascules::tout_arreter();
     COEUR.lock().unwrap().take();
     cinnasync_core::touches::tout_relacher(true);
     virtuel::suivre(None);

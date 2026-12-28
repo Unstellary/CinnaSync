@@ -857,16 +857,18 @@ const NOMS = { " ": "Espace", Enter: "Entrée", Escape: "Échap", Backspace: "Re
 const nomTouche = (ev) => (NOMS[ev.key] || (ev.key === "Dead" || ev.key === "Unidentified" ? ev.code : ev.key.toUpperCase())) + (ev.code.startsWith("Numpad") ? " (pavé)" : "");
 const SPECIALES = [...Array.from({ length: 12 }, (_, i) => `F${i + 13}`).map((f) => [f, f]), ["PrintScreen", "Impr. écran"], ["ScrollLock", "Arrêt défil"], ["ContextMenu", "Menu"]];
 
+const BOUTONS_CLIC = ["gauche", "milieu", "droit", "reculer", "avancer"];
 /** Écoute le clavier jusqu'à ce que tout soit relâché, puis rend { touches, nom }. */
 function ecouter(bouton, fini, plusieurs) {
   if (capture) return arreterCapture();
   const texte = bouton.textContent;
   let tenues = new Map(), vues = new Map(), dernier = null;
-  bouton.classList.add("ecoute"); bouton.textContent = plusieurs ? "J'enregistre… clique ici pour finir" : "Appuie sur la touche ou le raccourci…";
+  const pause = () => { if (dernier && plusieurs) plusieurs(Math.min(10000, Math.round(performance.now() - dernier))); };
+  bouton.classList.add("ecoute"); bouton.textContent = plusieurs ? "J'enregistre touches et clics… clique ici pour finir" : "Appuie sur la touche ou le raccourci…";
   capture = {
     touche(ev) {
       ev.preventDefault(); ev.stopPropagation();
-      if (ev.type === "keydown") { if (!ev.repeat && vues.size < 6) { if (!vues.size && dernier && plusieurs) plusieurs(Math.min(10000, Math.round(performance.now() - dernier))); tenues.set(ev.code, 1); vues.set(ev.code, nomTouche(ev)); } return; }
+      if (ev.type === "keydown") { if (!ev.repeat && vues.size < 6) { if (!vues.size) pause(); tenues.set(ev.code, 1); vues.set(ev.code, nomTouche(ev)); } return; }
       tenues.delete(ev.code);
       if (ev.key === "PrintScreen") vues.set(ev.code, "Impr. écran");
       if (tenues.size || !vues.size) return;
@@ -875,11 +877,20 @@ function ecouter(bouton, fini, plusieurs) {
       if (!plusieurs) arreterCapture();
       fini(r);
     },
+    // Pour une macro, un clic ailleurs que sur le bouton est une étape de plus.
+    clic(ev) {
+      if (!plusieurs || bouton.contains(ev.target)) return;
+      ev.preventDefault(); ev.stopPropagation();
+      if (ev.type !== "mousedown" || !BOUTONS_CLIC[ev.button]) return;
+      pause(); dernier = performance.now();
+      fini({ clic: BOUTONS_CLIC[ev.button] });
+    },
     fin() { bouton.classList.remove("ecoute"); bouton.textContent = texte; },
   };
 }
 function arreterCapture() { const c = capture; capture = null; if (c) c.fin(); }
 for (const t of ["keydown", "keyup"]) addEventListener(t, (ev) => { if (capture) capture.touche(ev); }, true);
+for (const t of ["mousedown", "mouseup", "click", "auxclick", "contextmenu"]) addEventListener(t, (ev) => { if (capture) capture.clic(ev); }, true);
 addEventListener("blur", arreterCapture);
 
 /** Les actions, rangées par rayons : [nom, icône, action ou brouillon, où elle a un sens]. */
@@ -939,18 +950,25 @@ const CLICS = [["gauche", "Clic gauche"], ["droit", "Clic droit"], ["milieu", "C
 const CINNA = [["precision", "Mode précision (tant qu'on appuie)"], ["vitesse-plus", "Vitesse suivante"], ["vitesse-moins", "Vitesse précédente"], ["vitesse-suivante", "Vitesse suivante, en boucle"], ["ambiance-suivante", "Ambiance suivante"], ["lumieres", "Allumer ou éteindre les lumières"], ["luminosite-plus", "Lumières plus fortes"], ["luminosite-moins", "Lumières plus douces"]];
 const dans = (liste, id) => (liste.find(([i]) => i === id) || [])[1];
 const NORMAUX = { 7: "Ambiance suivante", 8: "Vitesse suivante", 9: "Vitesse précédente", 10: "Ouvre le Stream Deck à l'écran" };
+const enBascule = (a) => (a.bascule ? ", marche / arrêt" : "");
+/** Une fois, tant qu'on appuie, ou d'un appui à l'autre. */
+function quand(modes, actif, choisir) {
+  return el("div", { className: "serre" }, ...modes.map(([id, nom]) => el("button", { className: "puce", "aria-pressed": id === actif, onclick: () => choisir(id) }, nom)));
+}
+const TENU = ["tenu", "Tant que j'appuie"], BASCULE = ["bascule", "Marche / arrêt"];
+const AIDE_BASCULE = "Un appui lance, un autre arrête, avec le même bouton. Tout s'arrête aussi si tu changes de fenêtre, si le PC se met en veille ou si CinnaSync se ferme.";
 function resume(a, i, souris) {
   switch (a.type) {
     case "normal": return !souris ? "Rien de plus" : NORMAUX[i] || "Son rôle normal";
-    case "touches": return a.nom;
+    case "touches": return a.nom + enBascule(a);
     case "deck": return dans(ALLER, a.aller.vers) + (a.aller.numero ? " " + a.aller.numero : "");
     case "media": return dans(MEDIAS, a.media);
     case "spotify": return "Spotify : " + trouverAction(a)[0].toLowerCase();
-    case "clic": return dans(CLICS, a.clic);
+    case "clic": return dans(CLICS, a.clic) + enBascule(a);
     case "ambiance": return "Ambiance " + ((etat.ambiances.find((x) => x.id === a.id) || {}).nom || "inconnue");
     case "ouvrir": return "Ouvre " + a.cible;
     case "texte": return "Écrit « " + a.texte + " »";
-    case "macro": return `Macro, ${a.etapes.length} étape${a.etapes.length > 1 ? "s" : ""}`;
+    case "macro": return `Macro, ${a.etapes.length} étape${a.etapes.length > 1 ? "s" : ""}` + enBascule(a);
     default: return dans(CINNA, a.type) || dans(TYPES, a.type);
   }
 }
@@ -989,39 +1007,44 @@ function editeur(a, i, envoyer, garder, souris) {
     case "deck": return choixAller(a, etat.reglages.stream_deck, envoyer);
     case "deck-ecran": return [el("p", {}, "Ouvre le panneau de touches sous le curseur, ou le ferme. Il se règle dans la page Stream Deck.")];
     case "spotify": return [el("p", {}, a.faire === "en-cours" ? "Montre la pochette et le titre. Un appui met en pause ou relance. Si Spotify est fermé, il s'ouvre." : a.faire === "ouvrir" ? "Lance Spotify, ou le ramène devant." : "Commande seulement Spotify, même si une vidéo tourne à côté. Aucun compte à relier.")];
-    case "clic": return [choix(CLICS, a.clic, (clic) => envoyer({ type: "clic", clic }), "Quel clic")];
+    case "clic": return [choix(CLICS, a.clic, (clic) => envoyer({ type: "clic", clic, bascule: !!a.bascule && clic !== "double" }), "Quel clic"),
+      ...(a.clic === "double" ? [] : [quand([TENU, BASCULE], a.bascule ? "bascule" : "tenu", (m) => envoyer({ ...a, bascule: m === "bascule" })), el("p", {}, a.bascule ? AIDE_BASCULE : "Le clic reste enfoncé tant que tu gardes le bouton appuyé.")])];
     case "ouvrir": return [texte("input", "cible", (a.cible ? estUnSite(a.cible) : ouvrirSite) ? "Exemple : youtube.com" : "Exemple : C:\\Jeux\\jeu.exe"), el("p", {}, (a.cible ? estUnSite(a.cible) : ouvrirSite) ? (a.cible && etat.sites_sans_icone.includes(hoteDe(a.cible)) ? "Ce site ne donne pas son icône à CinnaSync. Choisis une icône ou un emoji plus bas." : "Colle l'adresse du site. Son icône se met toute seule sur la touche.") : "Colle le chemin du programme, du fichier ou du dossier.")];
     case "texte": return [texte("textarea", "texte", "Le texte à écrire")];
     case "touches": {
       const b = el("button", { className: "capture" }, a.nom || "Clique ici, puis appuie sur ta touche");
-      b.onclick = () => ecouter(b, (r) => envoyer({ type: "touches", ...r }));
+      b.onclick = () => ecouter(b, (r) => envoyer({ type: "touches", ...r, bascule: !!a.bascule }));
       const principales = a.touches.filter((t) => !MODIFS.some(([m]) => m === t)), nomPrincipal = a.nom.split(" + ").filter((n) => !MODIFS.some(([, m]) => m === n));
-      const refaire = (mods, touches, noms) => envoyer({ type: "touches", touches: [...mods.map((m) => m[0]), ...touches], nom: [...mods.map((m) => m[1]), ...noms].join(" + ") });
+      const refaire = (mods, touches, noms) => envoyer({ type: "touches", touches: [...mods.map((m) => m[0]), ...touches], nom: [...mods.map((m) => m[1]), ...noms].join(" + "), bascule: !!a.bascule });
       const actifs = MODIFS.filter(([m]) => a.touches.includes(m));
       return [b,
         el("div", { className: "serre" }, "Avec", ...MODIFS.map((m) => { const la = actifs.includes(m); const suite = MODIFS.filter((x) => (x === m ? !la : actifs.includes(x))); return el("button", { className: "puce", "aria-pressed": la, disabled: !suite.length && !principales.length, onclick: () => refaire(suite, principales, nomPrincipal) }, m[1]); })),
         el("div", { className: "serre" }, "Touche spéciale", choix([["", "Choisir…"], ...SPECIALES], SPECIALES.some(([t]) => t === principales[0]) ? principales[0] : "", (t) => t && refaire(actifs, [t], [dans(SPECIALES, t)]), "Touche spéciale")),
-        el("p", {}, "La touche reste enfoncée tant que tu gardes le bouton appuyé.")];
+        a.touches.length ? quand([TENU, BASCULE], a.bascule ? "bascule" : "tenu", (m) => envoyer({ ...a, bascule: m === "bascule" })) : "",
+        el("p", {}, a.bascule ? AIDE_BASCULE : "La touche reste enfoncée tant que tu gardes le bouton appuyé.")];
     }
     case "macro": {
       const poser = (f) => { const m = structuredClone(a); f(m); m.etapes.length ? envoyer(m) : garder(m); };
-      const enregistrer = el("button", { className: "capture" }, "Enregistrer ce que je tape");
+      const enregistrer = el("button", { className: "capture" }, "Enregistrer mes touches et mes clics");
       let nouvelles = [];
       enregistrer.onclick = () => {
         if (capture) { arreterCapture(); return nouvelles.length ? poser((m) => { m.etapes = [...m.etapes, ...nouvelles].slice(0, 100); }) : null; }
         nouvelles = [];
-        ecouter(enregistrer, (r) => { nouvelles.push({ type: "touches", ...r }); enregistrer.textContent = nouvelles.filter((e) => e.nom).map((e) => e.nom).join(", ") + " · clique ici pour finir"; }, (ms) => nouvelles.push({ type: "pause", ms }));
+        ecouter(enregistrer, (r) => { nouvelles.push(r.clic ? { type: "clic", clic: r.clic } : { type: "touches", ...r }); enregistrer.textContent = nouvelles.filter((e) => e.type !== "pause").map((e) => e.nom || dans(CLICS, e.clic)).join(", ") + " · clique ici pour finir"; }, (ms) => nouvelles.push({ type: "pause", ms }));
       };
       const ligne = (e, n) => {
         const champ = e.type === "pause" ? el("input", { type: "number", className: "champ nombre", min: 0, max: 10000, step: 10, value: e.ms, "aria-label": "Pause en millisecondes", onchange: (ev) => poser((m) => { m.etapes[n].ms = Math.min(10000, Math.max(0, Math.round(+ev.target.value) || 0)); }) })
-          : e.type === "texte" ? el("input", { className: "champ", style: "flex:1", value: e.texte, "aria-label": "Texte", onchange: (ev) => ev.target.value && poser((m) => { m.etapes[n].texte = ev.target.value; }) }) : el("div", { className: "large" }, e.nom);
-        return el("div", { className: "rangee", style: "padding:5px 10px" }, e.type === "pause" ? "Pause" : e.type === "texte" ? "Écrire" : null, champ, e.type === "pause" ? el("div", { className: "large" }, "ms") : null,
+          : e.type === "texte" ? el("input", { className: "champ", style: "flex:1", value: e.texte, "aria-label": "Texte", onchange: (ev) => ev.target.value && poser((m) => { m.etapes[n].texte = ev.target.value; }) })
+          : e.type === "clic" ? el("div", { className: "large" }, choix(CLICS, e.clic, (c) => poser((m) => { m.etapes[n].clic = c; if (c === "double") m.etapes[n].tenir = false; }), "Quel clic")) : el("div", { className: "large" }, e.nom);
+        const tenir = (e.type === "touches" || e.type === "clic") && e.clic !== "double" ? el("button", { className: "puce", title: "Reste enfoncé jusqu'à la fin de la macro", "aria-pressed": !!e.tenir, onclick: () => poser((m) => { m.etapes[n].tenir = !e.tenir; }) }, "Maintenir") : "";
+        return el("div", { className: "rangee", style: "padding:5px 10px" }, e.type === "pause" ? "Pause" : e.type === "texte" ? "Écrire" : null, champ, e.type === "pause" ? el("div", { className: "large" }, "ms") : null, tenir,
           el("button", { className: "bouton petit", title: "Monter", "aria-label": "Monter", disabled: !n, onclick: () => poser((m) => { m.etapes.splice(n - 1, 0, ...m.etapes.splice(n, 1)); }) }, "↑"),
           el("button", { className: "bouton petit", title: "Retirer", "aria-label": "Retirer", onclick: () => poser((m) => { m.etapes.splice(n, 1); }) }, "✕"));
       };
       return [enregistrer, el("div", { style: "margin-top:12px" }, ...a.etapes.map(ligne)),
-        el("div", { className: "serre" }, el("button", { className: "bouton petit", onclick: () => poser((m) => { m.etapes.push({ type: "pause", ms: 100 }); }) }, "+ Pause"), el("button", { className: "bouton petit", onclick: () => poser((m) => { m.etapes.push({ type: "texte", texte: "texte" }); }) }, "+ Texte")),
-        el("div", { className: "serre" }, el("button", { className: "puce", "aria-pressed": a.repeter, onclick: () => poser((m) => { m.repeter = !m.repeter; }) }, "Répéter tant que j'appuie"))];
+        el("div", { className: "serre" }, el("button", { className: "bouton petit", onclick: () => poser((m) => { m.etapes.push({ type: "pause", ms: 100 }); }) }, "+ Pause"), el("button", { className: "bouton petit", onclick: () => poser((m) => { m.etapes.push({ type: "clic", clic: "gauche" }); }) }, "+ Clic"), el("button", { className: "bouton petit", onclick: () => poser((m) => { m.etapes.push({ type: "texte", texte: "texte" }); }) }, "+ Texte")),
+        quand([["une", "Une fois"], TENU, BASCULE], a.bascule ? "bascule" : a.repeter ? "tenu" : "une", (x) => poser((m) => { m.repeter = x === "tenu"; m.bascule = x === "bascule"; })),
+        el("p", {}, a.bascule ? "Se répète sans fin. " + AIDE_BASCULE : a.repeter ? "Se répète tant que tu gardes le bouton appuyé." : "Se joue une fois à chaque appui.")];
     }
     case "precision": return [el("p", {}, "Le curseur ralentit tant que tu gardes le bouton appuyé.")];
     default: return [];

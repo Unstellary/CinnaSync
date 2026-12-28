@@ -37,6 +37,9 @@ Chez Luc vers 1h10 : souris figée, Alt+Tab mort jusqu'à la fermeture de l'appl
 - **Stream Deck, pages et dossiers** (0.9.0) : voir `docs/streamdeck-parite.md`. L'endroit affiché (`Lieu`) vit dans `core/src/deck.rs` et n'est pas enregistré ; une touche de navigation agit sans attendre le cœur. Les anciens réglages deviennent la première page. Dans un dossier, la touche 1 est toujours « Retour ».
 - **Presets** (0.10.0, `core/src/presets.rs`) : bouton « Créer un preset » ; nom, 1 à 8 couleurs, mouvement (immobile, défile, respire, fondu, nuages), vitesse, aperçus animés. Un preset est une ambiance comme les autres : menu de l'icône, touches, plugin. 40 au plus. Supprimé, il laisse ses touches sans effet.
 - **Stream Deck Neo** (0.10.0) : le modèle de Luc. Petit écran (heure, date, page, batterie de la souris, lumières, texte ; une ou deux moitiés) et capteurs = page précédente / suivante, ou sortir du dossier. La démo montre un Neo.
+- **Macros** (0.14.0, demande de Luc) : clics dans les macros, étapes « Maintenir », et trois façons de lancer : une fois, tant qu'on appuie, marche / arrêt (`core/src/bascules.rs`). Vaut aussi pour une touche (Z + D) ou un clic seul. L'enregistreur prend les clics. Sécurités : tout s'arrête au changement de fenêtre, à la veille, à la fermeture, à l'arrêt d'urgence ou si le bouton change de rôle ; Alt et Windows ne peuvent pas être maintenues. La veille de la souris ne l'arrête pas.
+- **Icônes des sites** (0.14.0, demande de Luc) : une touche « Site web » prend l'icône du site une fois, sur le site lui-même, puis la garde dans `%APPDATA%\CinnaSync\sites`. 12 vrais sites essayés, CurseForge compris.
+- **Mêmes touches que sur le bureau** (0.14.0, demande de Luc) : le Stream Deck à l'écran peut montrer les touches et la page du vrai.
 - **Les autres claviers sans iCUE** (0.13.0, demande de Luc) : K70 CORE (et SE), K70 CORE TKL (et WIRELESS en câble), K70 PRO, K70 MAX, K70 PRO TKL, K70 RGB TKL, K70 PRO MINI, K65 RGB MINI, K65 PRO MINI, K65 PLUS WIRELESS et K100 AIR en câble. Reconnus au branchement par leur numéro ; un seul langage, une ligne par modèle dans `core/src/claviers.rs`. Aucun rôle de touche envoyé. K70 CORE en photo, cinq couleurs : noir, gris, blanc SE, Sakura et Sakura de nuit ; les autres sont dessinés. Un appareil Corsair branché mais pas géré est nommé avec son numéro (Réglages, et page vide).
 - **Son du bouton micro du casque** (0.12.0, demandé par Luc) : deux notes qui descendent quand le micro se coupe, qui montent quand il se rallume ; aucun, doux, normal ou fort, page Casque. Sans iCUE seulement : c'est CinnaSync qui coupe le micro (`core/src/micro.rs`). Pas essayé sur le vrai casque.
 - **Batterie de la souris** (0.12.0, signalée par Luc) : elle s'effaçait dès que la souris dormait, et « ? » ne disait pas pourquoi. Maintenant la dernière valeur reste, en gris, et sans valeur le petit écran dit « À connecter » ou « Introuvable », avec le bouton pour connecter juste dessous.
@@ -75,6 +78,7 @@ Chez Luc vers 1h10 : souris figée, Alt+Tab mort jusqu'à la fermeture de l'appl
 Claviers, plus tard : barre lumineuse du haut des K70 PRO et MAX, bord du K70 PRO MINI, sans-fil par clé, anciens modèles (K70 LUX, MK.2, K95… : autre langage), K55, K57 et K60.
 
 Demandes de Luc des 27 et 28/12/2026, dans cet ordre :
+0. Photos des produits téléchargées seulement pour les appareils branchés (le traitement d'image est commencé).
 1. **Volume par appli**, puis **Discord**.
 2. Cliquer sur la photo de la souris pour choisir un bouton (« que tout soit bien visuel »).
 

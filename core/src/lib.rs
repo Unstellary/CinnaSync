@@ -25,6 +25,7 @@
 pub mod actions;
 pub mod ambiances;
 pub mod appareil;
+pub mod bascules;
 pub mod casque;
 pub mod claviers;
 pub mod commandes;

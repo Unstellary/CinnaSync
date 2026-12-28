@@ -15,7 +15,7 @@ Le détail (étapes, protocole, interface, Stream Deck) est dans **CAHIER-DES-CH
 ## Règles d'appli
 - Interface en français, sobre et violette, thème sombre ou clair, une page par catégorie.
 - Légère : Luc joue avec. Rien de lourd en fond, l'interface libère sa mémoire quand on la ferme.
-- Mise à jour par GitHub (demande de Luc du 27/12/2026) : `src/maj.rs` est le **seul** accès réseau permis. Aucun port ouvert, aucune télémétrie.
+- Réseau : seulement `src/reseau.rs`, et seulement pour la mise à jour par GitHub (`src/maj.rs`) et l'icône d'un site, prise une fois sur le site lui-même (`src/sites.rs`, demande de Luc du 28/12/2026). Aucun port ouvert, aucune télémétrie, aucun autre service sans l'accord de Luc.
 - Tourne sans droits administrateur. **Seule exception, acceptée par Luc le 27/12/2026 : la RAM**, par une copie de l'appli lancée avec `--ram`, après un clic et l'accord de Windows. Luc a aussi accepté (27/12/2026, son PC gamer seulement) une tâche planifiée et une copie dans Program Files, posées par l'interrupteur « L'allumer toute seule » (`src/tache.rs`). Cette copie ne fait que la RAM et n'est jamais remplacée sans l'accord de Windows. Ne pas poser la tâche sur la S30.
 - Licence : le code vient de projets **GPL-3.0**. Garder les licences et les auteurs d'origine. Dépôt public depuis le 28/12/2026 (accord de Luc) : ne rien y mettre de privé. Photos de Corsair dans l'exe (choix de Luc), jamais dans le dépôt.
 
@@ -26,7 +26,7 @@ Le détail (étapes, protocole, interface, Stream Deck) est dans **CAHIER-DES-CH
 
 ## Architecture
 - `core/` (cinnasync-core) : tout sauf l'interface. `commandes.rs` est **la seule entrée** (`Coeur::executer`) pour la page, l'icône et plus tard le Stream Deck ; ne pas la contourner. Ambiances : `ambiances.rs` ; celles de l'utilisateur : `presets.rs`. Une famille d'appareils = un module qui respecte `appareil.rs`.
-- Souris : `pilote.rs` (connexion, réglages), `lien.rs` (**seul** accès en écriture, limité aux appareils de `permis`), `souris.rs` (trames), `actions.rs` et `touches.rs` (boutons). Rien ne part sans `souris.pilotee`, que seul le bouton « Connecter ma souris » active.
+- Souris : `pilote.rs` (connexion, réglages), `lien.rs` (**seul** accès en écriture, limité aux appareils de `permis`), `souris.rs` (trames), `actions.rs`, `bascules.rs` (marche / arrêt) et `touches.rs` (boutons). Rien ne part sans `souris.pilotee`, que seul le bouton « Connecter ma souris » active.
 - Sécurité : `securite.rs` (mode sans échec, note de ce qui est pris en main), `src/gardien.rs` (rend la main après un kill), `src/urgence.rs` (Ctrl + Alt + Maj + F11). Jamais de hook clavier ou souris, jamais de `SetCapture`. Rien vers la souris pendant 10 s après son retour, jamais de reprise d'office au lancement.
 - Sans iCUE : `natif.rs` (un fil par appareil), `k100.rs`, `claviers.rs` (ses cousins, une ligne par modèle) et `casque.rs` (trames). Rien ne part sans `sans_icue`, que seul l'utilisateur active, ni tant qu'iCUE.exe tourne. Mêmes noms et numéros de LED qu'iCUE, pour garder les réglages.
 - RAM sans iCUE : `core/src/ram.rs` (barrettes vues par Windows, recherche, trames), `core/src/pawnio.rs` (pilote PawnIO ; n'écrit que les registres 0x31 et 0x32 des lumières), `src/ram.rs` (copie `--ram` avec les droits, qui ne reçoit que des couleurs par un canal nommé ; `/api/ram`), fichiers signés dans `outils/pawnio/`. Ne pas installer le pilote sur la S30.

@@ -336,10 +336,13 @@ impl ReglagesDeck {
     }
 
     /// Ce que fait une touche à cet endroit. `None` : elle est vide.
+    pub fn toutes(&self) -> impl Iterator<Item = &Action> {
+        self.pages.iter().chain(&self.dossiers).flat_map(|p| p.touches.values()).chain(self.epinglees.values()).map(|t| &t.action)
+    }
+
     /// Les sites ouverts par les touches, où qu'elles soient.
     pub fn sites(&self) -> impl Iterator<Item = String> + '_ {
-        let toutes = self.pages.iter().chain(&self.dossiers).flat_map(|p| p.touches.values()).chain(self.epinglees.values());
-        toutes.filter_map(|t| match &t.action {
+        self.toutes().filter_map(|a| match a {
             Action::Ouvrir { cible } => crate::sites::hote(cible),
             _ => None,
         })

@@ -3,6 +3,7 @@
 //! Ce qu'un bouton a enfoncé est toujours relâché, même si on change son rôle entre-temps ou
 //! si la souris disparaît : aucune touche ne reste coincée.
 
+use crate::bascules;
 use crate::commandes::Commande;
 use crate::musique::Faire;
 use crate::reglages_souris::{Action, Aller, Clic, Etape, Media};
@@ -24,6 +25,10 @@ pub trait Sortie: Send + Sync + 'static {
     fn ouvrir(&self, cible: &str);
     fn commande(&self, c: Commande);
     fn precision(&self, active: bool);
+    /// La fenêtre de devant, 0 si Windows n'en donne pas.
+    fn fenetre(&self) -> usize {
+        0
+    }
     fn spotify(&self, f: Faire) {
         crate::musique::faire(f);
     }
@@ -35,6 +40,9 @@ struct Tache {
     continuer: Arc<AtomicBool>,
     /// Reste vrai tant que le bouton est tenu.
     tenu: Option<Arc<AtomicBool>>,
+    /// S'arrête si une autre fenêtre passe devant. Sans ça, une souris qui tombe en panne
+    /// laisserait une touche enfoncée partout, sans plus aucun bouton pour l'arrêter.
+    sur_place: bool,
 }
 
 pub struct Boutons {
@@ -98,6 +106,9 @@ impl Boutons {
     }
 
     fn appuyer(&mut self, i: usize, a: &Action) {
+        if a.bascule() {
+            return basculer(&self.sortie, a);
+        }
         let s = &self.sortie;
         match a {
             // Ces quatre boutons ne font rien d'eux-mêmes en mode logiciel.
@@ -112,7 +123,7 @@ impl Boutons {
             Action::Rien => {}
             Action::Touches { touches, .. } => s.touches(touches, true),
             Action::Media { media } => s.media(*media),
-            Action::Clic { clic } => s.clic(*clic, true),
+            Action::Clic { clic, .. } => s.clic(*clic, true),
             Action::VitessePlus => s.commande(Commande::PalierDpiEcart { ecart: 1 }),
             Action::VitesseMoins => s.commande(Commande::PalierDpiEcart { ecart: -1 }),
             Action::VitesseSuivante => s.commande(Commande::PalierDpiSuivant),
@@ -132,7 +143,7 @@ impl Boutons {
             Action::Spotify { faire } => s.spotify(*faire),
             Action::DeckEcran => s.commande(Commande::BasculerDeckEcran { visible: None }),
             Action::Texte { texte } => self.lancer(vec![Etape::Texte { texte: texte.clone() }], None),
-            Action::Macro { etapes, repeter } => {
+            Action::Macro { etapes, repeter, .. } => {
                 // Un nouveau témoin par appui : relâcher puis réappuyer ne relance pas l'ancien.
                 self.tenus[i] = Arc::new(AtomicBool::new(true));
                 self.lancer(etapes.clone(), repeter.then(|| self.tenus[i].clone()));
@@ -141,13 +152,15 @@ impl Boutons {
     }
 
     fn lancer(&self, etapes: Vec<Etape>, tenu: Option<Arc<AtomicBool>>) {
-        let _ = self.macros.send(Tache { etapes, continuer: self.continuer.clone(), tenu });
+        let _ = self.macros.send(Tache { etapes, continuer: self.continuer.clone(), tenu, sur_place: false });
     }
 
     fn relacher(&mut self, i: usize) {
         match self.enfonces[i].take() {
+            // Celle-là attend un deuxième appui.
+            Some(a) if a.bascule() => {}
             Some(Action::Touches { touches, .. }) => self.sortie.touches(&touches, false),
-            Some(Action::Clic { clic }) => self.sortie.clic(clic, false),
+            Some(Action::Clic { clic, .. }) => self.sortie.clic(clic, false),
             Some(Action::Precision) => self.sortie.precision(false),
             Some(Action::Macro { .. }) => self.tenus[i].store(false, Ordering::SeqCst),
             _ => {}
@@ -161,14 +174,69 @@ impl Drop for Boutons {
     }
 }
 
+/// Joue `etapes` en boucle jusqu'au prochain appui sur la même action.
+fn basculer(s: &Arc<dyn Sortie>, a: &Action) {
+    let etapes = match a {
+        Action::Touches { touches, nom, .. } => vec![Etape::Touches { touches: touches.clone(), nom: nom.clone(), tenir: true }],
+        Action::Clic { clic, .. } => vec![Etape::Clic { clic: *clic, tenir: true }],
+        Action::Macro { etapes, .. } => etapes.clone(),
+        _ => return,
+    };
+    let Some(temoin) = bascules::basculer(a) else { return };
+    let (s, t) = (s.clone(), Tache { etapes, continuer: temoin.clone(), tenu: Some(temoin.clone()), sur_place: true });
+    // Chacune son fil : elle dure, et ne doit pas faire attendre les autres macros.
+    if std::thread::Builder::new().name("bascule".into()).spawn(move || { jouer(&*s, &t); bascules::finie(&temoin); }).is_err() {
+        bascules::basculer(a);
+    }
+}
+
 fn jouer(s: &dyn Sortie, t: &Tache) {
-    let encore = || t.continuer.load(Ordering::SeqCst);
+    let mut tenues = Vec::new();
+    derouler(s, t, &mut tenues);
+    // Quoi qu'il arrive, ce qui était tenu est relâché.
+    for e in tenues.into_iter().rev() {
+        match e {
+            Etape::Touches { touches, .. } => s.touches(touches, false),
+            Etape::Clic { clic, .. } => s.clic(*clic, false),
+            _ => {}
+        }
+    }
+}
+
+fn derouler<'a>(s: &dyn Sortie, t: &'a Tache, tenues: &mut Vec<&'a Etape>) {
+    let depart = std::cell::Cell::new(0);
+    let encore = || {
+        if t.sur_place {
+            match (depart.get(), s.fenetre()) {
+                (_, 0) => {}
+                (0, f) => depart.set(f),
+                (d, f) if d != f => return false,
+                _ => {}
+            }
+        }
+        t.continuer.load(Ordering::SeqCst)
+    };
     loop {
         for e in &t.etapes {
             if !encore() {
                 return;
             }
             match e {
+                // Déjà tenue depuis le tour d'avant.
+                Etape::Touches { tenir: true, .. } | Etape::Clic { tenir: true, .. } if tenues.contains(&e) => {}
+                Etape::Touches { touches, tenir: true, .. } => {
+                    s.touches(touches, true);
+                    tenues.push(e);
+                }
+                Etape::Clic { clic, tenir: true } if *clic != Clic::Double => {
+                    s.clic(*clic, true);
+                    tenues.push(e);
+                }
+                Etape::Clic { clic, .. } => {
+                    s.clic(*clic, true);
+                    std::thread::sleep(APPUI);
+                    s.clic(*clic, false);
+                }
                 Etape::Touches { touches, .. } => {
                     s.touches(touches, true);
                     std::thread::sleep(APPUI);
@@ -223,6 +291,9 @@ impl Sortie for Windows {
     fn precision(&self, active: bool) {
         (self.precision)(active);
     }
+    fn fenetre(&self) -> usize {
+        unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() as usize }
+    }
 }
 
 pub(crate) fn ouvrir(cible: &str) {
@@ -259,7 +330,7 @@ mod tests {
     use std::time::Instant;
 
     #[derive(Default)]
-    struct Carnet(Mutex<Vec<String>>);
+    struct Carnet(Mutex<Vec<String>>, std::sync::atomic::AtomicUsize);
     impl Carnet {
         fn note(&self, s: String) {
             self.0.lock().unwrap().push(s);
@@ -290,6 +361,9 @@ mod tests {
         fn precision(&self, active: bool) {
             self.note(format!("precision {active}"));
         }
+        fn fenetre(&self) -> usize {
+            self.1.load(Ordering::SeqCst)
+        }
     }
 
     fn boutons(f: impl Fn(&mut [Action; NB_BOUTONS])) -> (Arc<Carnet>, Boutons) {
@@ -302,7 +376,7 @@ mod tests {
     }
 
     fn touche(n: &str) -> Action {
-        Action::Touches { touches: vec!["ControlLeft".into(), n.into()], nom: n.into() }
+        Action::Touches { touches: vec!["ControlLeft".into(), n.into()], nom: n.into(), bascule: false }
     }
 
     fn attendre(c: &Carnet, ok: impl Fn(&[String]) -> bool) {
@@ -341,7 +415,7 @@ mod tests {
     fn la_souris_disparait_et_rien_ne_reste_coince() {
         let (c, mut b) = boutons(|a| {
             a[3] = Action::Precision;
-            a[4] = Action::Clic { clic: Clic::Milieu };
+            a[4] = Action::Clic { clic: Clic::Milieu, bascule: false };
             a[5] = touche("KeyV");
         });
         b.changer(0b11_1000);
@@ -352,12 +426,75 @@ mod tests {
         assert!(c.lu().is_empty());
     }
 
+    /// Blocage du 28/12/2026 : sans souris pour l'arrêter, une touche tenue doit se lâcher seule.
+    #[test]
+    fn changer_de_fenetre_arrete_tout() {
+        let avancer = Action::Touches { touches: vec!["KeyE".into()], nom: "E".into(), bascule: true };
+        let (c, mut b) = boutons(|a| a[5] = avancer.clone());
+        c.1.store(7, Ordering::SeqCst);
+        b.changer(1 << 5);
+        b.changer(0);
+        attendre(&c, |l| l.len() == 1);
+        std::thread::sleep(Duration::from_millis(100));
+        // Windows n'en donne parfois aucune, un court instant.
+        c.1.store(0, Ordering::SeqCst);
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(c.lu(), ["+KeyE"]);
+        c.1.store(8, Ordering::SeqCst);
+        attendre(&c, |l| l.len() == 1);
+        assert_eq!(c.lu(), ["-KeyE"]);
+        let debut = Instant::now();
+        while bascules::en_marche(&avancer) {
+            assert!(debut.elapsed() < Duration::from_secs(2));
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn un_appui_maintient_le_suivant_relache() {
+        // Les bascules sont communes à toute l'appli : cet essai a ses propres touches.
+        let avancer = Action::Touches { touches: vec!["KeyW".into(), "KeyD".into()], nom: "Z + D".into(), bascule: true };
+        let miner = Action::Macro {
+            etapes: vec![Etape::Touches { touches: vec!["KeyW".into()], nom: "Z".into(), tenir: true }, Etape::Clic { clic: Clic::Gauche, tenir: false }, Etape::Pause { ms: 5000 }],
+            repeter: false,
+            bascule: true,
+        };
+        let (c, mut b) = boutons(|a| {
+            a[5] = avancer.clone();
+            a[6] = miner.clone();
+        });
+        b.changer(1 << 5);
+        b.changer(0);
+        attendre(&c, |l| l.len() == 1);
+        // La souris s'endort : elle avance toujours.
+        b.tout_relacher();
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(c.lu(), ["+KeyW+KeyD"]);
+        assert!(bascules::en_marche(&avancer));
+        b.changer(1 << 5);
+        b.changer(0);
+        attendre(&c, |l| l.len() == 1);
+        assert_eq!(c.lu(), ["-KeyW+KeyD"]);
+        assert!(!bascules::en_marche(&avancer));
+
+        // Touche tenue et clics, coupés au milieu d'une longue pause.
+        b.changer(1 << 6);
+        b.changer(0);
+        attendre(&c, |l| l.len() == 3);
+        let debut = Instant::now();
+        // Le bouton a changé de rôle : plus rien ne pourrait l'arrêter.
+        bascules::garder(|a| *a != miner);
+        attendre(&c, |l| l.len() == 4);
+        assert!(debut.elapsed() < Duration::from_secs(2));
+        assert_eq!(c.lu(), ["+KeyW", "+Gauche", "-Gauche", "-KeyW"]);
+    }
+
     #[test]
     fn macro_dans_l_ordre_et_repetee_tant_que_le_bouton_est_tenu() {
-        let etape = |n: &str| Etape::Touches { touches: vec![n.into()], nom: n.into() };
+        let etape = |n: &str| Etape::Touches { touches: vec![n.into()], nom: n.into(), tenir: false };
         let (c, mut b) = boutons(|a| {
-            a[5] = Action::Macro { etapes: vec![etape("KeyA"), Etape::Pause { ms: 5 }, Etape::Texte { texte: "gg".into() }], repeter: false };
-            a[6] = Action::Macro { etapes: vec![etape("KeyB")], repeter: true };
+            a[5] = Action::Macro { etapes: vec![etape("KeyA"), Etape::Pause { ms: 5 }, Etape::Texte { texte: "gg".into() }], repeter: false, bascule: false };
+            a[6] = Action::Macro { etapes: vec![etape("KeyB")], repeter: true, bascule: false };
         });
         b.changer(1 << 5);
         attendre(&c, |l| l.len() == 3);

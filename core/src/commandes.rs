@@ -191,6 +191,11 @@ pub struct Resume {
 }
 
 impl Reglages {
+    /// Tout ce que font les boutons et les touches.
+    fn actions(&self) -> impl Iterator<Item = &crate::reglages_souris::Action> {
+        self.souris.boutons.iter().chain(self.appareils.values().flat_map(|a| a.touches_g.values())).chain(self.stream_deck.toutes()).chain(self.deck_ecran.toutes())
+    }
+
     /// Les touches du Stream Deck à l'écran : les siennes, ou celles du bureau.
     fn touches_ecran(&self) -> &ReglagesDeck {
         if self.forme_ecran.comme_bureau { &self.stream_deck } else { &self.deck_ecran }
@@ -490,6 +495,10 @@ impl Coeur {
             self.animation = Animation::nouvelle();
         }
         self.reglages = nouveaux;
+        // La démo n'y touche pas : les essais partagent ces bascules.
+        if !self.demo {
+            crate::bascules::garder(|a| self.reglages.actions().any(|b| b == a));
+        }
         Ok(())
     }
 
@@ -591,6 +600,9 @@ impl Coeur {
     }
 
     fn endormir(&mut self, dort: bool) {
+        if !self.demo {
+            crate::bascules::tout_arreter();
+        }
         self.appareils.iter_mut().for_each(|a| a.veille_du_pc(dort));
         self.source.veille_du_pc(dort);
         self.deck.veille_du_pc(dort);

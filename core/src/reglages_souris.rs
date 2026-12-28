@@ -53,13 +53,28 @@ pub enum Clic {
     Double,
 }
 
+fn est_faux(b: &bool) -> bool {
+    !b
+}
+
 /// Une étape de macro.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub enum Etape {
     /// Appuie puis relâche. Les noms sont ceux de `KeyboardEvent.code` : la place de la
     /// touche, qui ne change pas entre AZERTY et QWERTY.
-    Touches { touches: Vec<String>, nom: String },
+    /// `tenir` : reste appuyée jusqu'à la fin de la macro.
+    Touches {
+        touches: Vec<String>,
+        nom: String,
+        #[serde(default, skip_serializing_if = "est_faux")]
+        tenir: bool,
+    },
+    Clic {
+        clic: Clic,
+        #[serde(default, skip_serializing_if = "est_faux")]
+        tenir: bool,
+    },
     Pause { ms: u32 },
     Texte { texte: String },
 }
@@ -70,10 +85,19 @@ pub enum Action {
     /// Le rôle d'origine du bouton.
     Normal,
     Rien,
-    /// Reste appuyé tant que le bouton l'est.
-    Touches { touches: Vec<String>, nom: String },
+    /// Reste appuyé tant que le bouton l'est ; `bascule` : jusqu'au prochain appui.
+    Touches {
+        touches: Vec<String>,
+        nom: String,
+        #[serde(default, skip_serializing_if = "est_faux")]
+        bascule: bool,
+    },
     Media { media: Media },
-    Clic { clic: Clic },
+    Clic {
+        clic: Clic,
+        #[serde(default, skip_serializing_if = "est_faux")]
+        bascule: bool,
+    },
     VitessePlus,
     VitesseMoins,
     VitesseSuivante,
@@ -87,7 +111,14 @@ pub enum Action {
     /// Programme, dossier ou site.
     Ouvrir { cible: String },
     Texte { texte: String },
-    Macro { etapes: Vec<Etape>, repeter: bool },
+    /// `repeter` : tant que le bouton est tenu ; `bascule` : jusqu'au prochain appui.
+    Macro {
+        etapes: Vec<Etape>,
+        #[serde(default)]
+        repeter: bool,
+        #[serde(default, skip_serializing_if = "est_faux")]
+        bascule: bool,
+    },
     /// Se déplacer dans les pages et les dossiers du Stream Deck.
     Deck { aller: Aller },
     /// Seulement Spotify, même si autre chose joue.
@@ -176,9 +207,20 @@ impl ReglagesSouris {
     }
 }
 
+impl Action {
+    /// Un appui la lance, le suivant l'arrête. Un double-clic ne se maintient pas.
+    pub fn bascule(&self) -> bool {
+        match self {
+            Action::Touches { bascule, .. } | Action::Macro { bascule, .. } => *bascule,
+            Action::Clic { clic, bascule } => *bascule && *clic != Clic::Double,
+            _ => false,
+        }
+    }
+}
+
 pub fn verifier_action(a: &Action) -> Result<(), String> {
     match a {
-        Action::Touches { touches, .. } => verifier_touches(touches),
+        Action::Touches { touches, bascule, .. } => verifier_touches(touches).and_then(|_| verifier_tenues(touches, *bascule)),
         Action::Ouvrir { cible } if cible.trim().is_empty() || cible.len() > 1000 => Err("Indique le programme, le dossier ou le site à ouvrir.".into()),
         Action::Ambiance { id } if crate::ambiances::trouver(id, &[]).is_none() && !crate::presets::est_un_preset(id) => Err("Cette ambiance n'existe pas.".into()),
         Action::Texte { texte } => verifier_texte(texte),
@@ -187,9 +229,9 @@ pub fn verifier_action(a: &Action) -> Result<(), String> {
                 return Err(format!("Une macro a entre 1 et {MAX_ETAPES} étapes."));
             }
             etapes.iter().try_for_each(|e| match e {
-                Etape::Touches { touches, .. } => verifier_touches(touches),
+                Etape::Touches { touches, tenir, .. } => verifier_touches(touches).and_then(|_| verifier_tenues(touches, *tenir)),
                 Etape::Pause { ms } if *ms > MAX_PAUSE => Err("Une pause dure 10 secondes au plus.".into()),
-                Etape::Pause { .. } => Ok(()),
+                Etape::Pause { .. } | Etape::Clic { .. } => Ok(()),
                 Etape::Texte { texte } => verifier_texte(texte),
             })
         }
@@ -205,6 +247,14 @@ fn verifier_touches(t: &[String]) -> Result<(), String> {
         Some(t) => Err(format!("Je ne connais pas la touche {t}.")),
         None => Ok(()),
     }
+}
+
+/// Alt ou Windows maintenues sans la main dessus bloqueraient Alt+Tab et tout le PC.
+fn verifier_tenues(t: &[String], tenir: bool) -> Result<(), String> {
+    if tenir && t.iter().any(|t| t.starts_with("Alt") || t.starts_with("Meta")) {
+        return Err("Alt et la touche Windows ne peuvent pas rester enfoncées toutes seules : elles bloqueraient le PC.".into());
+    }
+    Ok(())
 }
 
 fn verifier_texte(t: &str) -> Result<(), String> {
@@ -245,9 +295,11 @@ mod tests {
         assert!(essai(|r| r.hauteur = Some(5)).is_err());
         assert!(essai(|r| r.surface = Some(6)).is_err());
         assert!(essai(|r| r.veille = Some(2)).is_err());
-        assert!(essai(|r| r.boutons[5] = Action::Touches { touches: vec!["KeyA".into()], nom: "Q".into() }).is_ok());
-        assert!(essai(|r| r.boutons[5] = Action::Touches { touches: vec!["Inconnue".into()], nom: String::new() }).is_err());
-        assert!(essai(|r| r.boutons[5] = Action::Macro { etapes: vec![Etape::Pause { ms: 10_001 }], repeter: false }).is_err());
+        assert!(essai(|r| r.boutons[5] = Action::Touches { touches: vec!["KeyA".into()], nom: "Q".into(), bascule: false }).is_ok());
+        assert!(essai(|r| r.boutons[5] = Action::Touches { touches: vec!["AltLeft".into(), "Tab".into()], nom: String::new(), bascule: false }).is_ok());
+        assert!(essai(|r| r.boutons[5] = Action::Touches { touches: vec!["AltLeft".into()], nom: String::new(), bascule: true }).is_err());
+        assert!(essai(|r| r.boutons[5] = Action::Touches { touches: vec!["Inconnue".into()], nom: String::new(), bascule: false }).is_err());
+        assert!(essai(|r| r.boutons[5] = Action::Macro { etapes: vec![Etape::Pause { ms: 10_001 }], repeter: false, bascule: false }).is_err());
         assert!(essai(|r| r.boutons[5] = Action::Ouvrir { cible: " ".into() }).is_err());
     }
 }
