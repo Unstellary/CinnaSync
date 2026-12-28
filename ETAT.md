@@ -1,6 +1,6 @@
 # État de CinnaSync
 
-Mis à jour le 28/12/2026. Étape 1 livrée. La souris se connecte chez Luc (0.5.2). Le pilotage sans iCUE (0.6.0) et le plugin Stream Deck ne sont **pas encore essayés sur le vrai matériel**.
+Mis à jour le 28/12/2026. Dernière version publiée : **0.14.0**. À essayer par Luc sur son matériel : le correctif de la souris (0.13.1), les macros et les titres japonais (0.14.0).
 
 ## Blocage du 28/12/2026 (0.13.1, publiée le 28/12/2026 à la demande de Luc)
 Chez Luc vers 1h10 : souris figée, Alt+Tab mort jusqu'à la fermeture de l'appli. Cause **probable, pas prouvée** (aucun journal du moment).
@@ -79,7 +79,7 @@ Chez Luc vers 1h10 : souris figée, Alt+Tab mort jusqu'à la fermeture de l'appl
 Claviers, plus tard : barre lumineuse du haut des K70 PRO et MAX, bord du K70 PRO MINI, sans-fil par clé, anciens modèles (K70 LUX, MK.2, K95… : autre langage), K55, K57 et K60.
 
 Demandes de Luc des 27 et 28/12/2026, dans cet ordre :
-0. Photos des produits téléchargées seulement pour les appareils branchés (le traitement d'image est commencé).
+0. Photos des produits téléchargées seulement pour les appareils branchés (le traitement d'image est commencé, jamais compilé : branche `photos-a-la-demande`).
 1. **Volume par appli**, puis **Discord**.
 2. Cliquer sur la photo de la souris pour choisir un bouton (« que tout soit bien visuel »).
 
