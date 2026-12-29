@@ -52,6 +52,8 @@ const UNE_MINUTE: Duration = Duration::from_secs(60);
 const ABANDON: Duration = Duration::from_secs(5 * 60);
 /// La souris ne répond plus depuis ce temps : la clé aussi retrouve ses réglages.
 const ABSENCE: Duration = Duration::from_secs(5);
+/// Ce que l'utilisateur doit faire quand elle bouge encore mais n'obéit plus.
+const BLOQUEE: &str = "Bloquée : éteins-la puis rallume-la, elle revient en une minute au plus";
 /// Au repos, on regarde le curseur à ce rythme. Rien n'est envoyé.
 const REGARD: Duration = Duration::from_millis(500);
 /// La clé redémarre après un changement de fréquence.
@@ -476,6 +478,16 @@ fn repos(inactif: Duration, absente: Option<Instant>, t: Instant) -> Option<&'st
     }
 }
 
+/// Combien attendre après que le curseur a bougé. Le 29/12/2026 à 2h26, la souris bougeait encore mais
+/// n'obéissait plus, et la clé changeait de mode toutes les 17 s : on la laisse de plus en plus tranquille.
+fn patience(ratees: u8) -> Duration {
+    match ratees {
+        0 | 1 => REVEIL,
+        2 => REVEIL * 3,
+        _ => REVEIL * 6,
+    }
+}
+
 // ------------------------------------------------------------------ fils
 
 enum Ordre {
@@ -559,9 +571,16 @@ struct Fil {
     calme: bool,
     /// La main est rendue jusqu'à ce que le curseur quitte cet endroit : la souris marche, c'est sûr.
     repos: Option<(i32, i32)>,
+    /// Fois de suite où la souris s'est tue sans revenir.
+    ratees: u8,
 }
 
 impl Fil {
+    /// Bouger ne suffit plus à la réveiller : deux fois de suite, elle est bloquée.
+    fn dire_attente(&self, sinon: &str) {
+        self.partage.dire(Pilotage::Attente, if self.ratees >= 2 { BLOQUEE } else { sinon });
+    }
+
     fn boucle(mut self, rx: Receiver<Ordre>) {
         loop {
             let suite = self.avancer();
@@ -593,6 +612,7 @@ impl Fil {
                     self.prochain_essai = Some(Instant::now());
                     self.illisibles = 0;
                     self.repos = None;
+                    self.ratees = 0;
                 }
                 self.voulu.souris = *souris;
                 self.voulu.palier = palier;
@@ -631,16 +651,20 @@ impl Fil {
         }
         if let Some(ici) = self.repos {
             if curseur().is_none_or(|c| c == ici) {
-                self.partage.dire(Pilotage::Attente, "Au repos : elle revient dix secondes après que tu l'as bougée");
+                self.dire_attente("Au repos : elle revient dix secondes après que tu l'as bougée");
                 return Some(Instant::now() + REGARD);
             }
-            self.journal.lock().unwrap().ecrire("! le curseur bouge : reprise dans dix secondes");
+            let attente = patience(self.ratees);
+            self.journal.lock().unwrap().ecrire(&format!("! le curseur bouge : reprise dans {} secondes", attente.as_secs()));
             self.repos = None;
-            self.prochain_essai = Some(Instant::now() + REVEIL);
+            self.prochain_essai = Some(Instant::now() + attente);
         }
         let absente = self.ouverte.as_ref().map(|o| o.c.absente);
         if let Some(pourquoi) = absente.and_then(|a| repos(inactif(), a, Instant::now())) {
             self.journal.lock().unwrap().ecrire(pourquoi);
+            if absente.flatten().is_some() {
+                self.ratees = self.ratees.saturating_add(1);
+            }
             self.fermer(PAUSE_FIN);
             self.repos = Some(curseur().unwrap_or_default());
             return Some(Instant::now());
@@ -691,13 +715,14 @@ impl Fil {
         match tour {
             Ok(Tour::Attendre(t)) => {
                 if o.c.eveillee {
+                    self.ratees = 0;
                     let batterie = o.c.batterie;
                     self.partage.dire(Pilotage::Ok, "Connectée");
                     // Juste réveillée, elle ne la connaît pas toujours : on garde l'ancienne.
                     let mut v = self.partage.vue.lock().unwrap();
                     v.batterie = batterie.or(v.batterie);
                 } else {
-                    self.partage.dire(Pilotage::Attente, "Endormie ou éteinte : bouge la souris");
+                    self.dire_attente("Endormie ou éteinte : bouge la souris");
                 }
                 Some(t)
             }
@@ -846,6 +871,7 @@ impl PiloteSouris {
             calme: false,
             // Déjà connectée la dernière fois : on la reprend, mais une fois sûr qu'elle marche.
             repos: depart.pilotee.then(|| curseur().unwrap_or_default()),
+            ratees: 0,
         };
         if let Err(e) = std::thread::Builder::new().name("souris".into()).spawn(move || fil.boucle(rx)) {
             partage.dire(Pilotage::Erreur, &format!("Pilote de la souris impossible à lancer : {e}"));
@@ -1170,6 +1196,7 @@ mod tests {
             pc_endormi: false,
             calme: false,
             repos: Some(ici),
+            ratees: 0,
         };
         f.avancer();
         if curseur() != Some(ici) {
@@ -1186,6 +1213,16 @@ mod tests {
         // Le PC se réveille : on attend aussi que la souris bouge.
         f.recevoir(Ordre::Reveil);
         assert!(f.repos.is_some());
+        // Tue deux fois de suite (29/12/2026, 2h26) : on dit quoi faire, et on la laisse plus tranquille.
+        f.ratees = 2;
+        f.repos = curseur();
+        f.avancer();
+        if f.repos.is_some() {
+            assert_eq!(f.partage.vue.lock().unwrap().etat, BLOQUEE);
+        }
+        f.repos = Some((ici.0 + 50, ici.1 + 50));
+        assert!(f.avancer().unwrap() > Instant::now() + Duration::from_secs(29));
+        assert_eq!(patience(9), Duration::from_secs(60));
     }
 
     /// Une souris qui ne répond qu'à une partie des trames n'est pas inondée, puis est rendue.

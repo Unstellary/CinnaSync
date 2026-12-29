@@ -1,6 +1,6 @@
 # État de CinnaSync
 
-Mis à jour le 28/12/2026. Dernière version publiée : **0.17.0** (pings Discord, mise à jour plus solide ; 0.16.4 : la souris se reconnecte toute seule au lancement, à essayer par Luc). À essayer par Luc sur son matériel : le correctif de la souris (0.13.1), les macros et les titres japonais (0.14.0), Discord (0.15.0).
+Mis à jour le 29/12/2026. **0.17.1 prête, pas publiée** (souris bloquée, voir plus bas). Dernière version publiée : **0.17.0** (pings Discord, mise à jour plus solide ; 0.16.4 : la souris se reconnecte toute seule au lancement, à essayer par Luc). À essayer par Luc sur son matériel : le correctif de la souris (0.13.1), les macros et les titres japonais (0.14.0), Discord (0.15.0).
 
 ## Blocage du 28/12/2026 (0.13.1, publiée le 28/12/2026 à la demande de Luc)
 Chez Luc vers 1h10 : souris figée, Alt+Tab mort jusqu'à la fermeture de l'appli. Cause **probable, pas prouvée** (aucun journal du moment).
@@ -12,7 +12,15 @@ Chez Luc vers 1h10 : souris figée, Alt+Tab mort jusqu'à la fermeture de l'appl
 - Journaux datés, cinq gardés (`souris.1.log` à `souris.5.log`), avec les boutons et les départs et retours de la souris.
 - Essayé sur la S30 sans matériel : fermeture, kill, relance, arrêt d'urgence, mode sans échec. **Reste l'essai de Luc sur la vraie souris.**
 
-## Deuxième blocage, même jour (corrigé dans la 0.16.0, pas encore validé par Luc)
+## Troisième blocage, 29/12/2026 à 2h26 (0.16.4, retouché dans la 0.17.1)
+- Lancement et mise à jour automatiques (0.16.4 vers 0.17.0) réussis chez Luc ; repos de 5 min réussi trois fois dans la soirée.
+- En 7 h, quatre silences de la souris. À 21h12, 1h19 et 1h33 : liaison coupée moins d'une seconde, reprise 10 s après. À 2h26 : elle bougeait et cliquait encore, mais n'obéissait plus ; Luc a dû l'éteindre et la rallumer.
+- Cause **pas prouvée** : trame de couleur identique à celles d'OpenLinkHub (qui en envoie jusqu'à 25 par seconde, nous 5), aucune lenteur avant, batterie correcte.
+- Pendant ce blocage, CinnaSync reprenait et rendait la clé toutes les 17 s. Maintenant il attend 10, 30 puis 60 s, la clé restant sur ses réglages internes, et la page dit de l'éteindre et de la rallumer.
+- À essayer par Luc : une soirée avec une couleur fixe sur la souris (donc presque aucun envoi). Plus de coupure = les couleurs animées sont en cause.
+- Casque : 27 extinctions en 8 h, souvent pile 5 min après l'allumage. Sans doute sa propre mise en veille, réglable dans sa page.
+
+## Deuxième blocage, 28/12/2026 (corrigé dans la 0.16.0, pas encore validé par Luc)
 Curseur figé à 14h33, avec la 0.15.0. Cette fois le journal existe (`souris.1.log`) :
 - Dernier clic à 5h13. Les couleurs (jusqu'à 20 par seconde) ont continué, la souris n'a pas dormi. À 8h06 elle a perdu sa clé et n'est revenue qu'à 14h33, la clé étant restée en mode logiciel. Arrêt d'urgence réussi en 2 s.
 - Deux autres coupures d'une seconde la même nuit (4h09, 4h23), et une dans le journal de la 0.13.0 : le correctif de la 0.13.1 ne visait donc sans doute pas la bonne cause. Pourquoi la liaison tombe n'est **pas prouvé**.
