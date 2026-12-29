@@ -202,9 +202,9 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
 .boitiers button:hover { border-color: var(--survol); } .boitiers button[aria-pressed=true] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .boitiers b, .boitiers small, .boitiers span { width: 100%; } .boitiers span { display: block; background: var(--scene); padding: 10px; margin-bottom: 8px; } .boitiers svg, .boitiers img { display: block; width: 100%; height: 150px; object-fit: contain; } .boitiers span:has(img) { padding: 0; }
 .boitiers b { display: block; font-weight: 600; font-size: 14px; padding: 0 8px; } .boitiers small { display: block; color: var(--doux); font-size: 12px; }
-#b-cote { display: grid; grid-template-columns: 1fr 290px; gap: 16px; align-items: start; margin: 12px 0 26px; } @media (max-width: 900px) { #b-cote { grid-template-columns: 1fr; } }
+#b-cote { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 16px; align-items: start; margin: 12px 0 26px; } @media (max-width: 900px) { #b-cote { grid-template-columns: minmax(0, 1fr); } }
 #b-vue { position: relative; background: radial-gradient(ellipse at 50% 42%, #2a1f4a, #0d0917 72%); border: 1px solid var(--trait); border-radius: 14px; overflow: hidden; }
-#b-3d { height: max(340px, calc(100vh - 352px)); } #b-3d canvas { display: block; cursor: grab; outline: none; } #b-3d canvas:active { cursor: grabbing; }
+#b-3d { position: relative; overflow: hidden; height: max(340px, calc(100vh - 352px)); } #b-3d canvas { position: absolute; inset: 0; cursor: grab; outline: none; } #b-3d canvas:active { cursor: grabbing; }
 #b-outils { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; padding: 0 12px 12px; } #b-outils .choix, #b-outils .puce { background: #1b1430e6; border: 1px solid #54428a; color: #f2eefb; } #b-outils .choix button { color: #ab9fc9; } #b-outils .choix button[aria-pressed=true], #b-outils .puce[aria-pressed=true] { background: #7c3aed; color: #fff; }
 #b-plan { padding: 12px; } #b-plan svg { display: block; width: 100%; max-height: max(330px, calc(100vh - 364px)); }
 .plan { --led: #8b5cf6; --trait-plan: #54428a; } .plan text { fill: #ab9fc9; text-anchor: middle; }
