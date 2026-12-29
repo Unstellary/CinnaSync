@@ -266,6 +266,10 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
   </div>
   <div class="page" id="p-reglages" hidden>
     <section>
+      <h3>Démarrage</h3>
+      <div class="rangee"><div class="large">Lancer CinnaSync avec Windows<small id="lancement-etat" role="status">Ton clavier et ton Stream Deck marchent dès que tu ouvres ta session. Aucune fenêtre ne s'ouvre, juste l'icône près de l'horloge.</small></div><button class="inter" id="lancement" role="switch" aria-checked="false" aria-label="Lancer CinnaSync avec Windows"></button></div>
+    </section>
+    <section>
       <h3>Apparence</h3>
       <div class="rangee"><div class="large">Thème</div><div class="choix"><button data-clair="false">Sombre</button><button data-clair="true">Clair</button></div></div>
     </section>
@@ -1305,6 +1309,20 @@ document.onkeydown = (ev) => {
   if (/^(INPUT|TEXTAREA)$/.test(ev.target.tagName) && !/range|color/.test(ev.target.type)) return;
   if (ev.ctrlKey && ev.key.toLowerCase() === "z" && etat && etat.peut_annuler) { ev.preventDefault(); commander({ commande: "annuler" }); }
 };
+
+// ---------------------------------------------------------------- lancement avec Windows
+const texteLancement = $("lancement-etat").textContent;
+async function lancement(demande) {
+  try {
+    const r = await fetch("/api/lancement", { method: "POST", headers: { "X-CinnaSync": "1" }, body: JSON.stringify(demande) });
+    const v = await r.json();
+    if (!r.ok) throw new Error(v.erreur);
+    $("lancement").setAttribute("aria-checked", v.actif); $("lancement-etat").textContent = texteLancement;
+  } catch (e) { $("lancement-etat").textContent = e.message; }
+}
+$("lancement").onclick = () => lancement({ action: "changer", actif: $("lancement").getAttribute("aria-checked") !== "true" });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) lancement({ action: "etat" }); });
+lancement({ action: "etat" });
 
 // ---------------------------------------------------------------- mises à jour
 let majErreur = 0;

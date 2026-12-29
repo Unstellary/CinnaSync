@@ -4,10 +4,11 @@
 //!
 //! - `POST /api/commande` : tout ce qui touche au matériel et aux ambiances ;
 //! - `POST /api/maj` : les mises à jour de l'appli elle-même (voir `maj`) ;
+//! - `POST /api/lancement` : se lancer avec Windows (voir `lancement`) ;
 //! - `POST /api/discord` : la connexion à Discord (voir `discord`) ;
 //! - `POST /api/streamdeck` : le plugin Stream Deck (voir `canal`).
 
-use crate::{app, canal, config, discord, maj, ram, virtuel};
+use crate::{app, canal, config, discord, lancement, maj, ram, virtuel};
 use cinnasync_core::commandes::{Coeur, Commande, Etat, Reglages, Resume};
 use serde_json::json;
 use std::borrow::Cow;
@@ -149,7 +150,7 @@ pub fn handle(request: Request<Vec<u8>>) -> Reply {
             Some((_, octets)) => reply(200, "image/webp", octets.to_vec()),
             None => fail(404, "Page introuvable."),
         },
-        (&Method::POST, chemin @ ("/api/commande" | "/api/maj" | "/api/ram" | "/api/discord" | "/api/streamdeck")) => {
+        (&Method::POST, chemin @ ("/api/commande" | "/api/maj" | "/api/ram" | "/api/lancement" | "/api/discord" | "/api/streamdeck")) => {
             // Défense en plus : seule la page de l'appli met cet en-tête.
             if !request.headers().contains_key("X-CinnaSync") {
                 return fail(403, "Demande refusée.");
@@ -160,6 +161,7 @@ pub fn handle(request: Request<Vec<u8>>) -> Reply {
             let autre = match chemin {
                 "/api/maj" => Some(agir(request.body(), maj::agir)),
                 "/api/ram" => Some(agir(request.body(), ram::agir)),
+                "/api/lancement" => Some(agir(request.body(), lancement::agir)),
                 "/api/discord" => Some(agir(request.body(), discord::agir)),
                 "/api/streamdeck" => Some(agir(request.body(), canal::agir)),
                 _ => None,

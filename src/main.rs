@@ -1,7 +1,7 @@
 //! CinnaSync : tout le matériel Corsair dans une seule appli.
 //!
 //! `CinnaSync.exe [--background] [--demo] [--redemarrer] [--stop]`
-//! - `--background` : démarre sans ouvrir la fenêtre
+//! - `--background` : démarre sans ouvrir la fenêtre (Windows la lance ainsi, voir `lancement`)
 //! - `--demo` : faux appareils, même si iCUE est là
 //! - `--redemarrer` : ferme l'instance en cours et prend sa place, après une mise à jour
 //! - `--ram`, `--ram-auto`, `--ram-poser`, `--ram-retirer` : lancés par l'appli elle-même avec les
@@ -25,6 +25,7 @@ mod config;
 mod discord;
 mod gardien;
 mod icon;
+mod lancement;
 mod logging;
 mod maj;
 mod ram;
@@ -69,7 +70,7 @@ fn main() {
     };
 
     logging::init(cfg!(debug_assertions), "cinnasync");
-    log::info!("CinnaSync {} démarre", env!("CARGO_PKG_VERSION"));
+    log::info!("CinnaSync {} démarre{}", env!("CARGO_PKG_VERSION"), if flag("--background") { " sans fenêtre" } else { "" });
     // Un plantage ne doit pas laisser la souris en mode logiciel, sans personne aux commandes.
     let habituel = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |p| {
@@ -101,6 +102,7 @@ fn main() {
     let demo = serveur::demarrer(reglages, flag("--demo"));
     urgence::surveiller();
     ram::demarrer(demo);
+    lancement::demarrer(demo);
     discord::demarrer(demo);
     canal::demarrer();
     veille::surveiller();
