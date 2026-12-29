@@ -1358,9 +1358,9 @@ async function parlerRam(action, plus = {}) {
     if (!r.ok) throw new Error(v.erreur);
     ram = v;
     $("ram-auto").setAttribute("aria-checked", v.auto); $("ram-auto").disabled = v.auto_en_cours;
-    $("ram-auto-etat").textContent = v.auto_en_cours ? "Dis oui à la question de Windows…" : v.auto_message || (v.auto ? "À chaque démarrage de CinnaSync, sans question. L'éteindre retire tout." : "Windows te demande une seule fois, puis plus jamais.");
+    $("ram-auto-etat").textContent = v.auto_en_cours ? "Dis oui à la question de Windows…" : v.auto_message || (v.auto ? "Dès que CinnaSync se lance, sans question. L'éteindre retire tout." : "Windows te demande une seule fois, puis plus jamais.");
     const cours = v.etape === "en-cours";
-    if (action === "allumer" || Date.now() > ramErreur) $("ram-etat").textContent = v.message || (v.etape === "allumee" ? "Tes barrettes s'allument…" : "Tes barrettes suivront l'ambiance, comme le reste. Sans l'interrupteur du dessous, c'est à refaire à chaque démarrage.");
+    if (action === "allumer" || Date.now() > ramErreur) $("ram-etat").textContent = v.message || (v.etape === "allumee" ? "Tes barrettes s'allument…" : v.auto ? "Tes barrettes suivront l'ambiance, comme le reste." : "Tes barrettes suivront l'ambiance, comme le reste. Pour ne plus jamais cliquer ici, allume « L'allumer toute seule » juste en dessous : un seul oui à Windows, et elles s'allument.");
     $("ram-allumer").disabled = cours;
     $("ram-allumer").textContent = cours ? "Un instant…" : v.etape === "erreur" ? "Réessayer" : "Allumer ma RAM";
     $("ram-liste").replaceChildren(...v.barrettes.map((b) => el("div", { className: "rangee" }, el("div", { className: "large" }, b.modele, el("small", {}, `${b.go} Go · DDR${b.ddr} · ${b.reference}${b.leds ? "" : " · sans lumière"}`)), el("span", { style: "color:var(--doux);font-size:12.5px" }, b.emplacement))));

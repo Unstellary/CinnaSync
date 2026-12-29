@@ -10,7 +10,8 @@
 //!
 //! « L'allumer toute seule » range une copie de l'appli dans Program Files, hors de portée des
 //! programmes sans droits, et pose une tâche planifiée qui la lance (voir `tache`). La copie ne
-//! suit pas les mises à jour : une appli sans droits ne doit pas pouvoir la changer.
+//! suit pas les mises à jour : une appli sans droits ne doit pas pouvoir la changer. Un clic sur
+//! « Allumer ma RAM », avec l'accord de Windows, la remet à jour au passage.
 
 use crate::{canal, config, tache};
 use cinnasync_core::natif::icue_ouvert;
@@ -55,9 +56,13 @@ const RYTHME: Duration = Duration::from_millis(66);
 const REGARDER_ICUE: Duration = Duration::from_secs(4);
 /// Images refusées de suite avant de le dire.
 const REFUS: u32 = 10;
-/// Allumages automatiques ratés de suite avant d'attendre un clic.
-const ESSAIS: u32 = 3;
-const ENTRE_ESSAIS: Duration = Duration::from_secs(15);
+const VIEILLE: &str = "La copie qui allume ta RAM au démarrage est trop vieille. Clique sur Réessayer et dis oui à Windows : elle sera remise à jour, et ta RAM s'allumera toute seule ensuite.";
+/// Allumages automatiques ratés de suite avant d'attendre un clic : environ dix minutes, car au
+/// démarrage du PC le pilote ou un autre logiciel de lumières peut occuper le bus un moment.
+const ESSAIS: u32 = 12;
+/// La tâche n'a pas été trouvée : le planificateur de Windows n'était peut-être pas prêt.
+const CHERCHER_TACHE: Duration = Duration::from_secs(20);
+const CHERCHER_JUSQU_A: Duration = Duration::from_secs(180);
 
 /// Ce que la recherche a donné. Gardé sur le PC, pour s'y retrouver en cas de souci.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -71,6 +76,9 @@ struct Rapport {
     reponses: Vec<Reponse>,
     /// Ce qui a empêché d'aller au bout.
     erreur: String,
+    /// La copie du démarrage a été remise à jour : `ok`, ou l'erreur.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    copie: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -134,24 +142,39 @@ pub fn demarrer(demo: bool) {
 /// Allume la RAM toute seule, si c'est demandé, dès que CinnaSync se passe d'iCUE.
 fn veiller() {
     SUIVI.lock().unwrap().auto = tache::existe();
+    log::info!("RAM toute seule : {}", SUIVI.lock().unwrap().auto);
     let (mut essais, mut prochain) = (0, Instant::now());
+    let (debut, mut cherche) = (Instant::now(), Instant::now());
     loop {
         std::thread::sleep(Duration::from_secs(2));
+        if debut.elapsed() < CHERCHER_JUSQU_A && cherche.elapsed() > CHERCHER_TACHE {
+            cherche = Instant::now();
+            let occupe = |s: &Suivi| s.auto || s.auto_en_cours;
+            if !occupe(&SUIVI.lock().unwrap()) && tache::existe() {
+                let mut s = SUIVI.lock().unwrap();
+                s.auto = !s.auto_en_cours || s.auto;
+            }
+        }
         if !ALLUMEES.lock().unwrap().is_empty() {
             essais = 0;
         }
-        let libre = |s: &Suivi| s.auto && !s.auto_en_cours && !s.en_cours;
+        let libre = |s: &Suivi| s.auto && !s.auto_en_cours && !s.en_cours && s.erreur.as_deref() != Some(VIEILLE);
         if Instant::now() < prochain || essais >= ESSAIS || !libre(&SUIVI.lock().unwrap()) || !SANS_ICUE.load(Ordering::SeqCst) || icue_ouvert() {
             continue;
         }
         let mut s = SUIVI.lock().unwrap();
         if libre(&s) {
-            (essais, prochain) = (essais + 1, Instant::now() + ENTRE_ESSAIS);
+            (essais, prochain) = (essais + 1, Instant::now() + entre_essais(essais));
             if let Err(e) = commencer(&mut s, true) {
                 s.erreur = Some(e);
             }
         }
     }
+}
+
+/// 15 secondes les premières fois, puis une minute.
+fn entre_essais(rates: u32) -> Duration {
+    Duration::from_secs(if rates < 3 { 15 } else { 60 })
 }
 
 /// Lance le fil qui allume la RAM.
@@ -287,12 +310,15 @@ fn allumer(par_tache: bool) -> Result<(), String> {
     let melange = ram::groupes(&r.barrettes).len() > 1;
     // La première version suffit tant qu'il n'y a qu'un modèle.
     if r.protocole > PROTOCOLE || r.protocole < if melange { PROTOCOLE } else { 1 } {
-        return Err("La copie qui allume la RAM est trop vieille. Éteins puis rallume « L'allumer toute seule ».".into());
+        return Err(VIEILLE.into());
     }
     let ancien = ancien(&r.carte_mere);
     // Gardé sur le PC, pour s'y retrouver en cas de souci.
     if let Ok(t) = serde_json::to_vec_pretty(&r) {
         let _ = fs::write(config::path(if melange { FICHIER_MELANGE } else { FICHIER }), t);
+    }
+    if !r.copie.is_empty() {
+        log::info!("RAM : copie du démarrage remise à jour : {}", r.copie);
     }
     if !r.erreur.is_empty() {
         return Err(r.erreur);
@@ -441,6 +467,14 @@ pub fn travailler(numero: Option<&str>, installer: bool) {
     if let Err(e) = &pilote {
         r.erreur = e.clone();
     }
+    // L'utilisateur vient de cliquer et Windows a eu son accord : la copie du démarrage, si elle
+    // existe, redevient la même que l'appli. Jamais depuis la tâche elle-même.
+    if installer && a_remettre() {
+        r.copie = match poser() {
+            0 => "ok".into(),
+            e => format!("erreur {e:#x}"),
+        };
+    }
     let Ok(mut ligne) = serde_json::to_vec(&r) else { return };
     ligne.push(b'\n');
     if tuyau.write_all(&ligne).is_err() {
@@ -524,11 +558,25 @@ fn ouvrir() -> Result<(&'static str, Pilote), Echec> {
     Err(dernier)
 }
 
+fn chemin_copie() -> Option<PathBuf> {
+    Some(programmes()?.join("CinnaSync").join(COPIE))
+}
+
+/// La tâche est posée, mais sa copie n'est pas cette version-ci.
+fn a_remettre() -> bool {
+    tache::existe() && matches!((chemin_copie(), std::env::current_exe()), (Some(copie), Ok(exe)) if differents(&copie, &exe))
+}
+
+/// Une copie absente est différente ; un original illisible ne change rien.
+fn differents(copie: &Path, exe: &Path) -> bool {
+    fs::read(exe).is_ok_and(|e| fs::read(copie).map_or(true, |c| c != e))
+}
+
 /// `CinnaSync.exe --ram-poser` : la copie dans Program Files, puis la tâche. Rend 0, ou l'erreur.
 pub fn poser() -> i32 {
     let essai = || -> Result<(), i32> {
         let code = |e: std::io::Error| e.raw_os_error().unwrap_or(1);
-        let copie = programmes().ok_or(1)?.join("CinnaSync").join(COPIE);
+        let copie = chemin_copie().ok_or(1)?;
         fs::create_dir_all(copie.parent().ok_or(1)?).map_err(code)?;
         effacer(&copie);
         fs::copy(std::env::current_exe().map_err(code)?, &copie).map_err(code)?;
@@ -688,6 +736,25 @@ mod tests {
             attendre(&tuyau, copie).unwrap();
             assert_eq!(lire_rapport(&tuyau).unwrap().erreur, "non");
         }
+    }
+
+    #[test]
+    fn la_copie_du_demarrage_suit_un_clic() {
+        let d = std::env::temp_dir().join(format!("cinnasync-copie-{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        let (exe, copie) = (d.join("a.exe"), d.join("b.exe"));
+        assert!(!differents(&copie, &exe), "sans original, on ne touche à rien");
+        fs::write(&exe, b"neuve").unwrap();
+        assert!(differents(&copie, &exe));
+        fs::write(&copie, b"vieux").unwrap();
+        assert!(differents(&copie, &exe));
+        fs::write(&copie, b"neuve").unwrap();
+        assert!(!differents(&copie, &exe));
+        fs::remove_dir_all(&d).unwrap();
+        // Une vieille copie ne connaît pas ce champ.
+        assert!(serde_json::from_str::<Rapport>("{\"protocole\":1}").unwrap().copie.is_empty());
+        let total: Duration = (0..ESSAIS).map(entre_essais).sum();
+        assert!((480..720).contains(&total.as_secs()));
     }
 
     #[test]
