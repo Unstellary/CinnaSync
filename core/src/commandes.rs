@@ -6,6 +6,7 @@
 
 use crate::ambiances::{self, etaler, Ambiance, Animation, COULEUR_FIXE, SUIVRE_ICUE, TRANCHES};
 use crate::appareil::{Appareil, Genre, Pilotage, Source, Suivi};
+use crate::boitier::{self, ReglagesBoitier};
 use crate::couleur::{moyenne, repartir, Rgb};
 use crate::deck::{Deck, VueDeck};
 use crate::discord;
@@ -83,6 +84,8 @@ pub enum Commande {
     ReglerDeckEcran { reglages: ReglagesDeck },
     FormerDeckEcran { forme: Forme },
     NaviguerDeckEcran { aller: Aller },
+    /// Le boîtier du PC et la place des ventilos. Un dessin : rien ne part vers eux.
+    ReglerBoitier { boitier: ReglagesBoitier },
     /// Thème clair ou sombre. « Annuler » n'y touche pas.
     Theme { clair: bool },
     Annuler,
@@ -112,6 +115,7 @@ pub struct Reglages {
     pub deck_ecran: ReglagesDeck,
     pub forme_ecran: Forme,
     pub presets: Vec<Preset>,
+    pub boitier: ReglagesBoitier,
 }
 
 impl Default for Reglages {
@@ -133,6 +137,7 @@ impl Default for Reglages {
             deck_ecran: ReglagesDeck { pilote: true, ..Default::default() },
             forme_ecran: Forme::default(),
             presets: Vec::new(),
+            boitier: ReglagesBoitier::default(),
         }
     }
 }
@@ -220,6 +225,9 @@ pub struct Etat {
     pub stream_deck: VueDeck,
     pub deck_ecran: VueDeck,
     pub deck_ecran_visible: bool,
+    pub catalogue: boitier::Catalogue,
+    /// Un hub iCUE LINK est branché : vu par Windows, jamais ouvert.
+    pub hub_link: bool,
     /// Branchés, mais pas encore gérés.
     pub inconnus: Vec<String>,
     /// Les sites qui n'ont pas donné leur icône.
@@ -443,6 +451,10 @@ impl Coeur {
             Commande::FormerDeckEcran { forme } => {
                 forme.verifier()?;
                 r.forme_ecran = Forme { place: r.forme_ecran.place, ..forme };
+            }
+            Commande::ReglerBoitier { boitier } => {
+                boitier.verifier()?;
+                r.boitier = boitier;
             }
             Commande::ReglerSouris { souris } => {
                 souris.verifier()?;
@@ -748,6 +760,8 @@ impl Coeur {
             stream_deck: self.deck.vue(),
             deck_ecran: self.virtuel.vue(),
             deck_ecran_visible: self.virtuel.visible(),
+            catalogue: boitier::CATALOGUE,
+            hub_link: self.demo || boitier::hub_branche(),
             inconnus: self.source.inconnus(),
             sites_sans_icone: crate::sites::sans_icone(),
             message,
@@ -886,6 +900,9 @@ fn assainir(mut r: Reglages) -> Reglages {
     if r.forme_ecran.verifier().is_err() {
         r.forme_ecran = defaut.forme_ecran;
     }
+    if r.boitier.verifier().is_err() {
+        r.boitier = defaut.boitier;
+    }
     if r.palier_dpi >= r.souris.paliers.len() {
         r.palier_dpi = defaut.palier_dpi.min(r.souris.paliers.len() - 1);
     }
@@ -898,6 +915,21 @@ mod tests {
 
     fn coeur() -> Coeur {
         Coeur::demo(Reglages::default())
+    }
+
+    #[test]
+    fn le_boitier_se_garde_et_s_annule() {
+        let mut c = coeur();
+        let pose = r#"{"commande":"regler-boitier","boitier":{"modele":"4000d","faces":{"avant":{"taille":120,"ventilos":[{"modele":"rx-rgb","nom":"Bas"}]}}}}"#;
+        let e = json(&mut c, pose).unwrap();
+        assert_eq!(e.reglages.boitier.modele, "4000d");
+        let relu: Reglages = serde_json::from_str(&serde_json::to_string(&e.reglages).unwrap()).unwrap();
+        assert_eq!(relu, e.reglages);
+        assert!(json(&mut c, r#"{"commande":"regler-boitier","boitier":{"modele":"inconnu"}}"#).is_err());
+        assert_eq!(json(&mut c, r#"{"commande":"annuler"}"#).unwrap().reglages.boitier, ReglagesBoitier::default());
+        // Un boîtier illisible ne fait pas perdre le reste.
+        let r = Reglages { luminosite: 40, boitier: ReglagesBoitier { modele: "inconnu".into(), ..Default::default() }, ..Default::default() };
+        assert_eq!(Coeur::demo(r).reglages(), &Reglages { luminosite: 40, ..Default::default() });
     }
 
     fn json(c: &mut Coeur, s: &str) -> Result<Etat, String> {

@@ -197,6 +197,25 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
 .page ol { padding-left: 20px; font-size: 13.5px; color: var(--doux); } .page ol b { color: var(--texte); font-weight: 600; } .page li { margin-bottom: 9px; } .page li .bouton { margin: 0; color: var(--texte); }
 #maj-form { display: flex; gap: 8px; } #maj-form .bouton { margin: 0; }
 #maj-champ { flex: 1; min-width: 0; background: var(--carte); border: 1px solid var(--trait); border-radius: 9px; padding: 7px 10px; user-select: text; }
+.boitiers { display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 10px; }
+.boitiers button { display: flex; flex-direction: column; background: var(--carte); border: 1px solid var(--trait); border-radius: 12px; padding: 0 0 10px; overflow: hidden; text-align: center; }
+.boitiers button:hover { border-color: var(--survol); } .boitiers button[aria-pressed=true] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.boitiers b, .boitiers small, .boitiers span { width: 100%; } .boitiers span { display: block; background: var(--scene); padding: 10px; margin-bottom: 8px; } .boitiers svg { display: block; width: 100%; height: 132px; }
+.boitiers b { display: block; font-weight: 600; font-size: 14px; padding: 0 8px; } .boitiers small { display: block; color: var(--doux); font-size: 12px; }
+#b-cote { display: grid; grid-template-columns: 1fr 290px; gap: 16px; align-items: start; margin: 12px 0 26px; } @media (max-width: 900px) { #b-cote { grid-template-columns: 1fr; } }
+#b-plan { background: var(--scene); border: 1px solid var(--trait); border-radius: 14px; padding: 12px; } #b-plan svg { display: block; width: 100%; max-height: max(380px, calc(100vh - 320px)); }
+.plan { --led: #8b5cf6; --trait-plan: #54428a; } .plan text { fill: #ab9fc9; text-anchor: middle; }
+.plan .coque { fill: #150f26; stroke: var(--trait-plan); stroke-width: 3; } .plan .bande { fill: #120c20; stroke: #32264f; stroke-width: 2; }
+.plan .carte-mere { fill: #1f1735; stroke: #3a2d5e; stroke-width: 2; } .plan .piece { fill: #2c2150; stroke: #54428a; stroke-width: 2; }
+.plan .place { cursor: pointer; outline: none; } .plan .cadre-v { fill: #1b1430; stroke: #54428a; stroke-width: 2.5; } .plan .libre .cadre-v { fill: transparent; stroke-dasharray: 9 7; }
+.plan .place:hover .cadre-v { stroke: #b69cff; } .plan .place[aria-pressed=true] .cadre-v, .plan .place:focus-visible .cadre-v { stroke: #fff; stroke-width: 4; }
+.plan .trou { fill: #0a0713; } .plan .pales { fill: #3a2d5e; } .plan .moyeu { fill: #261c42; stroke: #54428a; stroke-width: 2; } .plan .plus { stroke: #6f5ca6; stroke-width: 4; stroke-linecap: round; }
+.plan .led { fill: none; stroke: var(--led); } .plan .lueur { fill: var(--led); opacity: .24; } .plan .fleche { fill: #b69cff; } .plan .fleche.sortie { fill: #fbbf24; }
+.plan .ailettes { fill: #2c2150; stroke: #8b7bb8; stroke-width: 2; } .plan .tuyau { fill: none; stroke: #0a0713; stroke-width: 13; } .plan .tuyau + .tuyau { stroke: #4a3a78; stroke-width: 9; }
+.plan .place:hover .pales, .plan .place[aria-pressed=true] .pales { animation: tourner 1.6s linear infinite; } @keyframes tourner { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .plan .pales { animation: none !important; } }
+.b-ligne { display: grid; gap: 5px; margin-top: 12px; font-size: 13.5px; color: var(--doux); } .b-ligne select, .b-ligne input { width: 100%; color: var(--texte); } #b-editeur .bouton { margin-top: 12px; } #b-resume { margin-top: 10px; }
+#boitier .rangee { flex-wrap: wrap; }
 </style>
 </head>
 <body>
@@ -222,6 +241,15 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
     <div id="ambiances"></div>
   </div>
   <div class="page" id="p-appareil" hidden>
+    <div id="boitier" hidden>
+      <div class="titre" style="margin-top:0"><h2 id="b-titre"></h2><button class="bouton" id="b-changer" style="margin:0"></button></div>
+      <p id="b-hub" style="margin:0 0 12px"></p>
+      <div class="boitiers" id="b-liste"></div>
+      <div id="b-choisi" hidden>
+        <div class="rangee"><div class="large">Refroidisseur à eau<small>Seul le nombre de places est vérifié, pas l'épaisseur ni la hauteur de ta RAM.</small></div><div class="serre" id="b-radiateur" style="margin:0"></div></div>
+        <div id="b-cote"><div><div id="b-plan"></div><p id="b-couleurs" hidden>La couleur montrée est celle qu'iCUE donne à tes ventilos.</p></div><div><div class="editeur" id="b-editeur" style="position:static"></div><div id="b-resume"></div></div></div>
+      </div>
+    </div>
     <div class="serre" id="modeles" style="margin:0 0 12px"></div>
     <div class="vide" id="vide"></div>
     <div id="ram" hidden>
@@ -640,7 +668,7 @@ function aller(ou, id) {
 }
 function remplirMenu(e) {
   const la = new Set(e.appareils.map(categorie));
-  const items = [["ambiances", "Ambiances"], ...Object.entries(GENRES).filter(([g]) => la.has(g) || !/refroidissement|autre/.test(g)), ["stream-deck", "Stream Deck"], null, ["reglages", "Réglages"]];
+  const items = [["ambiances", "Ambiances"], ...Object.entries(GENRES).filter(([g]) => la.has(g) || g !== "autre"), ["stream-deck", "Stream Deck"], null, ["reglages", "Réglages"]];
   const cle = JSON.stringify([items, page, nouveautes]);
   if (cle === menuVu) return;
   menuVu = cle;
@@ -666,11 +694,183 @@ function remplirCategorie(e) {
     if ($("modeles").dataset.cle !== cle) { $("modeles").dataset.cle = cle; $("modeles").replaceChildren(...liste.map((x) => el("button", { className: "puce", "aria-pressed": x.id === fiche, onclick: () => aller(page, x.id) }, x.nom))); }
   }
   const ramSeule = page === "ram" && !a && ram.barrettes.length > 0;
-  $("vide").hidden = !!a || ramSeule; $("fiche").hidden = !a; $("ram").hidden = !ramSeule;
+  const froid = page === "refroidissement";
+  $("boitier").hidden = !froid; if (froid) remplirBoitier(e);
+  $("vide").hidden = !!a || ramSeule || froid; $("fiche").hidden = !a; $("ram").hidden = !ramSeule;
   $("ram-auto-rangee").hidden = page !== "ram" || !e.reglages.sans_icue || !ram.barrettes.some((b) => b.leds);
   if (a) remplirFiche();
   else $("vide").textContent = page === "ram" && e.reglages.sans_icue ? "Windows ne voit aucune barrette Corsair sur ce PC." : "Aucun appareil trouvé ici pour l'instant." + (e.inconnus.length ? " " + pasGere(e) : "");
 }
+
+// ---------------------------------------------------------------- boîtier
+// Un dessin, en millimètres : rien ne part vers les ventilos ni la pompe.
+const FACES = { avant: "Avant", dessus: "Dessus", arriere: "Arrière", cote: "Côté", cache: "Cache d'alimentation", bas: "Bas" };
+const CARTES = { atx: [244, 305], matx: [244, 244], itx: [170, 170] };
+let placeVue = null, choixBoitier = false, vuBoitier = "";
+const placesDe = (b, face, taille) => { const p = b.places.find((x) => x.face === face); return p ? (taille === 140 ? p.p140 : p.p120) : 0; };
+/** Où va chaque chose : le boîtier vu par la vitre, et ses faces dépliées autour. */
+function planBoitier(b, r) {
+  const [L, , H] = b.taille, [cl, ch] = CARTES[b.carte], trou = 16;
+  const taille = (f) => (r.faces[f] ? r.faces[f].taille : 120);
+  const rangs = (f) => (placesDe(b, f, 120) > 4 ? 2 : 1);
+  const bande = (f) => (placesDe(b, f, 120) ? (placesDe(b, f, 140) ? 150 : 130) + (rangs(f) - 1) * 120 : 0);
+  const e = { avant: bande("avant"), dessus: bande("dessus"), arriere: bande("arriere"), bas: bande("bas") };
+  const cache = placesDe(b, "cache", 120) > 0 || placesDe(b, "bas", 120) < 2, sol = cache ? H - 96 : H;
+  const plan = { L, H, cl, ch, cache, sol, places: [], bandes: [], gauche: e.arriere ? e.arriere + trou : 0, haut: e.dessus ? e.dessus + trou : 0 };
+  plan.largeur = plan.gauche + L + (e.avant ? trou + e.avant : 0); plan.hauteur = plan.haut + H + (e.bas ? trou + e.bas : 0);
+  for (const { face } of b.places) {
+    const t = taille(face), n = placesDe(b, face, t), ligne = n > 4 ? n / 2 : n;
+    if (face === "avant") plan.bandes.push([face, L + trou, 0, e.avant, H]);
+    if (face === "arriere") plan.bandes.push([face, -trou - e.arriere, 0, e.arriere, H]);
+    if (face === "dessus") plan.bandes.push([face, 0, -trou - e.dessus, L, e.dessus]);
+    if (face === "bas") plan.bandes.push([face, 0, H + trou, L, e.bas]);
+    const gauche = cl + 40, large = Math.max(L - 36 - gauche, 100), s = Math.min(t, large, (sol - 24) / n);
+    for (let i = 0; i < n; i++) {
+      const j = i % ligne, k = Math.floor(i / ligne) - (n / ligne - 1) / 2, milieu = (long) => (long - ligne * t) / 2 + (j + 0.5) * t;
+      const c = { face, i, s: t, ecrase: 1 };
+      if (face === "avant") Object.assign(c, { x: L + trou + e.avant / 2 + k * t, y: milieu(H), vers: [-1, 0] });
+      else if (face === "arriere") Object.assign(c, { x: -trou - e.arriere / 2, y: 24 + (j + 0.5) * t, vers: [1, 0] });
+      else if (face === "dessus") Object.assign(c, { x: milieu(L), y: -trou - e.dessus / 2 + k * t, vers: [0, 1] });
+      else if (face === "bas") Object.assign(c, { x: milieu(L), y: H + trou + e.bas / 2 + k * t, vers: [0, -1] });
+      else if (face === "cote") Object.assign(c, { x: L - 36 - large / 2, y: 14 + (i + 0.5) * s, s });
+      else Object.assign(c, { x: L - 20 - (n - i - 0.5) * 120, y: H - 48, ecrase: 0.62 });
+      plan.places.push(c);
+    }
+  }
+  return plan;
+}
+/** Un ventilo vu de face, centré sur 0. Rien ici ne vient de l'utilisateur. */
+function dessinVentilo(s, m) {
+  const c = s / 2 - 3, cadre = `<rect class="cadre-v" x="${-c}" y="${-c}" width="${2 * c}" height="${2 * c}" rx="13"/>`;
+  if (!m) return cadre + `<path class="plus" d="M-13 0H13M0 -13V13"/>`;
+  const R = s * 0.43, h = s * 0.15, anneau = (r, l) => `<circle class="led" r="${r}" stroke-width="${l * 2.6}" opacity=".25"/><circle class="led" r="${r}" stroke-width="${l}"/>`;
+  const pale = `M${h * 0.5} ${-h * 0.8}C${R * 0.35} ${-R * 0.55} ${R * 0.2} ${-R * 0.85} ${-R * 0.12} ${-R * 0.93}C${-R * 0.3} ${-R * 0.7} ${-R * 0.25} ${-R * 0.4} ${-h * 0.5} ${-h * 0.8}Z`;
+  const pales = Array.from({ length: 7 }, (_, i) => `<path d="${pale}" transform="rotate(${(i * 360) / 7})"/>`).join("");
+  return cadre + `<circle class="trou" r="${R}"/><g class="pales">${pales}</g>${m.anneau === "moyeu" ? `<circle class="lueur" r="${R * 0.62}"/><circle class="lueur" r="${R * 0.9}"/>` : ""}` +
+    (m.anneau === "bord" || m.anneau === "double" ? anneau(R, 4) : "") + `<circle class="moyeu" r="${h}"/>` + (m.anneau === "moyeu" || m.anneau === "double" ? anneau(h, 4) : "");
+}
+function dessinBoitier(b, r, cat, mini) {
+  const p = planBoitier(b, r), marge = mini ? 6 : 30, cpu = [30 + p.cl * 0.4, 40 + p.ch * 0.26];
+  const rect = (c, x, y, l, h, rx = 8) => `<rect class="${c}" x="${x}" y="${y}" width="${l}" height="${h}" rx="${rx}"/>`;
+  let d = p.bandes.map(([, x, y, l, h]) => rect("bande", x, y, l, h, 14)).join("") + rect("coque", 0, 0, p.L, p.H, 18);
+  d += rect("carte-mere", 30, 40, p.cl, p.ch) + rect("piece", cpu[0] - 30, cpu[1] - 30, 60, 60);
+  for (let i = 0; i < (b.carte === "itx" ? 2 : 4); i++) d += rect("piece", 30 + p.cl * 0.68 + i * 15, 40 + p.ch * 0.08, 8, p.ch * 0.42, 3);
+  d += rect("piece", 36, 40 + p.ch * 0.6, p.cl - 4, 46);
+  if (p.cache) d += rect("carte-mere", 3, p.sol, p.L - 6, 93, 12);
+  const w = r.radiateur && cat.refroidisseurs.find((x) => x.id === r.radiateur.modele);
+  if (w) {
+    const pris = p.places.filter((c) => c.face === r.radiateur.face).slice(0, w.nb), a = pris[0], z = pris[w.nb - 1], f = r.radiateur.face;
+    const zone = { avant: [p.L - 32, a.y - a.s / 2, 28, z.y - a.y + a.s], dessus: [a.x - a.s / 2, 4, z.x - a.x + a.s, 28], bas: [a.x - a.s / 2, p.H - 32, z.x - a.x + a.s, 28], cote: [a.x - a.s / 2 - 5, a.y - a.s / 2 - 4, a.s + 10, z.y - a.y + a.s + 8], arriere: [4, a.y - a.s / 2, 28, a.s] }[f];
+    const [x, y, l, h] = zone, but = { avant: [x, y + 40], cote: [x, y + 40], dessus: [x + l - 40, y + h], bas: [x + l - 40, y], arriere: [x + l, y + 40] }[f];
+    for (const k of [0, 22]) {
+      const fin = l > h ? [but[0] - k, but[1]] : [but[0], but[1] + k], q = `M${cpu[0] + 20} ${cpu[1] - 8 + k * 0.7}C${cpu[0] + 110} ${cpu[1] + k} ${l > h ? fin[0] : fin[0] - 70} ${l > h ? (cpu[1] + fin[1]) / 2 : fin[1]} ${fin[0]} ${fin[1]}`;
+      d += `<path class="tuyau" d="${q}"/><path class="tuyau" d="${q}"/>`;
+    }
+    d += rect("ailettes", x, y, l, h, 5) + `<g transform="translate(${cpu[0]} ${cpu[1]})"><circle class="moyeu" r="36"/><circle class="led" r="29" stroke-width="11" opacity=".25"/><circle class="led" r="29" stroke-width="4"/></g>`;
+  }
+  for (const c of p.places) {
+    const v = r.faces[c.face]?.ventilos[c.i], m = v && cat.ventilos.find((x) => x.id === v.modele), ici = !mini && placeVue && placeVue.face === c.face && placeVue.i === c.i;
+    const role = mini ? "" : ` role="button" tabindex="0" data-face="${c.face}" data-i="${c.i}" aria-pressed="${!!ici}" aria-label="${FACES[c.face]}, place ${c.i + 1} : ${m ? m.nom : "libre"}"`;
+    d += `<g class="place${m ? "" : " libre"}"${role} transform="translate(${c.x} ${c.y}) scale(1 ${c.ecrase})">${dessinVentilo(c.s, m)}</g>`;
+    if (m && c.vers) {
+      const [vx, vy] = c.vers, sens = v.sortie ? -1 : 1, bord = c.s / 2 + (c.face === "avant" || c.face === "arriere" ? (p.bandes.find((x) => x[0] === c.face)[3] - c.s) / 2 : (p.bandes.find((x) => x[0] === c.face)[4] - c.s) / 2) + 8;
+      if (placesDe(b, c.face, r.faces[c.face].taille) <= 4) d += `<path class="fleche${v.sortie ? " sortie" : ""}" d="M-7 -11L8 0L-7 11Z" transform="translate(${c.x + vx * bord} ${c.y + vy * bord}) rotate(${(Math.atan2(vy * sens, vx * sens) * 180) / Math.PI})"/>`;
+    }
+  }
+  if (!mini) {
+    for (const [f, x, y, l, h] of p.bandes) d += `<text font-size="${p.hauteur / 42}" x="${x + l / 2}" y="${f === "bas" ? y + h + 20 : y - 9}">${FACES[f]}</text>`;
+  }
+  return `<svg class="plan" viewBox="${-p.gauche - marge} ${-p.haut - marge} ${p.largeur + 2 * marge} ${p.hauteur + 2 * marge}" ${mini ? 'aria-hidden="true"' : 'role="group" aria-label="Ton boîtier"'}>${d}</svg>`;
+}
+/** Change une copie du boîtier et l'envoie. */
+function reglerBoitier(f) {
+  const boitier = structuredClone(etat.reglages.boitier);
+  f(boitier);
+  return commander({ commande: "regler-boitier", boitier });
+}
+const rangeeDe = (r, face) => (r.faces[face] ??= { taille: 120, ventilos: [] });
+function poser(r, face, i, v) {
+  const l = rangeeDe(r, face).ventilos;
+  while (l.length <= i) l.push(null);
+  l[i] = v;
+}
+const ligneB = (nom, champ) => el("label", { className: "b-ligne" }, nom, champ);
+function editeurBoitier(b, r, cat) {
+  if (!placeVue || placeVue.i >= placesDe(b, placeVue.face, r.faces[placeVue.face]?.taille || 120)) return [el("h3", {}, "Pose tes ventilos"), el("p", {}, "Clique sur une place du dessin, puis choisis le ventilo qui s'y trouve. Tu le vois par la vitre : l'avant du PC est à droite.")];
+  const { face, i } = placeVue, taille = r.faces[face]?.taille || 120, v = r.faces[face]?.ventilos[i], n = placesDe(b, face, taille);
+  const changer = (modele) => reglerBoitier((x) => poser(x, face, i, modele ? { nom: "", sortie: face === "dessus" || face === "arriere", ...v, modele } : null));
+  const tout = [el("h3", {}, `${FACES[face]}, place ${i + 1} sur ${n}`)];
+  if (placesDe(b, face, 140) && r.radiateur?.face !== face) {
+    tout.push(el("div", { className: "serre" }, ...[120, 140].map((t) => el("button", { className: "puce", "aria-pressed": t === taille, onclick: () => reglerBoitier((x) => { const l = rangeeDe(x, face); l.taille = t; l.ventilos.length = Math.min(l.ventilos.length, placesDe(b, face, t)); }) }, `${placesDe(b, face, t)} × ${t} mm`))));
+  }
+  tout.push(ligneB("Ventilo", choix([["", "Aucun"], ...cat.ventilos.map((m) => [m.id, m.link ? `${m.nom} (iCUE LINK)` : m.nom])], v ? v.modele : "", changer, "Ventilo")));
+  if (v) {
+    tout.push(ligneB("Son nom, si tu veux", el("input", { className: "champ", maxLength: 40, value: v.nom, placeholder: "Avant du haut", onchange: (ev) => reglerBoitier((x) => { x.faces[face].ventilos[i].nom = ev.target.value.trim(); }) })));
+    tout.push(ligneB("L'air", choix([["", "Entre dans le PC"], ["sortie", "Sort du PC"]], v.sortie ? "sortie" : "", (s) => reglerBoitier((x) => { x.faces[face].ventilos[i].sortie = !!s; }), "Sens de l'air")));
+    if (n > 1) tout.push(el("button", { className: "bouton", onclick: () => reglerBoitier((x) => { for (let k = 0; k < n; k++) { const la = x.faces[face].ventilos[k]; poser(x, face, k, { modele: v.modele, sortie: v.sortie, nom: la ? la.nom : "" }); } }) }, "Mettre le même sur toute la face"));
+  }
+  return tout;
+}
+function resumeBoitier(r, cat) {
+  const lignes = [], total = { link: 0, entre: 0, sort: 0, n: 0 };
+  for (const [face, l] of Object.entries(r.faces)) {
+    const par = {};
+    for (const v of l.ventilos.filter(Boolean)) {
+      const m = cat.ventilos.find((x) => x.id === v.modele);
+      (par[m.nom] ??= []).push(v.nom); total.n++; total.link += m.link; total[v.sortie ? "sort" : "entre"]++;
+    }
+    for (const [nom, noms] of Object.entries(par)) lignes.push(el("div", { className: "rangee" }, el("div", { className: "large" }, `${noms.length} × ${nom} ${l.taille} mm`, noms.some(Boolean) ? el("small", {}, noms.filter(Boolean).join(", ")) : null), FACES[face]));
+  }
+  if (!total.n) return [];
+  const mot = (n, un, plusieurs) => `${n} ${n > 1 ? plusieurs : un}`;
+  return [el("p", { style: "margin-bottom:10px" }, `${mot(total.n, "ventilo", "ventilos")}, dont ${total.link} iCUE LINK. Air : ${total.entre} en entrée, ${total.sort} en sortie.`), ...lignes];
+}
+function remplirBoitier(e) {
+  const r = e.reglages.boitier, cat = e.catalogue, b = cat.boitiers.find((x) => x.id === r.modele), ventilos = e.appareils.find((a) => a.genre === "ventilos");
+  $("b-hub").textContent = (e.hub_link ? "Hub iCUE LINK branché. " : "Pas de hub iCUE LINK sur ce PC : le dessin marche quand même. ") + "CinnaSync ne commande pas encore les ventilos ni la pompe.";
+  const cle = JSON.stringify([r, placeVue, choixBoitier]);
+  if (cle !== vuBoitier) {
+    vuBoitier = cle;
+    const liste = !b || choixBoitier;
+    $("b-liste").hidden = !liste; $("b-choisi").hidden = liste;
+    if (liste) {
+      $("b-titre").textContent = "Choisis ton boîtier";
+      $("b-changer").hidden = !b; $("b-changer").textContent = "Garder le mien";
+      $("b-liste").replaceChildren(...cat.boitiers.map((x) => {
+        const s = el("span"); s.innerHTML = dessinBoitier(x, { faces: {} }, cat, true);
+        return el("button", { "aria-pressed": x.id === r.modele, onclick: () => { choixBoitier = false; placeVue = null; if (x.id === r.modele) afficher(etat); else commander({ commande: "regler-boitier", boitier: { modele: x.id } }); } }, s, el("b", {}, x.nom), el("small", {}, `${x.taille[0]} × ${x.taille[1]} × ${x.taille[2]} mm`));
+      }));
+    } else {
+      $("b-titre").textContent = b.nom;
+      $("b-changer").hidden = false; $("b-changer").textContent = "Changer de boîtier";
+      const tient = (w) => b.places.filter((p) => p.face !== "cache" && placesDe(b, p.face, w.taille) >= w.nb).map((p) => p.face), w = r.radiateur && cat.refroidisseurs.find((x) => x.id === r.radiateur.modele);
+      const mettre = (modele, face) => reglerBoitier((x) => {
+        const m = cat.refroidisseurs.find((y) => y.id === modele);
+        if (!m) { x.radiateur = null; return; }
+        const f = tient(m).includes(face) ? face : tient(m)[0], l = rangeeDe(x, f);
+        l.taille = m.taille; l.ventilos.length = Math.min(l.ventilos.length, placesDe(b, f, m.taille)); x.radiateur = { modele, face: f };
+      });
+      $("b-radiateur").replaceChildren(
+        choix([["", "Aucun"], ...cat.refroidisseurs.filter((x) => tient(x).length).map((x) => [x.id, `${x.nom} (${x.nb} × ${x.taille} mm)`])], w ? w.id : "", (m) => mettre(m, r.radiateur?.face), "Refroidisseur à eau"),
+        ...(w ? [choix(tient(w).map((f) => [f, FACES[f]]), r.radiateur.face, (f) => mettre(w.id, f), "Place du radiateur")] : []));
+      const avait = $("b-plan").contains(document.activeElement);
+      $("b-plan").innerHTML = dessinBoitier(b, r, cat);
+      if (avait && placeVue) $("b-plan").querySelector(`[data-face="${placeVue.face}"][data-i="${placeVue.i}"]`)?.focus();
+      $("b-editeur").replaceChildren(...editeurBoitier(b, r, cat));
+      $("b-resume").replaceChildren(...resumeBoitier(r, cat));
+    }
+  }
+  $("b-couleurs").hidden = !ventilos || !b;
+  if (ventilos) $("b-plan").firstElementChild?.style.setProperty("--led", ventilos.couleur);
+}
+$("b-changer").onclick = () => { choixBoitier = !choixBoitier; afficher(etat); };
+function choisirPlace(ev) {
+  const g = ev.target.closest("[data-face]");
+  if (!g) return;
+  placeVue = { face: g.dataset.face, i: +g.dataset.i }; afficher(etat);
+}
+$("b-plan").onclick = choisirPlace;
+$("b-plan").onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); choisirPlace(ev); } };
 
 // ---------------------------------------------------------------- état
 function afficher(e) {

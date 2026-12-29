@@ -18,6 +18,7 @@
 //! | `reglages_appareil`, `touches_g` | ce qui se règle sur ces appareils, touches G |
 //! | `natif`, `k100`, `claviers`, `casque` | les claviers et le VIRTUOSO MAX sans iCUE : le fil, et leurs trames |
 //! | `deck`, `streamdeck`, `dessin` | le Stream Deck sans l'appli Elgato : le fil, ses trames, ses images |
+//! | `boitier` | les boîtiers de Corsair et la place des ventilos : un dessin, rien n'est envoyé |
 //! | `micro` | coupe le micro de Windows |
 //! | `demo` | faux appareils |
 //! | `rgb` | effets lumineux d'OpenLinkHub |
@@ -26,6 +27,7 @@ pub mod actions;
 pub mod ambiances;
 pub mod appareil;
 pub mod bascules;
+pub mod boitier;
 pub mod casque;
 pub mod claviers;
 pub mod com;
