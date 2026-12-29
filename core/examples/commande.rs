@@ -32,7 +32,7 @@ fn main() {
             continue;
         }
         if ligne.trim() == "allumer" {
-            *ALLUMEES.lock().unwrap() = Some(Allumees { modele: "DOMINATOR PLATINUM RGB".into(), barrettes: 2, leds: 12, ..Default::default() });
+            *ALLUMEES.lock().unwrap() = vec![Allumees { modele: "DOMINATOR PLATINUM RGB".into(), barrettes: 2, leds: 12, ..Default::default() }];
             println!("{{}}");
             continue;
         }

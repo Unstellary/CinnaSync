@@ -736,7 +736,7 @@ impl Drop for Natif {
     }
 }
 
-/// Toutes les barrettes en un seul appareil, comme dans iCUE.
+/// Toutes les barrettes d'un modèle en un seul appareil, comme dans iCUE.
 fn suivi_ram(r: &ram::Allumees) -> Suivi {
     let n = r.barrettes * r.leds;
     // Même place de gauche à droite : l'ambiance descend le long de chaque barrette.
@@ -780,13 +780,13 @@ impl Source for Natif {
                 })
             })
             .collect();
-        suivis.extend(ram::ALLUMEES.lock().unwrap().as_ref().map(suivi_ram));
+        suivis.extend(ram::ALLUMEES.lock().unwrap().iter().map(suivi_ram));
         if suivis.is_empty() { Err("Je ne vois aucun clavier ni casque que je sais piloter.".into()) } else { Ok(suivis) }
     }
     fn peindre(&mut self, id: &str, leds: Vec<Option<Rgb>>) {
         if let Some(p) = self.postes.iter().find(|p| p.modele == id && p.ids.len() == leds.len()) {
             p.etat.lock().unwrap().leds = leds.into_iter().map(|c| c.unwrap_or(Rgb::NOIR)).collect();
-        } else if let Some(r) = ram::ALLUMEES.lock().unwrap().as_mut().filter(|r| r.modele == id && r.barrettes * r.leds == leds.len()) {
+        } else if let Some(r) = ram::ALLUMEES.lock().unwrap().iter_mut().find(|r| r.modele == id && r.barrettes * r.leds == leds.len()) {
             r.couleurs = leds.into_iter().map(|c| c.unwrap_or(Rgb::NOIR)).collect();
         }
     }
@@ -804,7 +804,7 @@ impl Source for Natif {
         let _ = self.touches.send(Message::Actions(touches_g::actions(reglages)));
     }
     fn veille_du_pc(&mut self, dort: bool) {
-        if let Some(r) = ram::ALLUMEES.lock().unwrap().as_mut() {
+        for r in ram::ALLUMEES.lock().unwrap().iter_mut() {
             r.pc_endormi = dort;
         }
         if dort { self.rendre(true) } else { self.ordonner(|| Ordre::Reveil) }

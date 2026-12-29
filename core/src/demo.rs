@@ -112,8 +112,8 @@ impl Source for FauxIcue {
         }
         let mut suivis = self.suivis.clone();
         if self.sans_icue {
-            let ram = crate::ram::ALLUMEES.lock().unwrap().as_ref().map(|r| r.modele.clone());
-            suivis.retain(|s| matches!(s.genre, Genre::Clavier | Genre::Casque) || ram.as_ref() == Some(&s.nom));
+            let ram: Vec<String> = crate::ram::ALLUMEES.lock().unwrap().iter().map(|r| r.modele.clone()).collect();
+            suivis.retain(|s| matches!(s.genre, Genre::Clavier | Genre::Casque) || ram.contains(&s.nom));
             suivis.iter_mut().for_each(|s| (s.natif, s.sons) = (true, Vec::new()));
         }
         Ok(suivis)

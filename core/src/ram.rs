@@ -136,6 +136,75 @@ pub fn chercher(bus: &mut dyn Bus, ddr: u8) -> Vec<Reponse> {
         .collect()
 }
 
+// ------------------------------------------------------------------ deux modèles mélangés
+
+/// Les barrettes lumineuses d'un même modèle.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Groupe {
+    pub modele: String,
+    pub barrettes: usize,
+    /// Pour chaque barrette.
+    pub leds: usize,
+}
+
+/// Un groupe par modèle, dans l'ordre où Windows les donne.
+pub fn groupes(barrettes: &[Barrette]) -> Vec<Groupe> {
+    let mut v: Vec<Groupe> = Vec::new();
+    for b in barrettes.iter().filter(|b| b.leds > 0) {
+        match v.iter_mut().find(|g| g.modele == b.modele) {
+            Some(g) => g.barrettes += 1,
+            None => v.push(Groupe { modele: b.modele.clone(), barrettes: 1, leds: b.leds as usize }),
+        }
+    }
+    v
+}
+
+/// Les deux façons de numéroter quatre emplacements sur deux canaux : par paire d'emplacements
+/// (A0 B0 A1 B1), ou canal par canal (A0 A1 B0 B1). Rend les places de l'emplacement `n`.
+const CABLAGES: [fn(u8) -> [u8; 2]; 2] = [|n| [2 * n, 2 * n + 1], |n| [n, n + 2]];
+
+/// « DIMM 0 » ou « DIMM 1 ». Tout autre nom : on ne devine pas.
+fn emplacement(b: &Barrette) -> Option<u8> {
+    match b.emplacement.strip_prefix("DIMM ")?.trim() {
+        "0" => Some(0),
+        "1" => Some(1),
+        _ => None,
+    }
+}
+
+/// Le modèle de chaque réponse avec ce câblage, si tout tombe juste.
+fn essayer(cablage: fn(u8) -> [u8; 2], barrettes: &[Barrette], adresses: &[u8]) -> Option<Vec<(u8, String)>> {
+    let mut v = Vec::new();
+    for n in 0..2 {
+        let ici: Vec<&Barrette> = barrettes.iter().filter(|b| b.leds > 0 && emplacement(b) == Some(n)).collect();
+        let places = cablage(n).map(|p| 0x58 + p);
+        let la: Vec<u8> = adresses.iter().copied().filter(|a| places.contains(a)).collect();
+        if ici.len() != la.len() || ici.iter().any(|b| b.modele != ici[0].modele) {
+            return None;
+        }
+        v.extend(la.into_iter().map(|a| (a, ici[0].modele.clone())));
+    }
+    (v.len() == adresses.len() && v.len() == barrettes.iter().filter(|b| b.leds > 0).count()).then_some(v)
+}
+
+/// Quel modèle est à quelle adresse, sans rien écrire ni lire de plus : le nom des emplacements
+/// et les adresses qui répondent doivent ne laisser qu'une possibilité. `avant` : une recherche
+/// plus ancienne sur ce PC, qui a pu montrer comment la carte mère numérote.
+pub fn demeler(barrettes: &[Barrette], adresses: &[u8], avant: Option<(&[Barrette], &[u8])>) -> Option<Vec<(u8, String)>> {
+    if barrettes.iter().any(|b| b.leds > 0 && b.ddr != 4) {
+        return None;
+    }
+    // Un ancien résultat qui ne tombe juste avec aucun câblage n'apprend rien.
+    let avant = avant.filter(|(b, a)| CABLAGES.iter().any(|c| essayer(*c, b, a).is_some()));
+    let mut possibles = CABLAGES.iter().filter(|c| avant.is_none_or(|(b, a)| essayer(**c, b, a).is_some())).filter_map(|c| {
+        let mut v = essayer(*c, barrettes, adresses)?;
+        v.sort();
+        Some(v)
+    });
+    let v = possibles.next()?;
+    possibles.all(|autre| autre == v).then_some(v)
+}
+
 // ------------------------------------------------------------------ couleurs
 
 /// Les couleurs, puis leur suite au-delà de 32 octets.
@@ -170,7 +239,7 @@ pub fn a_l_envers(modele: &str) -> bool {
     modele.starts_with("DOMINATOR")
 }
 
-/// Les barrettes que CinnaSync allume en ce moment. L'appli les remplit et envoie leurs couleurs,
+/// Les barrettes d'un modèle que CinnaSync allume en ce moment. L'appli les remplit et envoie leurs couleurs,
 /// la source `natif` les montre avec les autres appareils.
 #[derive(Debug, Clone, Default)]
 pub struct Allumees {
@@ -184,7 +253,8 @@ pub struct Allumees {
     pub pc_endormi: bool,
 }
 
-pub static ALLUMEES: Mutex<Option<Allumees>> = Mutex::new(None);
+/// Une par modèle. Vide : la RAM n'est pas allumée.
+pub static ALLUMEES: Mutex<Vec<Allumees>> = Mutex::new(Vec::new());
 /// CinnaSync se passe d'iCUE : la RAM peut être allumée.
 pub static SANS_ICUE: AtomicBool = AtomicBool::new(false);
 
@@ -243,6 +313,30 @@ mod tests {
         assert_eq!(v.iter().map(|r| (r.adresse, r.corsair())).collect::<Vec<_>>(), [(0x58, true), (0x5A, true), (0x5B, false)]);
         assert!(bus.0.iter().all(|(a, _)| (0x58..=0x5F).contains(a)));
         assert_eq!(adresses(5), 0x18..=0x1F);
+    }
+
+    #[test]
+    fn demele_deux_modeles_seulement_si_c_est_sur() {
+        let b = |emplacement: &str, modele: &str| Barrette { emplacement: emplacement.into(), reference: "CM".into(), modele: modele.into(), ddr: 4, go: 8, leds: 10 };
+        let (v, d) = (|e| b(e, "V"), |e| b(e, "D"));
+        // Le PC de Luc : ses deux DOMINATOR seules, puis avec une VENGEANCE.
+        let avant = [d("DIMM 1"), d("DIMM 1")];
+        let avant = Some((&avant[..], &[0x5A, 0x5B][..]));
+        let trois = [v("DIMM 0"), d("DIMM 1"), d("DIMM 1")];
+        let noms = |r: Option<Vec<(u8, String)>>| r.map(|r| r.into_iter().map(|(a, m)| format!("{a:x}{m}")).collect::<String>());
+        assert_eq!(noms(demeler(&trois, &[0x58, 0x5A, 0x5B], avant)).unwrap(), "58V5aD5bD");
+        assert_eq!(noms(demeler(&trois, &[0x59, 0x5A, 0x5B], avant)).unwrap(), "59V5aD5bD");
+        // Sans l'ancienne recherche, la deuxième se lit de deux façons.
+        assert!(demeler(&trois, &[0x58, 0x5A, 0x5B], None).is_some());
+        assert_eq!(demeler(&trois, &[0x59, 0x5A, 0x5B], None), None);
+        // Une barrette muette, une en trop, une place qui ne colle pas, ou un nom inconnu : rien.
+        for a in [&[0x5A, 0x5B][..], &[0x58, 0x59, 0x5A, 0x5B], &[0x58, 0x59, 0x5A], &[0x58, 0x5A, 0x5F]] {
+            assert_eq!(demeler(&trois, a, avant), None, "{a:x?}");
+        }
+        assert_eq!(demeler(&[v("DIMM 0"), d("DIMM_A2"), d("DIMM 1")], &[0x58, 0x5A, 0x5B], avant), None);
+        // Deux modèles sur le même numéro : impossible à dire.
+        assert_eq!(demeler(&[v("DIMM 1"), d("DIMM 1")], &[0x5A, 0x5B], avant), None);
+        assert_eq!(groupes(&trois).iter().map(|g| (g.modele.as_str(), g.barrettes)).collect::<Vec<_>>(), [("V", 1), ("D", 2)]);
     }
 
     #[derive(Default)]

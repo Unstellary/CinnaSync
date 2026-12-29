@@ -1,6 +1,6 @@
 # État de CinnaSync
 
-Mis à jour le 29/12/2026. Dernière version publiée : **0.17.1** (souris bloquée, voir plus bas ; logo Discord ; vrai motif quand la RAM est refusée ; 0.17.0 : pings Discord, mise à jour plus solide ; 0.16.4 : la souris se reconnecte toute seule au lancement, à essayer par Luc). À essayer par Luc sur son matériel : le correctif de la souris (0.13.1), les macros et les titres japonais (0.14.0), Discord (0.15.0).
+Mis à jour le 29/12/2026. **0.17.2 prête, pas publiée** (RAM de deux modèles). Dernière version publiée : **0.17.1** (souris bloquée, voir plus bas ; logo Discord ; vrai motif quand la RAM est refusée ; 0.17.0 : pings Discord, mise à jour plus solide ; 0.16.4 : la souris se reconnecte toute seule au lancement, à essayer par Luc). À essayer par Luc sur son matériel : le correctif de la souris (0.13.1), les macros et les titres japonais (0.14.0), Discord (0.15.0).
 
 ## Blocage du 28/12/2026 (0.13.1, publiée le 28/12/2026 à la demande de Luc)
 Chez Luc vers 1h10 : souris figée, Alt+Tab mort jusqu'à la fermeture de l'appli. Cause **probable, pas prouvée** (aucun journal du moment).
@@ -111,7 +111,7 @@ Demandes de Luc des 27 et 28/12/2026, dans cet ordre :
 Avant ça :
 1. Luc essaie « Me passer d'iCUE ». En cas de souci : lire son `sans-icue.log`.
 1. **Stream Deck natif, la suite**, après l'essai de Luc : pages et dossiers de touches, images à soi, icône du programme à ouvrir, molettes et écran du +, capteurs du Neo, touches qui montrent la batterie ou l'heure. Mini et tout premier modèle : la doc d'Elgato ne suffit pas.
-1. **RAM, la suite** : deux modèles mélangés sont refusés. **Vu chez Luc le 29/12/2026** : une VENGEANCE RGB PRO (DIMM 0) et deux DOMINATOR PLATINUM RGB. La copie refusait et s'en allait si vite que l'appli affichait « n'a pas répondu, antivirus » ; depuis la 0.17.1, le vrai motif s'affiche. Piste sans écrire de registre : son ancien `ram.json` donne peut-être encore les adresses des deux DOMINATOR. OpenRGB sait les distinguer, mais il écrit aux registres 0x61 et 0x21, hors d'OpenLinkHub : accord de Luc avant. FACEIT refuse PawnIO selon des utilisateurs de FanControl (tickets 4114 et 3548) ; rien trouvé pour Vanguard.
+1. **RAM, deux modèles mélangés** (0.17.2, demande de Luc du 29/12/2026) : à essayer chez lui. Il a une VENGEANCE RGB PRO (DIMM 0) et deux DOMINATOR PLATINUM RGB (DIMM 1). `demeler` (`core/src/ram.rs`) déduit qui est où du nom des emplacements, des adresses qui répondent et de l'ancien `ram.json` (ses DOMINATOR à 0x5A et 0x5B, donc numérotation A0 B0 A1 B1) ; au moindre doute, rien n'est envoyé. Aucun registre nouveau. Résultat dans `ram-melange.json`. DDR4 et emplacements « DIMM 0 / DIMM 1 » seulement. Autre moyen, pas codé : OpenRGB écrit aux registres 0x61 et 0x21, accord de Luc avant. FACEIT refuse PawnIO selon des utilisateurs de FanControl (tickets 4114 et 3548) ; rien trouvé pour Vanguard.
 1. Luc dit ce qui marche sur la souris. En cas de souci : lire son `souris.log`.
 1. Idée, pas codée : reconnaître la couleur de la RAM par sa référence, que Windows peut donner sans droits administrateur, si elle diffère selon la couleur.
 2. « Tout pouvoir configurer comme Corsair, voire plus », la suite : profils (un par jeu, changés tout seuls).

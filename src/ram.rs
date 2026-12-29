@@ -16,7 +16,7 @@ use crate::{canal, config, tache};
 use cinnasync_core::natif::icue_ouvert;
 use cinnasync_core::couleur::Rgb;
 use cinnasync_core::pawnio::{Echec, Pilote};
-use cinnasync_core::ram::{self, Allumees, Barrette, Reponse, ALLUMEES, SANS_ICUE};
+use cinnasync_core::ram::{self, Allumees, Barrette, Groupe, Reponse, ALLUMEES, SANS_ICUE};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -39,11 +39,14 @@ use windows_sys::Win32::UI::Shell::{FOLDERID_ProgramFiles, SHGetKnownFolderPath,
 static INSTALLEUR: &[u8] = include_bytes!("../outils/pawnio/PawnIO_setup.exe");
 static MODULES: [(&str, &[u8]); 2] = [("Intel", include_bytes!("../outils/pawnio/SmbusI801.bin")), ("AMD", include_bytes!("../outils/pawnio/SmbusPIIX4.bin"))];
 /// À augmenter si ce que les deux se disent change : la copie de Program Files peut être vieille.
-const PROTOCOLE: u32 = 1;
+/// 2 : sait allumer deux modèles mélangés.
+const PROTOCOLE: u32 = 2;
 pub const POSER: &str = "--ram-poser";
 pub const RETIRER: &str = "--ram-retirer";
 const COPIE: &str = "CinnaSync-RAM.exe";
 const FICHIER: &str = "ram.json";
+/// À part : `ram.json` garde la dernière recherche avec un seul modèle, qui aide à démêler les autres.
+const FICHIER_MELANGE: &str = "ram-melange.json";
 const FERMER_ICUE: &str = "Ferme d'abord iCUE : un seul programme à la fois peut parler à la RAM.";
 const PAS_SANS_ICUE: &str = "Choisis d'abord « Me passer d'iCUE » dans Réglages.";
 const COUPEE: &str = "La RAM ne reçoit plus ses couleurs. Clique sur « Allumer ma RAM » pour la reprendre.";
@@ -134,7 +137,7 @@ fn veiller() {
     let (mut essais, mut prochain) = (0, Instant::now());
     loop {
         std::thread::sleep(Duration::from_secs(2));
-        if ALLUMEES.lock().unwrap().is_some() {
+        if !ALLUMEES.lock().unwrap().is_empty() {
             essais = 0;
         }
         let libre = |s: &Suivi| s.auto && !s.auto_en_cours && !s.en_cours;
@@ -158,7 +161,7 @@ fn commencer(s: &mut Suivi, par_tache: bool) -> Result<(), String> {
         .spawn(move || {
             let erreur = allumer(par_tache).err();
             log::info!("RAM : {}", erreur.as_deref().unwrap_or("rendue"));
-            *ALLUMEES.lock().unwrap() = None;
+            ALLUMEES.lock().unwrap().clear();
             let mut s = SUIVI.lock().unwrap();
             (s.erreur, s.en_cours) = (erreur, false);
         })
@@ -181,14 +184,13 @@ fn changer_auto(actif: bool) -> Result<(), String> {
 
 pub fn agir(a: Action) -> Result<Vue, String> {
     let mut s = SUIVI.lock().unwrap();
-    let allumee = ALLUMEES.lock().unwrap().is_some();
+    let allumee = !ALLUMEES.lock().unwrap().is_empty();
     if matches!(a, Action::Allumer) && !s.en_cours && !allumee {
         if !SANS_ICUE.load(Ordering::SeqCst) {
             return Err(PAS_SANS_ICUE.into());
         }
         if s.demo {
-            let (modele, barrettes, leds) = compter(&s.barrettes)?;
-            *ALLUMEES.lock().unwrap() = Some(Allumees { modele, barrettes, leds, ..Default::default() });
+            *ALLUMEES.lock().unwrap() = eteintes(compter(&s.barrettes)?);
         } else {
             if icue_ouvert() {
                 return Err(FERMER_ICUE.into());
@@ -214,7 +216,7 @@ pub fn agir(a: Action) -> Result<Vue, String> {
             });
         }
     }
-    let allumee = ALLUMEES.lock().unwrap().is_some();
+    let allumee = !ALLUMEES.lock().unwrap().is_empty();
     let (etape, message) = match (&s.erreur, s.en_cours) {
         _ if allumee => (Etape::Allumee, String::new()),
         (_, true) if s.par_tache => (Etape::EnCours, "Tes barrettes s'allument…".into()),
@@ -225,24 +227,37 @@ pub fn agir(a: Action) -> Result<Vue, String> {
     Ok(Vue { etape, message, barrettes: s.barrettes.clone(), auto: s.auto, auto_en_cours: s.auto_en_cours, auto_message: s.auto_message.clone() })
 }
 
-/// Modèle, nombre de barrettes lumineuses et LED par barrette. Deux modèles mélangés sont
-/// refusés : rien ne dit encore lequel est à quelle adresse.
-fn compter(barrettes: &[Barrette]) -> Result<(String, usize, usize), String> {
-    let v: Vec<&Barrette> = barrettes.iter().filter(|b| b.leds > 0).collect();
-    let premiere = v.first().ok_or("Windows ne voit aucune barrette Corsair lumineuse sur ce PC.")?;
-    if v.iter().any(|b| (&b.modele, b.ddr, b.leds) != (&premiere.modele, premiere.ddr, premiere.leds)) {
-        return Err("Tu as deux modèles de RAM différents : CinnaSync ne sait pas encore les allumer ensemble.".into());
-    }
-    Ok((premiere.modele.clone(), v.len(), premiere.leds as usize))
+/// Les barrettes lumineuses, un groupe par modèle. Au moins un.
+fn compter(barrettes: &[Barrette]) -> Result<Vec<Groupe>, String> {
+    let v = ram::groupes(barrettes);
+    if v.is_empty() { Err("Windows ne voit aucune barrette Corsair lumineuse sur ce PC.".into()) } else { Ok(v) }
 }
 
-/// Les adresses où écrire, seulement si le compte est bon.
-fn adresses(r: &Rapport) -> Result<Vec<u8>, String> {
-    let (_, attendues, _) = compter(&r.barrettes)?;
-    let v: Vec<u8> = r.reponses.iter().filter(|r| r.corsair()).map(|r| r.adresse).collect();
+fn eteintes(groupes: Vec<Groupe>) -> Vec<Allumees> {
+    groupes.into_iter().map(|g| Allumees { modele: g.modele, barrettes: g.barrettes, leds: g.leds, ..Default::default() }).collect()
+}
+
+/// La dernière recherche réussie avec un seul modèle, sur la même carte mère.
+fn ancien(carte_mere: &str) -> Option<Rapport> {
+    let r: Rapport = serde_json::from_slice(&fs::read(config::path(FICHIER)).ok()?).ok()?;
+    (r.erreur.is_empty() && r.carte_mere == carte_mere && ram::groupes(&r.barrettes).len() == 1).then_some(r)
+}
+
+/// Où écrire, et combien de LED : seulement si le compte est bon. Dans l'ordre des groupes.
+fn adresses(r: &Rapport, ancien: Option<&Rapport>) -> Result<Vec<(u8, usize)>, String> {
+    let groupes = compter(&r.barrettes)?;
+    let attendues: usize = groupes.iter().map(|g| g.barrettes).sum();
+    let corsair = |r: &Rapport| -> Vec<u8> { r.reponses.iter().filter(|r| r.corsair()).map(|r| r.adresse).collect() };
+    let v = corsair(r);
     match v.len() {
         0 => Err("Le pilote marche, mais aucune barrette lumineuse n'a répondu.".into()),
-        n if n == attendues => Ok(v),
+        n if n == attendues && groupes.len() == 1 => Ok(v.into_iter().map(|a| (a, groupes[0].leds)).collect()),
+        n if n == attendues => {
+            let avant = ancien.map(|a| (a.barrettes.as_slice(), corsair(a)));
+            let places = ram::demeler(&r.barrettes, &v, avant.as_ref().map(|(b, a)| (*b, a.as_slice())))
+                .ok_or("Tes barrettes répondent, mais CinnaSync n'arrive pas à savoir quel modèle est à quelle place. Il préfère ne rien leur envoyer.")?;
+            Ok(groupes.iter().flat_map(|g| places.iter().filter(|(_, m)| *m == g.modele).map(|(a, _)| (*a, g.leds))).collect())
+        }
         n => Err(format!("{n} barrette{} sur {attendues} répond{}. Il en manque ou il y en a trop.", if n > 1 { "s" } else { "" }, if n > 1 { "ent" } else { "" })),
     }
 }
@@ -269,19 +284,21 @@ fn allumer(par_tache: bool) -> Result<(), String> {
         attendre(&tuyau, Some(&lancer(&format!("--ram {numero}"))?))?;
     }
     let r = lire_rapport(&tuyau)?;
-    if r.protocole != PROTOCOLE {
+    let melange = ram::groupes(&r.barrettes).len() > 1;
+    // La première version suffit tant qu'il n'y a qu'un modèle.
+    if r.protocole > PROTOCOLE || r.protocole < if melange { PROTOCOLE } else { 1 } {
         return Err("La copie qui allume la RAM est trop vieille. Éteins puis rallume « L'allumer toute seule ».".into());
     }
+    let ancien = ancien(&r.carte_mere);
     // Gardé sur le PC, pour s'y retrouver en cas de souci.
     if let Ok(t) = serde_json::to_vec_pretty(&r) {
-        let _ = fs::write(config::path(FICHIER), t);
+        let _ = fs::write(config::path(if melange { FICHIER_MELANGE } else { FICHIER }), t);
     }
     if !r.erreur.is_empty() {
         return Err(r.erreur);
     }
-    let (modele, barrettes, leds) = compter(&r.barrettes)?;
-    adresses(&r)?;
-    *ALLUMEES.lock().unwrap() = Some(Allumees { modele, barrettes, leds, ..Default::default() });
+    adresses(&r, ancien.as_ref())?;
+    *ALLUMEES.lock().unwrap() = eteintes(compter(&r.barrettes)?);
     envoyer(tuyau)
 }
 
@@ -364,7 +381,7 @@ fn lire_rapport(mut tuyau: &File) -> Result<Rapport, String> {
 
 /// Envoie les couleurs quand elles changent, jusqu'à ce qu'on revienne à iCUE.
 fn envoyer(mut tuyau: File) -> Result<(), String> {
-    let (mut avant, mut refus): (Option<Vec<Rgb>>, u32) = (None, 0);
+    let (mut avant, mut refus): (Option<Vec<u8>>, u32) = (None, 0);
     let (mut icue, mut regarde) = (icue_ouvert(), Instant::now());
     while SANS_ICUE.load(Ordering::SeqCst) {
         std::thread::sleep(if refus < REFUS { RYTHME } else { Duration::from_secs(1) });
@@ -372,38 +389,40 @@ fn envoyer(mut tuyau: File) -> Result<(), String> {
             (icue, regarde) = (icue_ouvert(), Instant::now());
         }
         let image = {
-            let mut verrou = ALLUMEES.lock().unwrap();
-            let Some(r) = verrou.as_mut() else { return Ok(()) };
-            r.probleme = match (icue, refus < REFUS) {
-                (true, _) => Some(cinnasync_core::natif::FERMER_ICUE.into()),
-                (_, true) => None,
-                _ => Some("Les barrettes ne répondent plus. CinnaSync réessaie…".into()),
-            };
-            if icue || r.pc_endormi || r.couleurs.is_empty() {
+            let mut v = ALLUMEES.lock().unwrap();
+            if v.is_empty() {
+                return Ok(());
+            }
+            for r in v.iter_mut() {
+                r.probleme = match (icue, refus < REFUS) {
+                    (true, _) => Some(cinnasync_core::natif::FERMER_ICUE.into()),
+                    (_, true) => None,
+                    _ => Some("Les barrettes ne répondent plus. CinnaSync réessaie…".into()),
+                };
+            }
+            if icue || v.iter().any(|r| r.pc_endormi) || v.iter().all(|r| r.couleurs.is_empty()) {
                 // À redire en entier quand ça reprendra.
                 avant = None;
                 continue;
             }
-            if avant.as_ref() == Some(&r.couleurs) {
+            let image: Vec<u8> = v.iter().flat_map(en_octets).collect();
+            if avant.as_ref() == Some(&image) {
                 continue;
             }
-            Image { octets: en_octets(r), couleurs: r.couleurs.clone() }
+            image
         };
         let mut reponse = [1u8];
-        tuyau.write_all(&image.octets).and_then(|_| tuyau.read_exact(&mut reponse)).map_err(|_| COUPEE)?;
-        (avant, refus) = if reponse[0] == 0 { (Some(image.couleurs), 0) } else { (None, refus.saturating_add(1)) };
+        tuyau.write_all(&image).and_then(|_| tuyau.read_exact(&mut reponse)).map_err(|_| COUPEE)?;
+        (avant, refus) = if reponse[0] == 0 { (Some(image), 0) } else { (None, refus.saturating_add(1)) };
     }
     Ok(())
 }
 
-struct Image {
-    octets: Vec<u8>,
-    couleurs: Vec<Rgb>,
-}
-
-/// Chaque barrette à la suite, dans l'ordre de ses LED.
+/// Chaque barrette à la suite, dans l'ordre de ses LED. Toujours la même taille : noir tant que
+/// ce modèle n'a pas de couleur.
 fn en_octets(r: &Allumees) -> Vec<u8> {
     let mut leds = r.couleurs.clone();
+    leds.resize(r.barrettes * r.leds, Rgb::NOIR);
     if ram::a_l_envers(&r.modele) {
         leds.chunks_mut(r.leds.max(1)).for_each(|b| b.reverse());
     }
@@ -427,11 +446,16 @@ pub fn travailler(numero: Option<&str>, installer: bool) {
     if tuyau.write_all(&ligne).is_err() {
         return;
     }
-    if let (Ok(pilote), Ok(adresses), Ok((_, _, leds))) = (pilote, adresses(&r), compter(&r.barrettes)) {
-        servir(tuyau, adresses.len() * leds, |image| {
+    if let (Ok(pilote), Ok(adresses)) = (pilote, adresses(&r, ancien(&r.carte_mere).as_ref())) {
+        servir(tuyau, adresses.iter().map(|a| a.1).sum(), |image| {
             let Ok(mut bus) = pilote.prendre() else { return false };
+            let mut reste = image;
             // Une barrette muette n'empêche pas les autres de s'allumer.
-            adresses.iter().zip(image.chunks(leds)).fold(true, |ok, (a, b)| ram::peindre(&mut bus, *a, b) && ok)
+            adresses.iter().fold(true, |ok, (adresse, leds)| {
+                let (barrette, suite) = reste.split_at(*leds);
+                reste = suite;
+                ram::peindre(&mut bus, *adresse, barrette) && ok
+            })
         });
     }
 }
@@ -583,10 +607,16 @@ mod tests {
 
     #[test]
     fn n_ecrit_que_si_le_compte_est_bon() {
-        let deux = |a: &[u8]| adresses(&Rapport { barrettes: vec![barrette("X"), barrette("X")], ..rapport(a) });
-        assert_eq!(deux(&[0x59, 0x5B]), Ok(vec![0x59, 0x5B]));
+        let deux = |a: &[u8]| adresses(&Rapport { barrettes: vec![barrette("X"), barrette("X")], ..rapport(a) }, None);
+        assert_eq!(deux(&[0x59, 0x5B]), Ok(vec![(0x59, 12), (0x5B, 12)]));
         assert!(deux(&[0x59]).is_err() && deux(&[]).is_err() && deux(&[0x58, 0x59, 0x5B]).is_err());
-        assert!(adresses(&Rapport { barrettes: vec![barrette("X"), barrette("Y")], ..rapport(&[0x59, 0x5B]) }).is_err());
+        assert!(adresses(&Rapport { barrettes: vec![barrette("X"), barrette("Y")], ..rapport(&[0x59, 0x5B]) }, None).is_err());
+        // Le PC de Luc : la VENGEANCE a moins de LED, et une place à elle.
+        let ou = |modele: &str, emplacement: &str, leds| Barrette { emplacement: emplacement.into(), leds, ..barrette(modele) };
+        let avant = Rapport { barrettes: vec![ou("D", "DIMM 1", 12), ou("D", "DIMM 1", 12)], ..rapport(&[0x5A, 0x5B]) };
+        let trois = Rapport { barrettes: vec![ou("V", "DIMM 0", 10), ou("D", "DIMM 1", 12), ou("D", "DIMM 1", 12)], ..rapport(&[0x59, 0x5A, 0x5B]) };
+        assert_eq!(adresses(&trois, Some(&avant)), Ok(vec![(0x59, 10), (0x5A, 12), (0x5B, 12)]));
+        assert!(adresses(&trois, None).is_err());
     }
 
     #[test]
@@ -620,7 +650,7 @@ mod tests {
         attendre(&tuyau, Some(&moi)).unwrap();
         assert_eq!(lire_rapport(&tuyau).unwrap().carte_mere, "Intel");
         SANS_ICUE.store(true, Ordering::SeqCst);
-        *ALLUMEES.lock().unwrap() = Some(Allumees { modele: "VENGEANCE RGB PRO".into(), barrettes: 1, leds: 2, ..Default::default() });
+        *ALLUMEES.lock().unwrap() = vec![Allumees { modele: "VENGEANCE RGB PRO".into(), barrettes: 1, leds: 2, ..Default::default() }];
         let appli = std::thread::spawn(move || envoyer(tuyau));
         let attendre_images = |n: usize| {
             let debut = Instant::now();
@@ -631,7 +661,7 @@ mod tests {
         };
         std::thread::sleep(Duration::from_millis(200));
         assert!(vues.lock().unwrap().is_empty(), "rien ne part avant d'avoir une couleur");
-        let changer = |c: Rgb| ALLUMEES.lock().unwrap().as_mut().unwrap().couleurs = vec![c; 2];
+        let changer = |c: Rgb| ALLUMEES.lock().unwrap()[0].couleurs = vec![c; 2];
         changer(Rgb(1, 2, 3));
         attendre_images(2);
         std::thread::sleep(Duration::from_millis(300));
@@ -641,7 +671,7 @@ mod tests {
         SANS_ICUE.store(false, Ordering::SeqCst);
         appli.join().unwrap().unwrap();
         copie.join().unwrap();
-        *ALLUMEES.lock().unwrap() = None;
+        ALLUMEES.lock().unwrap().clear();
     }
 
     /// Une copie qui dit pourquoi elle refuse et s'en va aussitôt est entendue quand même.
