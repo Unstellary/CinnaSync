@@ -1,6 +1,6 @@
 # État de CinnaSync
 
-Mis à jour le 29/12/2026. **0.17.1 prête, pas publiée** (souris bloquée, voir plus bas). Dernière version publiée : **0.17.0** (pings Discord, mise à jour plus solide ; 0.16.4 : la souris se reconnecte toute seule au lancement, à essayer par Luc). À essayer par Luc sur son matériel : le correctif de la souris (0.13.1), les macros et les titres japonais (0.14.0), Discord (0.15.0).
+Mis à jour le 29/12/2026. Dernière version publiée : **0.17.1** (souris bloquée, voir plus bas ; logo Discord ; vrai motif quand la RAM est refusée ; 0.17.0 : pings Discord, mise à jour plus solide ; 0.16.4 : la souris se reconnecte toute seule au lancement, à essayer par Luc). À essayer par Luc sur son matériel : le correctif de la souris (0.13.1), les macros et les titres japonais (0.14.0), Discord (0.15.0).
 
 ## Blocage du 28/12/2026 (0.13.1, publiée le 28/12/2026 à la demande de Luc)
 Chez Luc vers 1h10 : souris figée, Alt+Tab mort jusqu'à la fermeture de l'appli. Cause **probable, pas prouvée** (aucun journal du moment).
