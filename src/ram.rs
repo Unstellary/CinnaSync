@@ -27,7 +27,7 @@ use std::ptr::{null, null_mut};
 use std::sync::atomic::Ordering;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use windows_sys::Win32::Foundation::{GetLastError, ERROR_CANCELLED, ERROR_PIPE_CONNECTED, INVALID_HANDLE_VALUE, WAIT_OBJECT_0, WAIT_TIMEOUT};
+use windows_sys::Win32::Foundation::{GetLastError, ERROR_CANCELLED, ERROR_NO_DATA, ERROR_PIPE_CONNECTED, INVALID_HANDLE_VALUE, WAIT_OBJECT_0, WAIT_TIMEOUT};
 use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
 use windows_sys::Win32::Storage::FileSystem::{MoveFileExW, FILE_FLAG_FIRST_PIPE_INSTANCE, MOVEFILE_DELAY_UNTIL_REBOOT, PIPE_ACCESS_DUPLEX, SECURITY_IDENTIFICATION};
 use windows_sys::Win32::System::Com::CoTaskMemFree;
@@ -231,7 +231,7 @@ fn compter(barrettes: &[Barrette]) -> Result<(String, usize, usize), String> {
     let v: Vec<&Barrette> = barrettes.iter().filter(|b| b.leds > 0).collect();
     let premiere = v.first().ok_or("Windows ne voit aucune barrette Corsair lumineuse sur ce PC.")?;
     if v.iter().any(|b| (&b.modele, b.ddr, b.leds) != (&premiere.modele, premiere.ddr, premiere.leds)) {
-        return Err("Tu as deux modèles de RAM différents : CinnaSync ne sait pas encore les distinguer.".into());
+        return Err("Tu as deux modèles de RAM différents : CinnaSync ne sait pas encore les allumer ensemble.".into());
     }
     Ok((premiere.modele.clone(), v.len(), premiere.leds as usize))
 }
@@ -257,6 +257,8 @@ fn nom_du_canal(numero: u64) -> String {
 
 /// Lance la copie qui a les droits et lui envoie les couleurs. Revient quand la RAM est rendue.
 fn allumer(par_tache: bool) -> Result<(), String> {
+    // La copie dirait non : autant le savoir sans déranger Windows.
+    compter(&ram::barrettes())?;
     let heure = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64);
     let numero = heure ^ ((std::process::id() as u64) << 32);
     let tuyau = creer_canal(&nom_du_canal(numero))?;
@@ -320,19 +322,21 @@ fn lancer(option: &str) -> Result<OwnedHandle, String> {
 /// pas qui elle est : sans risque, celui qui répond ne reçoit que des couleurs.
 fn attendre(tuyau: &File, copie: Option<&OwnedHandle>) -> Result<(), String> {
     let h = tuyau.as_raw_handle();
-    let debut = Instant::now();
+    let (debut, mut finie) = (Instant::now(), false);
+    // Déjà repartie après avoir parlé (`ERROR_NO_DATA`) : ce qu'elle a dit reste à lire.
+    let branchee = || unsafe { ConnectNamedPipe(h, null_mut()) != 0 || matches!(GetLastError(), ERROR_PIPE_CONNECTED | ERROR_NO_DATA) };
     unsafe {
-        while ConnectNamedPipe(h, null_mut()) == 0 && GetLastError() != ERROR_PIPE_CONNECTED {
-            let finie = match copie {
+        while !branchee() {
+            if finie {
+                return Err("La copie qui parle à la RAM n'a pas répondu. Un antivirus la bloque peut-être.".into());
+            }
+            finie = match copie {
                 Some(c) => WaitForSingleObject(c.as_raw_handle(), 50) != WAIT_TIMEOUT,
                 None => {
                     std::thread::sleep(Duration::from_millis(50));
                     debut.elapsed() > Duration::from_secs(20)
                 }
             };
-            if finie {
-                return Err("La copie qui parle à la RAM n'a pas répondu. Un antivirus la bloque peut-être.".into());
-            }
         }
         let mut client = 0u32;
         if copie.is_some_and(|c| GetNamedPipeClientProcessId(h, &mut client) == 0 || client != GetProcessId(c.as_raw_handle())) {
@@ -638,6 +642,22 @@ mod tests {
         appli.join().unwrap().unwrap();
         copie.join().unwrap();
         *ALLUMEES.lock().unwrap() = None;
+    }
+
+    /// Une copie qui dit pourquoi elle refuse et s'en va aussitôt est entendue quand même.
+    #[test]
+    fn un_refus_rapide_est_entendu() {
+        use windows_sys::Win32::System::Threading::OpenProcess;
+        let moi = unsafe { OwnedHandle::from_raw_handle(OpenProcess(0x0010_1000, 0, std::process::id())) };
+        for (n, copie) in [(1, None), (2, Some(&moi))] {
+            let nom = nom_du_canal(((std::process::id() as u64) << 8) + n);
+            let tuyau = creer_canal(&nom).unwrap();
+            // Le canal écoute, puis la copie passe entre deux regards.
+            assert_eq!(unsafe { ConnectNamedPipe(tuyau.as_raw_handle(), null_mut()) }, 0);
+            File::options().read(true).write(true).open(&nom).unwrap().write_all(b"{\"erreur\":\"non\"}\n").unwrap();
+            attendre(&tuyau, copie).unwrap();
+            assert_eq!(lire_rapport(&tuyau).unwrap().erreur, "non");
+        }
     }
 
     #[test]

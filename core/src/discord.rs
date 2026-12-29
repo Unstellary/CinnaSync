@@ -784,7 +784,7 @@ mod tests {
     use super::*;
     use std::fs::File;
     use std::io::{Read, Write};
-    use std::os::windows::io::FromRawHandle;
+    use std::os::windows::io::{AsRawHandle, FromRawHandle};
     use windows_sys::Win32::Foundation::{ERROR_PIPE_CONNECTED, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::Storage::FileSystem::PIPE_ACCESS_DUPLEX;
     use windows_sys::Win32::System::Pipes::{ConnectNamedPipe, CreateNamedPipeW};
@@ -804,13 +804,19 @@ mod tests {
 
     impl Faux {
         fn attendre(nom: &str) -> Faux {
+            Faux::ouvrir(nom).accepter()
+        }
+        fn ouvrir(nom: &str) -> Faux {
             let large: Vec<u16> = nom.encode_utf16().chain(std::iter::once(0)).collect();
             unsafe {
                 let h = CreateNamedPipeW(large.as_ptr(), PIPE_ACCESS_DUPLEX, 0, 4, 65536, 65536, 0, null());
                 assert_ne!(h, INVALID_HANDLE_VALUE);
-                assert!(ConnectNamedPipe(h, null_mut()) != 0 || GetLastError() == ERROR_PIPE_CONNECTED);
                 Faux(File::from_raw_handle(h))
             }
+        }
+        fn accepter(self) -> Faux {
+            unsafe { assert!(ConnectNamedPipe(self.0.as_raw_handle(), null_mut()) != 0 || GetLastError() == ERROR_PIPE_CONNECTED) };
+            self
         }
         fn lire(&mut self) -> (u32, Value) {
             let mut t = [0u8; 8];
@@ -1015,10 +1021,14 @@ mod tests {
         assert!(p.corps.lock().unwrap()[1].ends_with("grant_type=refresh_token&refresh_token=suite"));
 
         // Il demande les pings, Discord les refuse : l'ancien accès reste.
+        // Le canal suivant est prêt avant le clic, et l'ancien ne se ferme qu'après :
+        // sinon l'appli peut se reconnecter toute seule avant de voir le clic.
         let n = nom.clone();
+        let suivant = Faux::ouvrir(&nom);
         let faux = std::thread::spawn(move || {
-            drop(d);
-            let mut d = Faux::attendre(&n);
+            let ancien = d;
+            let mut d = suivant.accepter();
+            drop(ancien);
             d.accueillir();
             d.refuser("AUTHORIZE", "OAuth2 Error: invalid_scope: The requested scope is invalid");
             drop(d);

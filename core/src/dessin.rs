@@ -265,6 +265,9 @@ fn spotify(faire: Faire, m: Option<&Morceau>, titre: &dyn Fn(&str) -> String) ->
     )
 }
 
+/// Le logo de Discord, dans un carré de 24, demandé par Luc pour la touche des pings. Il appartient à Discord.
+const LOGO_DISCORD: &str = "M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z";
+
 /// Bleu : allumé. Rouge : coupé. Vert : on t'entend tant que tu appuies. Gris : pas connecté.
 fn discord(faire: Discord, v: &crate::discord::Vue, titre: &dyn Fn(&str) -> String) -> String {
     const BLEU: &str = "#5865f2";
@@ -280,7 +283,7 @@ fn discord(faire: Discord, v: &crate::discord::Vue, titre: &dyn Fn(&str) -> Stri
         Discord::Parler => (symbole("@Micro", 60.0, 54.0, 44.0, BLANC) + &ondes(BLANC), "Parler", if v.parle() { "#16a34a" } else { BLEU }),
         Discord::SeTaire => (symbole("@Micro coupé", 72.0, 54.0, 50.0, BLANC), "Se taire", if v.parle() { BLEU } else { ROUGE }),
         Discord::Quitter => (format!(r#"<path d="M44 62Q44 44 72 44Q100 44 100 62V68L84 65V56Q72 53 60 56V65L44 68Z" fill="{BLANC}"/>"#), if v.vocal || !connecte { "Quitter" } else { "Pas en vocal" }, if v.vocal { ROUGE } else { ETEINT }),
-        Discord::Ouvrir => (format!(r#"<path d="M52 38H92Q97 38 97 43V63Q97 68 92 68H74L61 79V68H52Q47 68 47 63V43Q47 38 52 38Z" fill="{BLANC}"/>"#), "Discord", BLEU),
+        Discord::Ouvrir => (format!(r#"<path d="{LOGO_DISCORD}" transform="translate(46.8 28.6) scale(2.1)" fill="{BLANC}"/>"#), "Discord", BLEU),
     };
     let pings = v.pings.filter(|n| *n > 0 && connecte && faire == Discord::Ouvrir);
     let pastille = pings.map_or(String::new(), |n| {
