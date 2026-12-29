@@ -175,7 +175,7 @@ fn ouvrir(target: &EventLoopWindowTarget<UserEvent>, context: &mut WebContext, c
         .with_new_window_req_handler(|_url, _features| NewWindowResponse::Deny)
         .with_devtools(cfg!(debug_assertions))
         .with_background_color(if clair { (247, 244, 254, 255) } else { (18, 13, 29, 255) })
-        .with_additional_browser_args(BROWSER_ARGS)
+        .with_additional_browser_args(if cfg!(debug_assertions) { format!("{BROWSER_ARGS} {}", std::env::var("CINNASYNC_NAVIGATEUR").unwrap_or_default()) } else { BROWSER_ARGS.into() })
         .with_default_context_menus(cfg!(debug_assertions))
         .build(&window)
         .map_err(|e| log::error!("Impossible de démarrer WebView2 ({e}). Le composant Microsoft Edge WebView2 est-il installé ?"))

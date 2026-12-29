@@ -19,4 +19,6 @@ Corsair et iCUE sont des marques de Corsair Gaming, Inc. Ce projet n'est ni affi
 
 Le logo de Discord appartient à Discord Inc. Il ne sert qu'à montrer la touche qui ouvre Discord. CinnaSync n'est ni affilié à Discord, ni approuvé par Discord.
 
+Le PC en 3D est affiché par [three.js](https://github.com/mrdoob/three.js) 0.188.0 (MIT, © 2010-2026 three.js authors, texte dans `docs/LICENSE-three.txt`), réduit dans `web/three.js`. Les boîtiers sont modelés pour CinnaSync (`web/pc3d.js`), d'après leurs dimensions et leur apparence ; aucun modèle ni aucune image de Corsair n'y est.
+
 Les images des touches sont dessinées par [resvg](https://github.com/linebender/resvg) (Apache-2.0 ou MIT) et [jpeg-encoder](https://github.com/vstroebel/jpeg-encoder) (MIT ou Apache-2.0, et IJG).

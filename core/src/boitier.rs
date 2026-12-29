@@ -58,24 +58,29 @@ const fn b(id: &'static str, nom: &'static str, taille: [u16; 3], carte: &'stati
 
 pub const BOITIERS: &[Boitier] = &[
     b("frame-4000d", "FRAME 4000D", [487, 239, 486], "atx", &[p(Avant, 3, 2), p(Dessus, 3, 2), p(Cote, 3, 2), p(Arriere, 1, 1), p(Cache, 2, 0)]),
-    b("frame-4000x", "FRAME 4000X, 4000D LCD et WOOD", [487, 239, 486], "atx", &[p(Avant, 3, 2), p(Dessus, 3, 2), p(Cote, 3, 2), p(Arriere, 1, 1), p(Cache, 2, 0), p(Bas, 1, 0)]),
+    b("frame-4000x", "FRAME 4000X", [487, 239, 486], "atx", &[p(Avant, 3, 2), p(Dessus, 3, 2), p(Cote, 3, 2), p(Arriere, 1, 1), p(Cache, 2, 0), p(Bas, 1, 0)]),
+    b("frame-4000d-lcd", "FRAME 4000D LCD", [487, 239, 486], "atx", &[p(Avant, 3, 2), p(Dessus, 3, 2), p(Cote, 3, 2), p(Arriere, 1, 1), p(Cache, 2, 0), p(Bas, 1, 0)]),
+    b("frame-4000d-wood", "FRAME 4000D WOOD", [487, 239, 486], "atx", &[p(Avant, 3, 2), p(Dessus, 3, 2), p(Cote, 3, 2), p(Arriere, 1, 1), p(Cache, 2, 0), p(Bas, 1, 0)]),
     b("frame-4500x", "FRAME 4500X", [542, 250, 556], "atx", &[p(Dessus, 3, 2), p(Cote, 3, 2), p(Arriere, 1, 1), p(Cache, 2, 0), p(Bas, 1, 0)]),
     b("frame-5000d", "FRAME 5000D", [542, 250, 556], "atx", &[p(Avant, 3, 3), p(Dessus, 3, 3), p(Cote, 3, 3), p(Arriere, 1, 1), p(Cache, 2, 0), p(Bas, 2, 2)]),
     b("frame-5000d-wood", "FRAME 5000D WOOD", [542, 250, 556], "atx", &[p(Avant, 3, 3), p(Dessus, 3, 3), p(Cote, 3, 3), p(Arriere, 1, 1), p(Bas, 1, 0)]),
     b("warthog", "WARTHOG", [546, 284, 534], "atx", &[p(Avant, 3, 2), p(Dessus, 3, 2), p(Cote, 3, 2), p(Arriere, 1, 1), p(Cache, 2, 0), p(Bas, 1, 0)]),
     b("air-5400", "AIR 5400", [470, 340, 467], "atx", &[p(Avant, 3, 0), p(Dessus, 3, 0), p(Bas, 3, 0), p(Arriere, 1, 0)]),
-    b("2000d", "2000D AIRFLOW et RGB", [271, 200, 458], "itx", &[p(Avant, 3, 0), p(Cote, 3, 2), p(Arriere, 2, 0)]),
+    b("2000d", "2000D AIRFLOW", [271, 200, 458], "itx", &[p(Avant, 3, 0), p(Cote, 3, 2), p(Arriere, 2, 0)]),
     b("2500x", "2500X", [479, 304, 376], "matx", &[p(Dessus, 3, 2), p(Cote, 2, 0), p(Bas, 3, 2), p(Arriere, 1, 0)]),
     b("2500d", "2500D AIRFLOW", [479, 304, 376], "matx", &[p(Avant, 2, 2), p(Dessus, 3, 2), p(Cote, 2, 0), p(Bas, 3, 2), p(Arriere, 1, 0)]),
     b("2800x", "2800X", [436, 232, 447], "matx", &[p(Dessus, 3, 2), p(Cote, 3, 0), p(Arriere, 1, 0), p(Cache, 2, 0), p(Bas, 1, 0)]),
-    b("3000d", "3000D AIRFLOW et RGB", [462, 230, 466], "atx", &[p(Avant, 3, 2), p(Dessus, 2, 2), p(Arriere, 1, 0), p(Cache, 2, 0)]),
+    b("3000d", "3000D AIRFLOW", [462, 230, 466], "atx", &[p(Avant, 3, 2), p(Dessus, 2, 2), p(Arriere, 1, 0), p(Cache, 2, 0)]),
     b("3500x", "3500X", [460, 240, 506], "atx", &[p(Dessus, 3, 2), p(Cote, 3, 2), p(Bas, 3, 2), p(Arriere, 1, 0)]),
-    b("4000d", "4000D, 4000D AIRFLOW et 4000X", [453, 230, 466], "atx", &[p(Avant, 3, 2), p(Dessus, 2, 2), p(Arriere, 1, 0)]),
-    b("5000d", "5000D, 5000D AIRFLOW et 5000X", [520, 245, 520], "atx", &[p(Avant, 3, 2), p(Dessus, 3, 2), p(Cote, 3, 0), p(Arriere, 1, 0), p(Cache, 2, 0)]),
+    b("4000d", "4000D AIRFLOW", [453, 230, 466], "atx", &[p(Avant, 3, 2), p(Dessus, 2, 2), p(Arriere, 1, 0)]),
+    b("4000x", "4000X RGB", [453, 230, 466], "atx", &[p(Avant, 3, 2), p(Dessus, 2, 2), p(Arriere, 1, 0)]),
+    b("5000d", "5000D AIRFLOW", [520, 245, 520], "atx", &[p(Avant, 3, 2), p(Dessus, 3, 2), p(Cote, 3, 0), p(Arriere, 1, 0), p(Cache, 2, 0)]),
+    b("5000x", "5000X RGB", [520, 245, 520], "atx", &[p(Avant, 3, 2), p(Dessus, 3, 2), p(Cote, 3, 0), p(Arriere, 1, 0), p(Cache, 2, 0)]),
     b("6500x", "6500X", [481, 328, 496], "atx", &[p(Dessus, 3, 3), p(Cote, 3, 0), p(Bas, 3, 3), p(Arriere, 1, 1)]),
     b("6500d", "6500D AIRFLOW", [481, 328, 496], "atx", &[p(Avant, 3, 2), p(Dessus, 3, 3), p(Cote, 3, 0), p(Bas, 3, 3), p(Arriere, 1, 1)]),
-    b("7000d", "7000D AIRFLOW et 7000X", [550, 248, 600], "atx", &[p(Avant, 4, 3), p(Dessus, 3, 3), p(Cote, 4, 0), p(Arriere, 1, 1)]),
-    b("9000d", "9000D AIRFLOW et RGB", [698, 307, 698], "atx", &[p(Avant, 8, 3), p(Dessus, 8, 3), p(Cote, 3, 0), p(Arriere, 2, 1)]),
+    b("7000d", "7000D AIRFLOW", [550, 248, 600], "atx", &[p(Avant, 4, 3), p(Dessus, 3, 3), p(Cote, 4, 0), p(Arriere, 1, 1)]),
+    b("7000x", "7000X RGB", [550, 248, 600], "atx", &[p(Avant, 4, 3), p(Dessus, 3, 3), p(Cote, 4, 0), p(Arriere, 1, 1)]),
+    b("9000d", "9000D RGB AIRFLOW", [698, 307, 698], "atx", &[p(Avant, 8, 3), p(Dessus, 8, 3), p(Cote, 3, 0), p(Arriere, 2, 1)]),
     b("465x", "465X RGB", [467, 216, 455], "atx", &[p(Avant, 3, 2), p(Dessus, 2, 1), p(Arriere, 1, 0)]),
     b("680x", "680X RGB", [423, 344, 505], "atx", &[p(Avant, 3, 2), p(Dessus, 2, 2), p(Bas, 2, 2), p(Arriere, 1, 1)]),
 ];
@@ -152,11 +157,22 @@ pub struct Radiateur {
     pub face: Face,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Couleur {
+    #[default]
+    Noir,
+    Blanc,
+    /// Le WARTHOG.
+    Olive,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ReglagesBoitier {
     /// Vide : pas encore choisi.
     pub modele: String,
+    pub couleur: Couleur,
     pub faces: BTreeMap<Face, Rangee>,
     pub radiateur: Option<Radiateur>,
 }

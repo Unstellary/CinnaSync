@@ -21,7 +21,7 @@ const INDEX_HTML: &str = include_str!("../web/index.html");
 static PHOTOS: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/photos.rs"));
 /// De quoi envoyer onze boutons avec de longues macros.
 const MAX_BODY: usize = 256 * 1024;
-const CSP: &str = "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:";
+const CSP: &str = "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:";
 
 type Reply = Response<Cow<'static, [u8]>>;
 
@@ -146,6 +146,8 @@ fn agir<A: serde::de::DeserializeOwned, V: serde::Serialize>(corps: &[u8], f: fn
 pub fn handle(request: Request<Vec<u8>>) -> Reply {
     match (request.method(), request.uri().path()) {
         (&Method::GET, "/") => reply(200, "text/html; charset=utf-8", INDEX_HTML.as_bytes().to_vec()),
+        (&Method::GET, "/pc3d.js") => reply(200, "text/javascript; charset=utf-8", include_bytes!("../web/pc3d.js").to_vec()),
+        (&Method::GET, "/three.js") => reply(200, "text/javascript; charset=utf-8", include_bytes!("../web/three.js").to_vec()),
         (&Method::GET, chemin) => match PHOTOS.iter().find(|(nom, _)| chemin.strip_prefix("/photos/") == Some(nom)) {
             Some((_, octets)) => reply(200, "image/webp", octets.to_vec()),
             None => fail(404, "Page introuvable."),
@@ -206,6 +208,7 @@ mod tests {
         let _seul = SEUL.lock().unwrap();
         let get = |u: &str| handle(Request::get(u).body(Vec::new()).unwrap());
         assert_eq!(get("http://cinnasync.localhost/").status(), 200);
+        assert_eq!(get("http://cinnasync.localhost/pc3d.js").headers()["Content-Type"], "text/javascript; charset=utf-8");
         assert_eq!(get("http://cinnasync.localhost/autre").status(), 404);
         assert_eq!(get("http://cinnasync.localhost/photos/../index.html").status(), 404);
         let etat = r#"{"commande":"etat"}"#;

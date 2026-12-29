@@ -200,10 +200,13 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
 .boitiers { display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 10px; }
 .boitiers button { display: flex; flex-direction: column; background: var(--carte); border: 1px solid var(--trait); border-radius: 12px; padding: 0 0 10px; overflow: hidden; text-align: center; }
 .boitiers button:hover { border-color: var(--survol); } .boitiers button[aria-pressed=true] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.boitiers b, .boitiers small, .boitiers span { width: 100%; } .boitiers span { display: block; background: var(--scene); padding: 10px; margin-bottom: 8px; } .boitiers svg { display: block; width: 100%; height: 132px; }
+.boitiers b, .boitiers small, .boitiers span { width: 100%; } .boitiers span { display: block; background: var(--scene); padding: 10px; margin-bottom: 8px; } .boitiers svg, .boitiers img { display: block; width: 100%; height: 150px; object-fit: contain; } .boitiers span:has(img) { padding: 0; }
 .boitiers b { display: block; font-weight: 600; font-size: 14px; padding: 0 8px; } .boitiers small { display: block; color: var(--doux); font-size: 12px; }
 #b-cote { display: grid; grid-template-columns: 1fr 290px; gap: 16px; align-items: start; margin: 12px 0 26px; } @media (max-width: 900px) { #b-cote { grid-template-columns: 1fr; } }
-#b-plan { background: var(--scene); border: 1px solid var(--trait); border-radius: 14px; padding: 12px; } #b-plan svg { display: block; width: 100%; max-height: max(380px, calc(100vh - 320px)); }
+#b-vue { position: relative; background: radial-gradient(ellipse at 50% 42%, #2a1f4a, #0d0917 72%); border: 1px solid var(--trait); border-radius: 14px; overflow: hidden; }
+#b-3d { height: max(340px, calc(100vh - 352px)); } #b-3d canvas { display: block; cursor: grab; outline: none; } #b-3d canvas:active { cursor: grabbing; }
+#b-outils { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; padding: 0 12px 12px; } #b-outils .choix, #b-outils .puce { background: #1b1430e6; border: 1px solid #54428a; color: #f2eefb; } #b-outils .choix button { color: #ab9fc9; } #b-outils .choix button[aria-pressed=true], #b-outils .puce[aria-pressed=true] { background: #7c3aed; color: #fff; }
+#b-plan { padding: 12px; } #b-plan svg { display: block; width: 100%; max-height: max(330px, calc(100vh - 364px)); }
 .plan { --led: #8b5cf6; --trait-plan: #54428a; } .plan text { fill: #ab9fc9; text-anchor: middle; }
 .plan .coque { fill: #150f26; stroke: var(--trait-plan); stroke-width: 3; } .plan .bande { fill: #120c20; stroke: #32264f; stroke-width: 2; }
 .plan .carte-mere { fill: #1f1735; stroke: #3a2d5e; stroke-width: 2; } .plan .piece { fill: #2c2150; stroke: #54428a; stroke-width: 2; }
@@ -247,7 +250,7 @@ section > h3, .page h3 { font-size: 15px; font-weight: 600; margin: 0; }
       <div class="boitiers" id="b-liste"></div>
       <div id="b-choisi" hidden>
         <div class="rangee"><div class="large">Refroidisseur à eau<small>Seul le nombre de places est vérifié, pas l'épaisseur ni la hauteur de ta RAM.</small></div><div class="serre" id="b-radiateur" style="margin:0"></div></div>
-        <div id="b-cote"><div><div id="b-plan"></div><p id="b-couleurs" hidden>La couleur montrée est celle qu'iCUE donne à tes ventilos.</p></div><div><div class="editeur" id="b-editeur" style="position:static"></div><div id="b-resume"></div></div></div>
+        <div id="b-cote"><div><div id="b-vue"><div id="b-3d" hidden></div><div id="b-plan"></div><div id="b-outils"></div></div><p id="b-couleurs" hidden>La couleur montrée est celle qu'iCUE donne à tes ventilos.</p></div><div><div class="editeur" id="b-editeur" style="position:static"></div><div id="b-resume"></div></div></div>
       </div>
     </div>
     <div class="serre" id="modeles" style="margin:0 0 12px"></div>
@@ -695,7 +698,7 @@ function remplirCategorie(e) {
   }
   const ramSeule = page === "ram" && !a && ram.barrettes.length > 0;
   const froid = page === "refroidissement";
-  $("boitier").hidden = !froid; if (froid) remplirBoitier(e);
+  $("boitier").hidden = !froid; if (froid) remplirBoitier(e); else if (vue3d) vue3d.actif(false);
   $("vide").hidden = !!a || ramSeule || froid; $("fiche").hidden = !a; $("ram").hidden = !ramSeule;
   $("ram-auto-rangee").hidden = page !== "ram" || !e.reglages.sans_icue || !ram.barrettes.some((b) => b.leds);
   if (a) remplirFiche();
@@ -706,7 +709,29 @@ function remplirCategorie(e) {
 // Un dessin, en millimètres : rien ne part vers les ventilos ni la pompe.
 const FACES = { avant: "Avant", dessus: "Dessus", arriere: "Arrière", cote: "Côté", cache: "Cache d'alimentation", bas: "Bas" };
 const CARTES = { atx: [244, 305], matx: [244, 244], itx: [170, 170] };
-let placeVue = null, choixBoitier = false, vuBoitier = "";
+let placeVue = null, choixBoitier = false, vuBoitier = "", vue3d = null, en3d = true, pcOuvert = false, vu3d = "";
+const COULEURS_BOITIER = { noir: "Noir", blanc: "Blanc", olive: "Olive" }, vignettes = {};
+/** La 3D ne se charge qu'à la première visite. Sans elle, le plan suffit. */
+function preparer3d() {
+  if (vue3d !== null) return;
+  vue3d = false;
+  import("/pc3d.js").then((m) => { vue3d = m.creer($("b-3d"), (face, i) => { placeVue = { face, i }; afficher(etat); }); vuBoitier = ""; afficher(etat); })
+    .catch((e) => { console.warn("3D indisponible", e); en3d = false; vuBoitier = ""; afficher(etat); });
+}
+/** Les images de la liste, une par une pour ne pas figer la page. */
+function dessinerVignettes(cat) {
+  const suivant = () => {
+    const x = vue3d && page === "refroidissement" && !$("b-liste").hidden && cat.boitiers.find((y) => !vignettes[y.id]);
+    if (!x) return;
+    const ventilos = (n, sortie) => Array(n).fill({ modele: "rx-rgb", nom: "", sortie }), faces = {};
+    for (const p of x.places) if (p.face !== "bas" || p.p120 > 2) faces[p.face] = { taille: 120, ventilos: ventilos(p.p120, false) };
+    vignettes[x.id] = vue3d.vignette(x, { modele: x.id, couleur: x.id === "warthog" ? "olive" : "noir", faces }, cat, 440, 300);
+    const s = $("b-liste").querySelector(`[data-boitier="${x.id}"] span`);
+    if (s) s.replaceChildren(el("img", { src: vignettes[x.id], alt: "" }));
+    setTimeout(suivant, 15);
+  };
+  setTimeout(suivant, 30);
+}
 const placesDe = (b, face, taille) => { const p = b.places.find((x) => x.face === face); return p ? (taille === 140 ? p.p140 : p.p120) : 0; };
 /** Où va chaque chose : le boîtier vu par la vitre, et ses faces dépliées autour. */
 function planBoitier(b, r) {
@@ -796,7 +821,7 @@ function poser(r, face, i, v) {
 }
 const ligneB = (nom, champ) => el("label", { className: "b-ligne" }, nom, champ);
 function editeurBoitier(b, r, cat) {
-  if (!placeVue || placeVue.i >= placesDe(b, placeVue.face, r.faces[placeVue.face]?.taille || 120)) return [el("h3", {}, "Pose tes ventilos"), el("p", {}, "Clique sur une place du dessin, puis choisis le ventilo qui s'y trouve. Tu le vois par la vitre : l'avant du PC est à droite.")];
+  if (!placeVue || placeVue.i >= placesDe(b, placeVue.face, r.faces[placeVue.face]?.taille || 120)) return [el("h3", {}, "Pose tes ventilos"), el("p", {}, "Clique sur un emplacement, puis choisis le ventilo qui s'y trouve. Glisse la souris pour tourner autour du PC, et la molette pour t'approcher.")];
   const { face, i } = placeVue, taille = r.faces[face]?.taille || 120, v = r.faces[face]?.ventilos[i], n = placesDe(b, face, taille);
   const changer = (modele) => reglerBoitier((x) => poser(x, face, i, modele ? { nom: "", sortie: face === "dessus" || face === "arriere", ...v, modele } : null));
   const tout = [el("h3", {}, `${FACES[face]}, place ${i + 1} sur ${n}`)];
@@ -828,18 +853,19 @@ function resumeBoitier(r, cat) {
 function remplirBoitier(e) {
   const r = e.reglages.boitier, cat = e.catalogue, b = cat.boitiers.find((x) => x.id === r.modele), ventilos = e.appareils.find((a) => a.genre === "ventilos");
   $("b-hub").textContent = (e.hub_link ? "Hub iCUE LINK branché. " : "Pas de hub iCUE LINK sur ce PC : le dessin marche quand même. ") + "CinnaSync ne commande pas encore les ventilos ni la pompe.";
-  const cle = JSON.stringify([r, placeVue, choixBoitier]);
+  preparer3d();
+  const cle = JSON.stringify([r, placeVue, choixBoitier, en3d, pcOuvert]), liste = !b || choixBoitier, montre3d = !!vue3d && en3d;
   if (cle !== vuBoitier) {
     vuBoitier = cle;
-    const liste = !b || choixBoitier;
     $("b-liste").hidden = !liste; $("b-choisi").hidden = liste;
     if (liste) {
       $("b-titre").textContent = "Choisis ton boîtier";
       $("b-changer").hidden = !b; $("b-changer").textContent = "Garder le mien";
       $("b-liste").replaceChildren(...cat.boitiers.map((x) => {
-        const s = el("span"); s.innerHTML = dessinBoitier(x, { faces: {} }, cat, true);
-        return el("button", { "aria-pressed": x.id === r.modele, onclick: () => { choixBoitier = false; placeVue = null; if (x.id === r.modele) afficher(etat); else commander({ commande: "regler-boitier", boitier: { modele: x.id } }); } }, s, el("b", {}, x.nom), el("small", {}, `${x.taille[0]} × ${x.taille[1]} × ${x.taille[2]} mm`));
+        const s = el("span"); if (vignettes[x.id]) s.append(el("img", { src: vignettes[x.id], alt: "" })); else s.innerHTML = dessinBoitier(x, { faces: {} }, cat, true);
+        return el("button", { "data-boitier": x.id, "aria-pressed": x.id === r.modele, onclick: () => { choixBoitier = false; placeVue = null; if (x.id === r.modele) afficher(etat); else commander({ commande: "regler-boitier", boitier: { modele: x.id, couleur: r.couleur === "olive" ? "noir" : r.couleur } }); } }, s, el("b", {}, x.nom), el("small", {}, `${x.taille[0]} × ${x.taille[1]} × ${x.taille[2]} mm`));
       }));
+      dessinerVignettes(cat);
     } else {
       $("b-titre").textContent = b.nom;
       $("b-changer").hidden = false; $("b-changer").textContent = "Changer de boîtier";
@@ -853,6 +879,20 @@ function remplirBoitier(e) {
       $("b-radiateur").replaceChildren(
         choix([["", "Aucun"], ...cat.refroidisseurs.filter((x) => tient(x).length).map((x) => [x.id, `${x.nom} (${x.nb} × ${x.taille} mm)`])], w ? w.id : "", (m) => mettre(m, r.radiateur?.face), "Refroidisseur à eau"),
         ...(w ? [choix(tient(w).map((f) => [f, FACES[f]]), r.radiateur.face, (f) => mettre(w.id, f), "Place du radiateur")] : []));
+      $("b-3d").hidden = !montre3d; $("b-plan").hidden = montre3d;
+      const deux = (options, choisi, f) => el("div", { className: "choix" }, ...options.map(([v, t]) => el("button", { "aria-pressed": v === choisi, onclick: () => f(v) }, t)));
+      const teintes = b.id === "warthog" ? ["noir", "olive"] : ["noir", "blanc"];
+      $("b-outils").replaceChildren(...[
+        vue3d && deux([[true, "3D"], [false, "Plan"]], en3d, (v) => { en3d = v; afficher(etat); }),
+        montre3d && deux(teintes.map((t) => [t, COULEURS_BOITIER[t]]), r.couleur, (t) => reglerBoitier((x) => { x.couleur = t; })),
+        montre3d && el("button", { className: "puce", "aria-pressed": pcOuvert, onclick: () => { pcOuvert = !pcOuvert; afficher(etat); } }, "Ouvrir le PC"),
+        montre3d && el("button", { className: "puce", onclick: () => vue3d.recadrer() }, "Recentrer"),
+      ].filter(Boolean));
+      if (montre3d) {
+        const pc = JSON.stringify([r, pcOuvert]);
+        if (pc !== vu3d) { vu3d = pc; vue3d.montrer(b, r, cat, pcOuvert); }
+        vue3d.choisir(placeVue);
+      }
       const avait = $("b-plan").contains(document.activeElement);
       $("b-plan").innerHTML = dessinBoitier(b, r, cat);
       if (avait && placeVue) $("b-plan").querySelector(`[data-face="${placeVue.face}"][data-i="${placeVue.i}"]`)?.focus();
@@ -861,6 +901,7 @@ function remplirBoitier(e) {
     }
   }
   $("b-couleurs").hidden = !ventilos || !b;
+  if (vue3d) { vue3d.couleur(ventilos ? ventilos.couleur : "#8b5cf6"); vue3d.actif(montre3d && !liste); }
   if (ventilos) $("b-plan").firstElementChild?.style.setProperty("--led", ventilos.couleur);
 }
 $("b-changer").onclick = () => { choixBoitier = !choixBoitier; afficher(etat); };
@@ -910,7 +951,7 @@ function afficher(e) {
     if (!app) continue;
     app.querySelector("small").textContent = a.batterie != null && !a.probleme ? `Batterie ${a.batterie} %` : a.etat;
   }
-  if (GENRES[page]) remplirCategorie(e); else fiche = null;
+  if (GENRES[page]) remplirCategorie(e); else { fiche = null; if (vue3d) vue3d.actif(false); }
 }
 function ouvrirFiche(id) { aller(categorie(etat.appareils.find((a) => a.id === id)), id); }
 function remplirFiche() {
